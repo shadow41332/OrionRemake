@@ -16,6 +16,9 @@ from threading import Lock, Thread
 REGION = os.environ.get("ORION_REGION", "NA")
 PORT = int(os.environ.get("ORION_PORT", "8080"))
 ADMIN_SECRET = os.environ.get("ORION_ADMIN_SECRET", "BackDoorAdmin")
+META_APP_ID = "1532012226671580"
+META_ORG = "Null Meridian"
+PACKAGE_NAME = "com.nullmeridian.compbuild"
 
 RANK_TIERS = [
     {"name": "Bronze", "min": 0, "max": 999, "icon": "bronze"},
