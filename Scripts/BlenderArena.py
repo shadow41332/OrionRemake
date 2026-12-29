@@ -1,6 +1,6 @@
 """
-OrionRemake Arena - Blender Generator
-Replicates the OD comp build curved arena style.
+OrionRemake Arena - Blender Generator v2
+Matches the OD comp build visual style from reference videos.
 
 HOW TO USE:
 1. Open Blender (3.6+ or 4.x)
@@ -12,9 +12,10 @@ HOW TO USE:
    - Scale: 1.0
    - Apply Transform: checked
 7. In UE5: Content Browser > Import > select the .fbx
-   - Import Uniform Scale: 1.0
+   - Import Uniform Scale: 100 (Blender m -> UE cm)
 
-Arena shape: Rounded rectangle (like a hockey rink / OD comp arena)
+Arena: Rounded rectangle, white floor with team color patterns,
+glass walls, stadium platforms, OD lamp posts, bulky goals with domes.
 """
 
 import bpy
@@ -25,492 +26,504 @@ from mathutils import Vector, Matrix
 # ========== CLEANUP ==========
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
-
-for c in bpy.data.collections:
+for m in list(bpy.data.meshes):
+    bpy.data.meshes.remove(m)
+for m in list(bpy.data.materials):
+    bpy.data.materials.remove(m)
+for c in list(bpy.data.collections):
     if c.name != "Scene Collection":
         bpy.data.collections.remove(c)
 
 # ========== COLLECTIONS ==========
-arena_col = bpy.data.collections.new("Arena")
-bpy.context.scene.collection.children.link(arena_col)
+def col(name, parent=None):
+    c = bpy.data.collections.new(name)
+    (parent or bpy.context.scene.collection).children.link(c)
+    return c
 
-floor_col = bpy.data.collections.new("Floor")
-arena_col.children.link(floor_col)
+arena_col = col("Arena")
+floor_col = col("Floor", arena_col)
+walls_col = col("Walls", arena_col)
+platform_col = col("Platforms", arena_col)
+goals_col = col("Goals", arena_col)
+struct_col = col("Structures", arena_col)
+boost_col = col("BoostPads", arena_col)
+lamps_col = col("LampPosts", arena_col)
 
-walls_col = bpy.data.collections.new("Walls")
-arena_col.children.link(walls_col)
-
-goals_col = bpy.data.collections.new("Goals")
-arena_col.children.link(goals_col)
-
-struct_col = bpy.data.collections.new("Structures")
-arena_col.children.link(struct_col)
-
-boost_col = bpy.data.collections.new("BoostPads")
-arena_col.children.link(boost_col)
-
-# ========== DIMENSIONS (meters, 1 BU = 1m) ==========
-ARENA_LENGTH = 50.0       # total length
-ARENA_WIDTH = 30.0         # total width
-CORNER_RADIUS = 8.0        # rounded corner radius
-WALL_HEIGHT = 2.0          # low wall height
-WALL_THICKNESS = 0.3       # wall thickness
-RAIL_HEIGHT = 3.5          # railing height
-GOAL_WIDTH = 4.0           # goal opening width
-GOAL_HEIGHT = 4.5          # goal structure height
-GOAL_DEPTH = 3.0           # how far goal sticks out
-TRUSS_HEIGHT = 8.0         # overhead truss framework height
+# ========== DIMENSIONS (meters) ==========
+ARENA_LENGTH = 50.0
+ARENA_WIDTH = 30.0
+CORNER_RADIUS = 8.0
+WALL_HEIGHT = 1.8
+WALL_THICKNESS = 0.25
+PLATFORM_HEIGHT = 2.5
+PLATFORM_WIDTH = 5.0
+GOAL_WIDTH = 5.0
+GOAL_HEIGHT = 5.0
+GOAL_DEPTH = 4.0
 FLOOR_THICKNESS = 0.2
-
-CORNER_SEGMENTS = 16       # smoothness of corners
-
+CORNER_SEGMENTS = 20
+LAMP_HEIGHT = 7.0
 
 # ========== MATERIALS ==========
-def make_mat(name, color, emission=0.0, metallic=0.0, roughness=0.5):
+def make_mat(name, rgba, emission=0.0, metallic=0.0, roughness=0.5, alpha=1.0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = color
+    bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
+    if alpha < 1.0:
+        bsdf.inputs["Alpha"].default_value = alpha
+        mat.blend_method = 'BLEND' if hasattr(mat, 'blend_method') else None
+        mat.use_backface_culling = False
     if emission > 0:
-        bsdf.inputs["Emission Color"].default_value = color
+        bsdf.inputs["Emission Color"].default_value = rgba
         bsdf.inputs["Emission Strength"].default_value = emission
     return mat
 
-mat_floor_blue = make_mat("Floor_Blue", (0.15, 0.45, 0.75, 1.0), 0, 0, 0.3)
-mat_floor_white = make_mat("Floor_White", (0.9, 0.92, 0.95, 1.0), 0, 0, 0.2)
-mat_wall = make_mat("Wall_White", (0.88, 0.9, 0.93, 1.0), 0, 0.1, 0.3)
-mat_cyan_glow = make_mat("Cyan_Glow", (0.0, 0.85, 1.0, 1.0), 5.0, 0.3, 0.1)
-mat_magenta = make_mat("Magenta_Accent", (0.9, 0.0, 0.75, 1.0), 3.0, 0.2, 0.1)
-mat_goal_a = make_mat("Goal_Cyan", (0.1, 0.6, 0.85, 1.0), 1.0, 0.2, 0.2)
-mat_goal_b = make_mat("Goal_Magenta", (0.7, 0.1, 0.6, 1.0), 1.0, 0.2, 0.2)
-mat_metal = make_mat("Metal_Dark", (0.2, 0.22, 0.25, 1.0), 0, 0.9, 0.4)
-mat_truss = make_mat("Truss_Metal", (0.15, 0.17, 0.2, 1.0), 0, 0.95, 0.35)
-mat_boost_gold = make_mat("Boost_Gold", (0.85, 0.65, 0.1, 1.0), 2.0, 0.5, 0.2)
-mat_boost_ring = make_mat("Boost_Ring", (0.0, 0.9, 1.0, 1.0), 4.0, 0.3, 0.1)
+# Floor and walls
+mat_floor_white = make_mat("Floor_White", (0.92, 0.93, 0.95, 1), 0, 0, 0.15)
+mat_wall_glass = make_mat("Wall_Glass", (0.85, 0.9, 0.95, 1), 0.2, 0.1, 0.1, 0.4)
+mat_wall_solid = make_mat("Wall_Solid", (0.9, 0.92, 0.94, 1), 0, 0.1, 0.25)
+mat_platform_base = make_mat("Platform_Base", (0.88, 0.9, 0.93, 1), 0, 0.05, 0.3)
+
+# Team colors
+mat_cyan_floor = make_mat("Cyan_Floor", (0.1, 0.65, 0.85, 1), 0.3, 0, 0.2)
+mat_magenta_floor = make_mat("Magenta_Floor", (0.85, 0.05, 0.65, 1), 0.3, 0, 0.2)
+mat_cyan_glow = make_mat("Cyan_Glow", (0.0, 0.85, 1.0, 1), 6.0, 0.3, 0.1)
+mat_magenta_glow = make_mat("Magenta_Glow", (0.95, 0.0, 0.8, 1), 6.0, 0.3, 0.1)
+mat_purple_glow = make_mat("Purple_Glow", (0.6, 0.1, 0.9, 1), 4.0, 0.2, 0.15)
+
+# Goals
+mat_goal_cyan = make_mat("Goal_Cyan", (0.15, 0.7, 0.9, 1), 1.5, 0.15, 0.2)
+mat_goal_magenta = make_mat("Goal_Magenta", (0.8, 0.1, 0.65, 1), 1.5, 0.15, 0.2)
+
+# Metal and structures
+mat_metal = make_mat("Metal_Dark", (0.2, 0.22, 0.25, 1), 0, 0.9, 0.4)
+mat_metal_light = make_mat("Metal_Light", (0.85, 0.87, 0.9, 1), 0, 0.5, 0.3)
+mat_truss = make_mat("Truss_Metal", (0.12, 0.14, 0.18, 1), 0, 0.95, 0.3)
+
+# Boost pads
+mat_boost_gold = make_mat("Boost_Gold", (0.9, 0.7, 0.1, 1), 2.5, 0.5, 0.2)
+mat_boost_ring = make_mat("Boost_Ring", (0.0, 0.95, 1.0, 1), 5.0, 0.3, 0.1)
+
+# Station
+mat_screen = make_mat("Screen_Blue", (0.1, 0.4, 0.8, 1), 3.0, 0, 0.1)
+mat_magenta_bar = make_mat("Magenta_Bar", (0.9, 0.0, 0.7, 1), 2.0, 0.3, 0.2)
 
 
-# ========== HELPER: Rounded rectangle outline ==========
+# ========== HELPERS ==========
+def link_to(obj, collection):
+    collection.objects.link(obj)
+    for c in obj.users_collection:
+        if c != collection:
+            c.objects.unlink(obj)
+
 def rounded_rect_points(length, width, radius, segments, z=0):
-    """Generate points for a rounded rectangle (like a hockey rink)."""
     points = []
     hl = length / 2.0 - radius
     hw = width / 2.0 - radius
-
     corners = [
-        (hl, hw, 0),          # top-right
-        (-hl, hw, math.pi/2), # top-left
-        (-hl, -hw, math.pi),  # bottom-left
-        (hl, -hw, 3*math.pi/2), # bottom-right
+        (hl, hw, 0),
+        (-hl, hw, math.pi / 2),
+        (-hl, -hw, math.pi),
+        (hl, -hw, 3 * math.pi / 2),
     ]
-
     for cx, cy, start_angle in corners:
         for i in range(segments + 1):
             angle = start_angle + (math.pi / 2) * (i / segments)
             x = cx + radius * math.cos(angle)
             y = cy + radius * math.sin(angle)
             points.append((x, y, z))
-
     return points
+
+def add_cube(name, loc, scale, mat, collection):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = scale
+    obj.data.materials.append(mat)
+    link_to(obj, collection)
+    return obj
+
+def add_cyl(name, loc, radius, depth, mat, collection):
+    bpy.ops.mesh.primitive_cylinder_add(radius=radius, depth=depth, location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.data.materials.append(mat)
+    link_to(obj, collection)
+    return obj
+
+def seg_between(p1, p2):
+    dx = p2[0] - p1[0]
+    dy = p2[1] - p1[1]
+    length = math.sqrt(dx * dx + dy * dy)
+    angle = math.atan2(dy, dx)
+    mid = ((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2)
+    return mid, length, angle
 
 
 # ========== FLOOR ==========
 def build_floor():
-    # Create rounded rectangle floor
     pts = rounded_rect_points(ARENA_LENGTH, ARENA_WIDTH, CORNER_RADIUS, CORNER_SEGMENTS, 0)
-
-    mesh = bpy.data.meshes.new("Arena_Floor_Mesh")
+    mesh = bpy.data.meshes.new("Floor_Mesh")
     bm = bmesh.new()
-
-    # Create floor face from outline
     verts = [bm.verts.new((p[0], p[1], 0)) for p in pts]
     bm.verts.ensure_lookup_table()
-    face = bm.faces.new(verts)
-
-    # Extrude down for thickness
-    bmesh.ops.extrude_face_region(bm, geom=[face])
-    bm.verts.ensure_lookup_table()
-    for v in bm.verts:
-        if v.co.z == 0 and not any(f in face.verts for f in [v]):
-            pass
-    # Move extruded verts down
-    top_verts = set(face.verts)
-    for v in bm.verts:
-        if v not in top_verts and v.co.z == 0:
-            v.co.z = -FLOOR_THICKNESS
-
+    bm.faces.new(verts)
     bm.to_mesh(mesh)
     bm.free()
-
     obj = bpy.data.objects.new("Arena_Floor", mesh)
-    obj.data.materials.append(mat_floor_blue)
+    obj.data.materials.append(mat_floor_white)
     floor_col.objects.link(obj)
 
-    # Center line
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.01))
-    cl = bpy.context.active_object
-    cl.name = "Center_Line"
-    cl.scale = (0.03, ARENA_WIDTH / 2 - 1, 0.005)
-    cl.data.materials.append(mat_floor_white)
-    floor_col.objects.link(cl)
-    if cl.name in bpy.context.scene.collection.objects:
-        bpy.context.scene.collection.objects.unlink(cl)
+    # Floor underside (thickness)
+    add_cube("Floor_Base", (0, 0, -FLOOR_THICKNESS / 2),
+             (ARENA_LENGTH / 2, ARENA_WIDTH / 2, FLOOR_THICKNESS / 2),
+             mat_metal, floor_col)
 
-    # Center circle
-    bpy.ops.mesh.primitive_torus_add(
-        major_radius=3.5, minor_radius=0.03,
-        major_segments=48, minor_segments=8,
-        location=(0, 0, 0.01)
-    )
-    cc = bpy.context.active_object
-    cc.name = "Center_Circle"
-    cc.data.materials.append(mat_floor_white)
-    floor_col.objects.link(cc)
-    if cc.name in bpy.context.scene.collection.objects:
-        bpy.context.scene.collection.objects.unlink(cc)
+    # ---- TEAM COLOR ZONES ----
+    # Cyan half (positive X)
+    for i, (x, y, sx, sy) in enumerate([
+        (12, 0, 12, 14),    # main zone fill
+        (18, 6, 4, 5),      # corner accent
+        (18, -6, 4, 5),     # corner accent
+        (8, 0, 3, 8),       # center strip
+    ]):
+        add_cube(f"CyanZone_{i}", (x, y, 0.005), (sx, sy, 0.003), mat_cyan_floor, floor_col)
 
-    # Floor logo area (white geometric shapes on the blue floor)
-    # Large center diamond
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.005))
-    diamond = bpy.context.active_object
-    diamond.name = "Floor_Diamond"
-    diamond.scale = (6, 6, 0.005)
-    diamond.rotation_euler.z = math.radians(45)
-    diamond.data.materials.append(mat_floor_white)
-    floor_col.objects.link(diamond)
-    if diamond.name in bpy.context.scene.collection.objects:
-        bpy.context.scene.collection.objects.unlink(diamond)
+    # Magenta half (negative X)
+    for i, (x, y, sx, sy) in enumerate([
+        (-12, 0, 12, 14),
+        (-18, 6, 4, 5),
+        (-18, -6, 4, 5),
+        (-8, 0, 3, 8),
+    ]):
+        add_cube(f"MagentaZone_{i}", (x, y, 0.005), (sx, sy, 0.003), mat_magenta_floor, floor_col)
 
-    # Arrow shapes pointing toward each goal
-    for x_sign, name in [(1, "Arrow_A"), (-1, "Arrow_B")]:
+    # ---- GEOMETRIC PATTERNS (white shapes on colored zones) ----
+    # Triangles pointing at goals
+    for x_sign, name in [(1, "ArrowCyan"), (-1, "ArrowMag")]:
         bpy.ops.mesh.primitive_cone_add(
-            vertices=3, radius1=2.5, depth=0.01,
-            location=(x_sign * 12, 0, 0.005)
-        )
-        arrow = bpy.context.active_object
-        arrow.name = name
-        arrow.rotation_euler.z = math.radians(90 if x_sign > 0 else -90)
-        arrow.data.materials.append(mat_floor_white)
-        floor_col.objects.link(arrow)
-        if arrow.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(arrow)
+            vertices=3, radius1=3.5, depth=0.008,
+            location=(x_sign * 14, 0, 0.008))
+        t = bpy.context.active_object
+        t.name = name
+        t.rotation_euler.z = math.radians(90 if x_sign > 0 else -90)
+        t.data.materials.append(mat_floor_white)
+        link_to(t, floor_col)
 
-    return obj
+    # Diamond shapes scattered on team zones
+    for i, (x, y, s) in enumerate([
+        (10, 5, 2), (10, -5, 2), (16, 0, 1.5),
+        (-10, 5, 2), (-10, -5, 2), (-16, 0, 1.5),
+        (6, 8, 1.2), (-6, 8, 1.2), (6, -8, 1.2), (-6, -8, 1.2),
+    ]):
+        c = add_cube(f"FloorDiamond_{i}", (x, y, 0.008), (s, s, 0.003), mat_floor_white, floor_col)
+        c.rotation_euler.z = math.radians(45)
+
+    # Center line
+    add_cube("CenterLine", (0, 0, 0.008), (0.04, ARENA_WIDTH / 2 - 2, 0.003), mat_floor_white, floor_col)
+
+    # Center circle ring
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=4.0, minor_radius=0.06,
+        major_segments=48, minor_segments=8,
+        location=(0, 0, 0.01))
+    cc = bpy.context.active_object
+    cc.name = "CenterCircle"
+    cc.data.materials.append(mat_floor_white)
+    link_to(cc, floor_col)
+
+    # Center dot
+    add_cyl("CenterDot", (0, 0, 0.008), 0.3, 0.008, mat_floor_white, floor_col)
 
 
-# ========== WALLS ==========
+# ========== WALLS (glass-like curved) ==========
 def build_walls():
-    pts_outer = rounded_rect_points(ARENA_LENGTH, ARENA_WIDTH, CORNER_RADIUS, CORNER_SEGMENTS, 0)
-    pts_inner = rounded_rect_points(
+    pts_o = rounded_rect_points(ARENA_LENGTH, ARENA_WIDTH, CORNER_RADIUS, CORNER_SEGMENTS, 0)
+    pts_i = rounded_rect_points(
         ARENA_LENGTH - WALL_THICKNESS * 2,
         ARENA_WIDTH - WALL_THICKNESS * 2,
         CORNER_RADIUS - WALL_THICKNESS, CORNER_SEGMENTS, 0)
 
-    mesh = bpy.data.meshes.new("Arena_Walls_Mesh")
+    n = len(pts_o)
+    mesh = bpy.data.meshes.new("Walls_Mesh")
     bm = bmesh.new()
 
-    n = len(pts_outer)
-    # Create outer and inner rings at bottom and top
     for z in [0, WALL_HEIGHT]:
-        for p in pts_outer:
+        for p in pts_o:
             bm.verts.new((p[0], p[1], z))
-        for p in pts_inner:
+        for p in pts_i:
             bm.verts.new((p[0], p[1], z))
-
     bm.verts.ensure_lookup_table()
 
-    # Connect faces: outer wall (bottom ring to top ring)
     for i in range(n):
-        i_next = (i + 1) % n
-        # Outer face
-        v1 = bm.verts[i]
-        v2 = bm.verts[i_next]
-        v3 = bm.verts[2 * n + i_next]
-        v4 = bm.verts[2 * n + i]
+        j = (i + 1) % n
         try:
-            bm.faces.new([v1, v2, v3, v4])
-        except:
-            pass
-
-        # Inner face
-        v1 = bm.verts[n + i]
-        v2 = bm.verts[n + i_next]
-        v3 = bm.verts[3 * n + i_next]
-        v4 = bm.verts[3 * n + i]
+            bm.faces.new([bm.verts[i], bm.verts[j],
+                          bm.verts[2*n+j], bm.verts[2*n+i]])
+        except: pass
         try:
-            bm.faces.new([v4, v3, v2, v1])
-        except:
-            pass
-
-        # Top face (connecting outer top to inner top)
-        v1 = bm.verts[2 * n + i]
-        v2 = bm.verts[2 * n + i_next]
-        v3 = bm.verts[3 * n + i_next]
-        v4 = bm.verts[3 * n + i]
+            bm.faces.new([bm.verts[n+i], bm.verts[3*n+i],
+                          bm.verts[3*n+j], bm.verts[n+j]])
+        except: pass
         try:
-            bm.faces.new([v1, v2, v3, v4])
-        except:
-            pass
+            bm.faces.new([bm.verts[2*n+i], bm.verts[2*n+j],
+                          bm.verts[3*n+j], bm.verts[3*n+i]])
+        except: pass
 
     bm.to_mesh(mesh)
     bm.free()
-
     obj = bpy.data.objects.new("Arena_Walls", mesh)
-    obj.data.materials.append(mat_wall)
+    obj.data.materials.append(mat_wall_glass)
     walls_col.objects.link(obj)
 
-    # Cyan glow strip on top of walls
-    for i, p in enumerate(pts_outer):
-        if i % 4 == 0:
-            p_next = pts_outer[(i + 4) % n]
-            mid_x = (p[0] + p_next[0]) / 2
-            mid_y = (p[1] + p_next[1]) / 2
-            dx = p_next[0] - p[0]
-            dy = p_next[1] - p[1]
-            length = math.sqrt(dx*dx + dy*dy)
-            angle = math.atan2(dy, dx)
-
-            bpy.ops.mesh.primitive_cube_add(size=1,
-                location=(mid_x, mid_y, WALL_HEIGHT + 0.03))
-            strip = bpy.context.active_object
-            strip.name = f"CyanStrip_{i}"
-            strip.scale = (length / 2, 0.15, 0.03)
-            strip.rotation_euler.z = angle
-            strip.data.materials.append(mat_cyan_glow)
-            walls_col.objects.link(strip)
-            if strip.name in bpy.context.scene.collection.objects:
-                bpy.context.scene.collection.objects.unlink(strip)
-
-    # Railing posts along the wall
-    for i in range(0, n, 8):
-        p = pts_outer[i]
-        bpy.ops.mesh.primitive_cylinder_add(
-            radius=0.04, depth=RAIL_HEIGHT,
-            location=(p[0], p[1], RAIL_HEIGHT / 2))
-        post = bpy.context.active_object
-        post.name = f"RailPost_{i}"
-        post.data.materials.append(mat_metal)
-        walls_col.objects.link(post)
-        if post.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(post)
-
-    # Railing bars (horizontal)
-    for rail_z in [RAIL_HEIGHT - 0.3, RAIL_HEIGHT]:
-        for i in range(0, n, 8):
-            i_next = (i + 8) % n
-            p1 = pts_outer[i]
-            p2 = pts_outer[i_next]
-            mid_x = (p1[0] + p2[0]) / 2
-            mid_y = (p1[1] + p2[1]) / 2
-            dx = p2[0] - p1[0]
-            dy = p2[1] - p1[1]
-            length = math.sqrt(dx*dx + dy*dy)
-            angle = math.atan2(dy, dx)
-
-            bpy.ops.mesh.primitive_cylinder_add(
-                radius=0.025, depth=length,
-                location=(mid_x, mid_y, rail_z))
-            bar = bpy.context.active_object
-            bar.name = f"RailBar_{i}_{rail_z:.0f}"
-            bar.rotation_euler.y = math.pi / 2
-            bar.rotation_euler.z = angle
-            bar.data.materials.append(mat_wall)
-            walls_col.objects.link(bar)
-            if bar.name in bpy.context.scene.collection.objects:
-                bpy.context.scene.collection.objects.unlink(bar)
-
-    # Magenta accent stripe along floor edge
-    for i in range(0, n, 2):
-        i_next = (i + 2) % n
-        p1 = pts_inner[i]
-        p2 = pts_inner[i_next]
-        mid_x = (p1[0] + p2[0]) / 2
-        mid_y = (p1[1] + p2[1]) / 2
-        dx = p2[0] - p1[0]
-        dy = p2[1] - p1[1]
-        length = math.sqrt(dx*dx + dy*dy)
-        angle = math.atan2(dy, dx)
-
-        bpy.ops.mesh.primitive_cube_add(size=1,
-            location=(mid_x, mid_y, 0.01))
-        stripe = bpy.context.active_object
-        stripe.name = f"MagentaStripe_{i}"
-        stripe.scale = (length / 2, 0.15, 0.005)
-        stripe.rotation_euler.z = angle
-        stripe.data.materials.append(mat_magenta)
-        walls_col.objects.link(stripe)
-        if stripe.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(stripe)
-
-    return obj
-
-
-# ========== GOALS (angled hexagonal structures) ==========
-def build_goals():
-    for side, x_sign, mat_goal in [("A", 1, mat_goal_a), ("B", -1, mat_goal_b)]:
-        gx = x_sign * (ARENA_LENGTH / 2 - 0.5)
-
-        # Main goal backboard (angled hexagonal shape)
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(gx, 0, GOAL_HEIGHT / 2))
-        back = bpy.context.active_object
-        back.name = f"Goal_{side}_Backboard"
-        back.scale = (GOAL_DEPTH / 2, GOAL_WIDTH, GOAL_HEIGHT / 2)
-        back.data.materials.append(mat_goal)
-        goals_col.objects.link(back)
-        if back.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(back)
-
-        # Angled top (sloped roof of the goal)
-        bpy.ops.mesh.primitive_cube_add(size=1,
-            location=(gx - x_sign * 0.8, 0, GOAL_HEIGHT + 0.3))
-        roof = bpy.context.active_object
-        roof.name = f"Goal_{side}_Roof"
-        roof.scale = (GOAL_DEPTH / 2 + 0.5, GOAL_WIDTH + 0.5, 0.15)
-        roof.rotation_euler.y = x_sign * math.radians(15)
-        roof.data.materials.append(mat_goal)
-        goals_col.objects.link(roof)
-        if roof.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(roof)
-
-        # Goal opening frame (the actual target)
-        # Left pillar
-        bpy.ops.mesh.primitive_cube_add(size=1,
-            location=(gx - x_sign * 0.1, -GOAL_WIDTH / 2 + 0.15, GOAL_HEIGHT * 0.4))
-        pillar = bpy.context.active_object
-        pillar.name = f"Goal_{side}_PillarL"
-        pillar.scale = (0.15, 0.15, GOAL_HEIGHT * 0.4)
-        pillar.data.materials.append(mat_metal)
-        goals_col.objects.link(pillar)
-        if pillar.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(pillar)
-
-        # Right pillar
-        bpy.ops.mesh.primitive_cube_add(size=1,
-            location=(gx - x_sign * 0.1, GOAL_WIDTH / 2 - 0.15, GOAL_HEIGHT * 0.4))
-        pillar = bpy.context.active_object
-        pillar.name = f"Goal_{side}_PillarR"
-        pillar.scale = (0.15, 0.15, GOAL_HEIGHT * 0.4)
-        pillar.data.materials.append(mat_metal)
-        goals_col.objects.link(pillar)
-        if pillar.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(pillar)
-
-        # Top crossbar
-        bpy.ops.mesh.primitive_cube_add(size=1,
-            location=(gx - x_sign * 0.1, 0, GOAL_HEIGHT * 0.8))
-        crossbar = bpy.context.active_object
-        crossbar.name = f"Goal_{side}_Crossbar"
-        crossbar.scale = (0.12, GOAL_WIDTH / 2, 0.12)
-        crossbar.data.materials.append(mat_metal)
-        goals_col.objects.link(crossbar)
-        if crossbar.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(crossbar)
-
-        # Glow fill (the goal target area, emissive)
-        glow_mat = mat_cyan_glow if side == "A" else mat_magenta
-        bpy.ops.mesh.primitive_plane_add(size=1,
-            location=(gx - x_sign * 0.05, 0, GOAL_HEIGHT * 0.4))
-        glow = bpy.context.active_object
-        glow.name = f"Goal_{side}_GlowTarget"
-        glow.scale = (1, GOAL_WIDTH / 2 - 0.3, GOAL_HEIGHT * 0.4 - 0.2)
-        glow.rotation_euler.y = math.pi / 2
-        glow.data.materials.append(glow_mat)
-        goals_col.objects.link(glow)
-        if glow.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(glow)
-
-        # Side walls of goal box
-        for y_sign, wname in [(-1, "WallL"), (1, "WallR")]:
-            bpy.ops.mesh.primitive_cube_add(size=1,
-                location=(gx - x_sign * GOAL_DEPTH / 4,
-                          y_sign * (GOAL_WIDTH / 2),
-                          GOAL_HEIGHT / 2))
-            gwall = bpy.context.active_object
-            gwall.name = f"Goal_{side}_{wname}"
-            gwall.scale = (GOAL_DEPTH / 4, 0.1, GOAL_HEIGHT / 2)
-            gwall.data.materials.append(mat_goal)
-            goals_col.objects.link(gwall)
-            if gwall.name in bpy.context.scene.collection.objects:
-                bpy.context.scene.collection.objects.unlink(gwall)
-
-
-# ========== TRUSS FRAMEWORK (overhead scaffold) ==========
-def build_truss():
-    # Main ring of truss beams around the arena
-    pts = rounded_rect_points(ARENA_LENGTH + 4, ARENA_WIDTH + 4, CORNER_RADIUS + 2, 8, TRUSS_HEIGHT)
-    n = len(pts)
-
-    for i in range(n):
-        i_next = (i + 1) % n
-        p1 = pts[i]
-        p2 = pts[i_next]
-        mid_x = (p1[0] + p2[0]) / 2
-        mid_y = (p1[1] + p2[1]) / 2
-        dx = p2[0] - p1[0]
-        dy = p2[1] - p1[1]
-        length = math.sqrt(dx*dx + dy*dy)
-        angle = math.atan2(dy, dx)
-
+    # Solid base rail at floor level
+    for i in range(0, n, 3):
+        j = (i + 3) % n
+        mid, length, angle = seg_between(pts_o[i], pts_o[j])
         if length < 0.1:
             continue
+        c = add_cube(f"BaseRail_{i}", (mid[0], mid[1], 0.1),
+                     (length / 2, 0.12, 0.1), mat_wall_solid, walls_col)
+        c.rotation_euler.z = angle
 
-        # Horizontal beam
+    # Top rail (white solid bar on top of glass)
+    for i in range(0, n, 3):
+        j = (i + 3) % n
+        mid, length, angle = seg_between(pts_o[i], pts_o[j])
+        if length < 0.1:
+            continue
+        c = add_cube(f"TopRail_{i}", (mid[0], mid[1], WALL_HEIGHT),
+                     (length / 2, 0.1, 0.05), mat_wall_solid, walls_col)
+        c.rotation_euler.z = angle
+
+    # Cyan glow strip on top of walls
+    for i in range(0, n, 4):
+        j = (i + 4) % n
+        mid, length, angle = seg_between(pts_o[i], pts_o[j])
+        if length < 0.1:
+            continue
+        c = add_cube(f"CyanStrip_{i}", (mid[0], mid[1], WALL_HEIGHT + 0.06),
+                     (length / 2, 0.08, 0.02), mat_cyan_glow, walls_col)
+        c.rotation_euler.z = angle
+
+
+# ========== ELEVATED STADIUM PLATFORMS ==========
+def build_platforms():
+    pts_out = rounded_rect_points(
+        ARENA_LENGTH + PLATFORM_WIDTH * 2 + 2,
+        ARENA_WIDTH + PLATFORM_WIDTH * 2 + 2,
+        CORNER_RADIUS + PLATFORM_WIDTH + 1, CORNER_SEGMENTS, 0)
+    pts_in = rounded_rect_points(
+        ARENA_LENGTH + 1, ARENA_WIDTH + 1,
+        CORNER_RADIUS + 0.5, CORNER_SEGMENTS, 0)
+
+    n = len(pts_out)
+    mesh = bpy.data.meshes.new("Platform_Mesh")
+    bm = bmesh.new()
+
+    # Platform surface at PLATFORM_HEIGHT
+    for p in pts_out:
+        bm.verts.new((p[0], p[1], PLATFORM_HEIGHT))
+    for p in pts_in:
+        bm.verts.new((p[0], p[1], PLATFORM_HEIGHT))
+    bm.verts.ensure_lookup_table()
+
+    # Create faces between outer and inner rings
+    for i in range(n):
+        j = (i + 1) % n
+        try:
+            bm.faces.new([bm.verts[i], bm.verts[j],
+                          bm.verts[n + j], bm.verts[n + i]])
+        except: pass
+
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("Stadium_Platform", mesh)
+    obj.data.materials.append(mat_platform_base)
+    platform_col.objects.link(obj)
+
+    # Platform front face (vertical face from floor to platform)
+    for i in range(0, n, 4):
+        j = (i + 4) % n
+        p1 = pts_in[i]
+        p2 = pts_in[j]
+        mid, length, angle = seg_between(p1, p2)
+        if length < 0.1:
+            continue
+        c = add_cube(f"PlatformFace_{i}",
+                     (mid[0], mid[1], PLATFORM_HEIGHT / 2),
+                     (length / 2, 0.08, PLATFORM_HEIGHT / 2),
+                     mat_wall_solid, platform_col)
+        c.rotation_euler.z = angle
+
+    # Magenta glow on platform surface (the accent strips)
+    for i in range(0, n, 6):
+        j = (i + 6) % n
+        p1o = pts_out[i]
+        p2o = pts_out[j]
+        p1i = pts_in[i]
+        p2i = pts_in[j]
+        mid_o, _, _ = seg_between(p1o, p2o)
+        mid_i, _, angle = seg_between(p1i, p2i)
+        cx = (mid_o[0] + mid_i[0]) / 2
+        cy = (mid_o[1] + mid_i[1]) / 2
+        length = math.sqrt((p2i[0]-p1i[0])**2 + (p2i[1]-p1i[1])**2)
+        if length < 0.5:
+            continue
+        c = add_cube(f"PlatformGlow_{i}",
+                     (cx, cy, PLATFORM_HEIGHT + 0.005),
+                     (length / 2, PLATFORM_WIDTH / 3, 0.003),
+                     mat_magenta_glow, platform_col)
+        c.rotation_euler.z = angle
+
+
+# ========== LAMP POSTS (OD signature style) ==========
+def build_lamps():
+    pts = rounded_rect_points(
+        ARENA_LENGTH + PLATFORM_WIDTH + 1,
+        ARENA_WIDTH + PLATFORM_WIDTH + 1,
+        CORNER_RADIUS + PLATFORM_WIDTH / 2, CORNER_SEGMENTS, 0)
+    n = len(pts)
+
+    for idx in range(0, n, 4):
+        p = pts[idx]
+        # Compute outward direction for arm angle
+        cx, cy = 0, 0
+        dx = p[0] - cx
+        dy = p[1] - cy
+        dist = math.sqrt(dx*dx + dy*dy)
+        if dist < 0.1:
+            continue
+        nx = dx / dist
+        ny = dy / dist
+        arm_angle = math.atan2(ny, nx)
+
+        # Main pole (white/light metal)
+        pole = add_cyl(f"Lamp_Pole_{idx}", (p[0], p[1], LAMP_HEIGHT / 2),
+                       0.06, LAMP_HEIGHT, mat_metal_light, lamps_col)
+
+        # Angled arm (the characteristic OD street-lamp arm)
+        arm_len = 1.8
+        arm_tip_x = p[0] + nx * arm_len * 0.7
+        arm_tip_y = p[1] + ny * arm_len * 0.7
+        arm_mid_x = (p[0] + arm_tip_x) / 2
+        arm_mid_y = (p[1] + arm_tip_y) / 2
+
         bpy.ops.mesh.primitive_cylinder_add(
-            radius=0.08, depth=length,
-            location=(mid_x, mid_y, TRUSS_HEIGHT))
-        beam = bpy.context.active_object
-        beam.name = f"Truss_Beam_{i}"
-        beam.rotation_euler.y = math.pi / 2
-        beam.rotation_euler.z = angle
-        beam.data.materials.append(mat_truss)
-        struct_col.objects.link(beam)
-        if beam.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(beam)
+            radius=0.04, depth=arm_len,
+            location=(arm_mid_x, arm_mid_y, LAMP_HEIGHT - 0.3))
+        arm = bpy.context.active_object
+        arm.name = f"Lamp_Arm_{idx}"
+        arm.rotation_euler.y = math.radians(70)
+        arm.rotation_euler.z = arm_angle
+        arm.data.materials.append(mat_metal_light)
+        link_to(arm, lamps_col)
 
-    # Vertical support columns (every few points around the perimeter)
-    wall_pts = rounded_rect_points(ARENA_LENGTH + 2, ARENA_WIDTH + 2, CORNER_RADIUS + 1, CORNER_SEGMENTS, 0)
-    for i in range(0, len(wall_pts), 12):
-        p = wall_pts[i]
+        # Second arm (opposite side, angling inward over arena)
+        arm2_tip_x = p[0] - nx * arm_len * 0.5
+        arm2_tip_y = p[1] - ny * arm_len * 0.5
+        arm2_mid_x = (p[0] + arm2_tip_x) / 2
+        arm2_mid_y = (p[1] + arm2_tip_y) / 2
+
         bpy.ops.mesh.primitive_cylinder_add(
-            radius=0.1, depth=TRUSS_HEIGHT,
-            location=(p[0], p[1], TRUSS_HEIGHT / 2))
-        col = bpy.context.active_object
-        col.name = f"Truss_Column_{i}"
-        col.data.materials.append(mat_truss)
-        struct_col.objects.link(col)
-        if col.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(col)
+            radius=0.04, depth=arm_len * 0.8,
+            location=(arm2_mid_x, arm2_mid_y, LAMP_HEIGHT + 0.2))
+        arm2 = bpy.context.active_object
+        arm2.name = f"Lamp_Arm2_{idx}"
+        arm2.rotation_euler.y = math.radians(60)
+        arm2.rotation_euler.z = arm_angle + math.pi
+        arm2.data.materials.append(mat_metal_light)
+        link_to(arm2, lamps_col)
 
-    # Cross beams (spanning the arena at intervals)
-    for x_pos in [-15, -7.5, 0, 7.5, 15]:
-        bpy.ops.mesh.primitive_cylinder_add(
-            radius=0.06, depth=ARENA_WIDTH + 4,
-            location=(x_pos, 0, TRUSS_HEIGHT))
-        xbeam = bpy.context.active_object
-        xbeam.name = f"Truss_Cross_{x_pos:.0f}"
-        xbeam.rotation_euler.x = math.pi / 2
-        xbeam.data.materials.append(mat_truss)
-        struct_col.objects.link(xbeam)
-        if xbeam.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(xbeam)
+        # Light fitting at end of outer arm
+        add_cyl(f"Lamp_Light_{idx}",
+                (arm_tip_x, arm_tip_y, LAMP_HEIGHT - 0.1),
+                0.12, 0.06, mat_cyan_glow, lamps_col)
 
-    # Diagonal bracing on the truss
-    for x_pos in [-11, -4, 4, 11]:
-        for y_sign in [-1, 1]:
-            hw = ARENA_WIDTH / 2 + 2
-            bpy.ops.mesh.primitive_cylinder_add(
-                radius=0.04,
-                depth=math.sqrt(7.5**2 + hw**2) * 0.3,
-                location=(x_pos, y_sign * hw * 0.5, TRUSS_HEIGHT))
-            diag = bpy.context.active_object
-            diag.name = f"Truss_Diag_{x_pos:.0f}_{y_sign}"
-            diag.rotation_euler.z = math.atan2(y_sign * 1, 1) * 0.5
-            diag.rotation_euler.y = math.pi / 2
-            diag.data.materials.append(mat_truss)
-            struct_col.objects.link(diag)
-            if diag.name in bpy.context.scene.collection.objects:
-                bpy.context.scene.collection.objects.unlink(diag)
+
+# ========== GOALS (bulky colored boxes with dome) ==========
+def build_goals():
+    for side, x_sign, mat_g, mat_glow in [
+        ("A", 1, mat_goal_cyan, mat_cyan_glow),
+        ("B", -1, mat_goal_magenta, mat_magenta_glow)
+    ]:
+        gx = x_sign * (ARENA_LENGTH / 2 + GOAL_DEPTH / 2 - 0.5)
+
+        # Main goal body (bulky box)
+        add_cube(f"Goal_{side}_Body",
+                 (gx, 0, GOAL_HEIGHT / 2),
+                 (GOAL_DEPTH / 2, GOAL_WIDTH / 2, GOAL_HEIGHT / 2),
+                 mat_g, goals_col)
+
+        # Sloped top
+        c = add_cube(f"Goal_{side}_Roof",
+                     (gx - x_sign * 0.5, 0, GOAL_HEIGHT + 0.2),
+                     (GOAL_DEPTH / 2 + 0.3, GOAL_WIDTH / 2 + 0.3, 0.2),
+                     mat_g, goals_col)
+        c.rotation_euler.y = x_sign * math.radians(8)
+
+        # Goal opening (recessed dark area in the front face)
+        opening_x = gx - x_sign * (GOAL_DEPTH / 2 - 0.1)
+        add_cube(f"Goal_{side}_Opening",
+                 (opening_x, 0, GOAL_HEIGHT * 0.4),
+                 (0.15, GOAL_WIDTH / 2 - 0.3, GOAL_HEIGHT * 0.35),
+                 mat_metal, goals_col)
+
+        # Glow target plane (the scoring zone)
+        bpy.ops.mesh.primitive_plane_add(size=1,
+            location=(opening_x - x_sign * 0.05, 0, GOAL_HEIGHT * 0.4))
+        gl = bpy.context.active_object
+        gl.name = f"Goal_{side}_GlowTarget"
+        gl.scale = (1, GOAL_WIDTH / 2 - 0.5, GOAL_HEIGHT * 0.35)
+        gl.rotation_euler.y = math.pi / 2
+        gl.data.materials.append(mat_glow)
+        link_to(gl, goals_col)
+
+        # Side walls (connecting goal to arena wall)
+        for ys, wn in [(-1, "SideL"), (1, "SideR")]:
+            add_cube(f"Goal_{side}_{wn}",
+                     (gx - x_sign * GOAL_DEPTH / 4,
+                      ys * (GOAL_WIDTH / 2 + 0.1),
+                      GOAL_HEIGHT * 0.4),
+                     (GOAL_DEPTH / 4 + 0.5, 0.15, GOAL_HEIGHT * 0.4),
+                     mat_g, goals_col)
+
+        # White frame pillars on front
+        for ys in [-1, 1]:
+            add_cube(f"Goal_{side}_Pillar_{ys}",
+                     (opening_x, ys * (GOAL_WIDTH / 2 - 0.2), GOAL_HEIGHT * 0.4),
+                     (0.12, 0.12, GOAL_HEIGHT * 0.4),
+                     mat_metal_light, goals_col)
+
+        # Crossbar
+        add_cube(f"Goal_{side}_Crossbar",
+                 (opening_x, 0, GOAL_HEIGHT * 0.78),
+                 (0.1, GOAL_WIDTH / 2 - 0.1, 0.1),
+                 mat_metal_light, goals_col)
+
+        # Glowing dome on top (the purple/magenta sphere from the videos)
+        dome_mat = mat_magenta_glow if side == "B" else mat_cyan_glow
+        bpy.ops.mesh.primitive_uv_sphere_add(
+            radius=1.2, segments=24, ring_count=16,
+            location=(gx, 0, GOAL_HEIGHT + 1.4))
+        dome = bpy.context.active_object
+        dome.name = f"Goal_{side}_Dome"
+        dome.data.materials.append(dome_mat)
+        link_to(dome, goals_col)
+
+        # Dome ring
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=1.3, minor_radius=0.06,
+            major_segments=32, minor_segments=8,
+            location=(gx, 0, GOAL_HEIGHT + 1.4))
+        ring = bpy.context.active_object
+        ring.name = f"Goal_{side}_DomeRing"
+        ring.rotation_euler.x = math.radians(90)
+        ring.data.materials.append(mat_metal_light)
+        link_to(ring, goals_col)
 
 
 # ========== BOOST PADS ==========
@@ -519,129 +532,162 @@ def build_boost_pads():
         (15, -9), (15, 9),
         (0, -12), (0, 12),
         (-15, -9), (-15, 9),
+        (8, 0), (-8, 0),
     ]
-
     for i, (bx, by) in enumerate(positions):
-        # Base platform (circular)
-        bpy.ops.mesh.primitive_cylinder_add(
-            radius=0.8, depth=0.15,
-            location=(bx, by, 0.075))
-        base = bpy.context.active_object
-        base.name = f"Boost_Base_{i}"
-        base.data.materials.append(mat_metal)
-        boost_col.objects.link(base)
-        if base.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(base)
-
-        # Glowing ring
+        add_cyl(f"Boost_Base_{i}", (bx, by, 0.06), 0.9, 0.12, mat_metal, boost_col)
         bpy.ops.mesh.primitive_torus_add(
-            major_radius=0.7, minor_radius=0.04,
+            major_radius=0.75, minor_radius=0.05,
             major_segments=32, minor_segments=8,
-            location=(bx, by, 0.16))
-        ring = bpy.context.active_object
-        ring.name = f"Boost_Ring_{i}"
-        ring.data.materials.append(mat_boost_ring)
-        boost_col.objects.link(ring)
-        if ring.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(ring)
-
-        # Center pad (gold)
-        bpy.ops.mesh.primitive_cylinder_add(
-            radius=0.5, depth=0.08,
-            location=(bx, by, 0.19))
-        pad = bpy.context.active_object
-        pad.name = f"Boost_Pad_{i}"
-        pad.data.materials.append(mat_boost_gold)
-        boost_col.objects.link(pad)
-        if pad.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(pad)
-
-        # Small dots around the pad (like OD)
-        for j in range(6):
-            angle = (2 * math.pi * j) / 6
-            dx = 0.6 * math.cos(angle)
-            dy = 0.6 * math.sin(angle)
-            bpy.ops.mesh.primitive_cylinder_add(
-                radius=0.05, depth=0.02,
-                location=(bx + dx, by + dy, 0.16))
-            dot = bpy.context.active_object
-            dot.name = f"Boost_Dot_{i}_{j}"
-            dot.data.materials.append(mat_boost_ring)
-            boost_col.objects.link(dot)
-            if dot.name in bpy.context.scene.collection.objects:
-                bpy.context.scene.collection.objects.unlink(dot)
+            location=(bx, by, 0.13))
+        r = bpy.context.active_object
+        r.name = f"Boost_Ring_{i}"
+        r.data.materials.append(mat_boost_ring)
+        link_to(r, boost_col)
+        add_cyl(f"Boost_Pad_{i}", (bx, by, 0.15), 0.55, 0.06, mat_boost_gold, boost_col)
+        for j in range(8):
+            a = (2 * math.pi * j) / 8
+            add_cyl(f"Boost_Dot_{i}_{j}",
+                    (bx + 0.65 * math.cos(a), by + 0.65 * math.sin(a), 0.13),
+                    0.04, 0.02, mat_boost_ring, boost_col)
 
 
 # ========== STATION KIOSK ==========
 def build_station():
-    sx = ARENA_LENGTH / 2 + 5
+    sx = 0
+    sy = -(ARENA_WIDTH / 2 + PLATFORM_WIDTH + 3)
 
-    # Kiosk body
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(sx, 0, 1.5))
-    body = bpy.context.active_object
-    body.name = "Station_Body"
-    body.scale = (0.8, 1.5, 1.5)
-    body.data.materials.append(mat_metal)
-    struct_col.objects.link(body)
-    if body.name in bpy.context.scene.collection.objects:
-        bpy.context.scene.collection.objects.unlink(body)
-
+    add_cube("Station_Body", (sx, sy, 1.2), (0.6, 1.2, 1.2), mat_metal, struct_col)
     # Screen
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(sx - 0.42, 0, 1.8))
-    screen = bpy.context.active_object
-    screen.name = "Station_Screen"
-    screen.scale = (1, 1.2, 1.0)
-    screen.rotation_euler.y = math.pi / 2
-    screen.data.materials.append(mat_cyan_glow)
-    struct_col.objects.link(screen)
-    if screen.name in bpy.context.scene.collection.objects:
-        bpy.context.scene.collection.objects.unlink(screen)
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(sx, sy + 0.62, 1.6))
+    s = bpy.context.active_object
+    s.name = "Station_Screen"
+    s.scale = (0.5, 1, 0.8)
+    s.rotation_euler.x = math.radians(80)
+    s.data.materials.append(mat_screen)
+    link_to(s, struct_col)
+
+    # Magenta header bar on screen
+    add_cube("Station_Header", (sx, sy + 0.65, 2.1), (0.5, 0.01, 0.08), mat_magenta_bar, struct_col)
+
+    # Station base
+    add_cube("Station_Base", (sx, sy, 0.05), (0.7, 1.3, 0.05), mat_metal, struct_col)
 
 
 # ========== SCOREBOARD ==========
 def build_scoreboard():
-    # Floating scoreboard above center
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, TRUSS_HEIGHT - 1))
-    sb = bpy.context.active_object
-    sb.name = "Scoreboard"
-    sb.scale = (3.0, 1.0, 0.5)
-    sb.data.materials.append(mat_metal)
-    struct_col.objects.link(sb)
-    if sb.name in bpy.context.scene.collection.objects:
-        bpy.context.scene.collection.objects.unlink(sb)
+    sz = LAMP_HEIGHT + 1.5
+    add_cube("Scoreboard", (0, 0, sz), (2.5, 0.8, 0.4), mat_metal, struct_col)
+    for ys, nm in [(0.42, "Score_Front"), (-0.42, "Score_Back")]:
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(0, ys, sz))
+        sc = bpy.context.active_object
+        sc.name = nm
+        sc.scale = (2.3, 1, 0.3)
+        sc.rotation_euler.x = math.pi / 2
+        sc.data.materials.append(mat_screen)
+        link_to(sc, struct_col)
 
-    # Screen faces (4 sides)
-    for rot_z, name in [(0, "Screen_Front"), (math.pi, "Screen_Back")]:
-        y_off = 0.52 if rot_z == 0 else -0.52
-        bpy.ops.mesh.primitive_plane_add(size=1, location=(0, y_off, TRUSS_HEIGHT - 1))
-        scr = bpy.context.active_object
-        scr.name = name
-        scr.scale = (2.8, 1, 0.4)
-        scr.rotation_euler.x = math.pi / 2
-        scr.data.materials.append(mat_cyan_glow)
-        struct_col.objects.link(scr)
-        if scr.name in bpy.context.scene.collection.objects:
-            bpy.context.scene.collection.objects.unlink(scr)
+    # Suspension cables
+    for xo in [-2, 2]:
+        add_cyl(f"Score_Cable_{xo}", (xo, 0, sz + 1.5), 0.02, 3.0, mat_truss, struct_col)
+
+
+# ========== TRUSS RING ==========
+def build_truss():
+    pts = rounded_rect_points(
+        ARENA_LENGTH + PLATFORM_WIDTH * 2 + 4,
+        ARENA_WIDTH + PLATFORM_WIDTH * 2 + 4,
+        CORNER_RADIUS + PLATFORM_WIDTH + 2, 10, LAMP_HEIGHT + 2)
+    n = len(pts)
+
+    for i in range(n):
+        j = (i + 1) % n
+        mid, length, angle = seg_between(pts[i], pts[j])
+        if length < 0.1:
+            continue
+        bpy.ops.mesh.primitive_cylinder_add(
+            radius=0.07, depth=length,
+            location=(mid[0], mid[1], LAMP_HEIGHT + 2))
+        b = bpy.context.active_object
+        b.name = f"Truss_Ring_{i}"
+        b.rotation_euler.y = math.pi / 2
+        b.rotation_euler.z = angle
+        b.data.materials.append(mat_truss)
+        link_to(b, struct_col)
+
+    # Cross beams
+    for x in [-18, -9, 0, 9, 18]:
+        hw = ARENA_WIDTH / 2 + PLATFORM_WIDTH + 2
+        bpy.ops.mesh.primitive_cylinder_add(
+            radius=0.05, depth=hw * 2,
+            location=(x, 0, LAMP_HEIGHT + 2))
+        cb = bpy.context.active_object
+        cb.name = f"Truss_Cross_{x}"
+        cb.rotation_euler.x = math.pi / 2
+        cb.data.materials.append(mat_truss)
+        link_to(cb, struct_col)
+
+
+# ========== PLAYER SPAWNS (markers) ==========
+def build_spawns():
+    team_a_spawns = [(8, -4), (8, 4), (16, -7), (16, 7)]
+    team_b_spawns = [(-8, -4), (-8, 4), (-16, -7), (-16, 7)]
+
+    for i, (x, y) in enumerate(team_a_spawns):
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=0.5, minor_radius=0.03,
+            location=(x, y, 0.02))
+        s = bpy.context.active_object
+        s.name = f"Spawn_A_{i}"
+        s.data.materials.append(mat_cyan_glow)
+        link_to(s, floor_col)
+
+    for i, (x, y) in enumerate(team_b_spawns):
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=0.5, minor_radius=0.03,
+            location=(x, y, 0.02))
+        s = bpy.context.active_object
+        s.name = f"Spawn_B_{i}"
+        s.data.materials.append(mat_magenta_glow)
+        link_to(s, floor_col)
+
+    # Ball spawn (center)
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=0.4, minor_radius=0.04,
+        location=(0, 0, 0.02))
+    bs = bpy.context.active_object
+    bs.name = "BallSpawn"
+    bs.data.materials.append(mat_boost_gold)
+    link_to(bs, floor_col)
 
 
 # ========== BUILD EVERYTHING ==========
-print("Building OrionRemake Arena...")
-build_floor()
-print("  Floor done")
-build_walls()
-print("  Walls done")
-build_goals()
-print("  Goals done")
-build_truss()
-print("  Truss framework done")
-build_boost_pads()
-print("  Boost pads done")
-build_station()
-print("  Station done")
-build_scoreboard()
-print("  Scoreboard done")
+print("=" * 50)
+print("Building OrionRemake Comp Arena v2...")
+print("=" * 50)
 
-# Set viewport
+build_floor()
+print("  [1/9] Floor with team color zones")
+build_walls()
+print("  [2/9] Glass walls with glow strips")
+build_platforms()
+print("  [3/9] Stadium platforms with magenta glow")
+build_lamps()
+print("  [4/9] OD-style lamp posts")
+build_goals()
+print("  [5/9] Bulky goals with glow domes")
+build_boost_pads()
+print("  [6/9] Boost pads (8 total)")
+build_station()
+print("  [7/9] Station kiosk")
+build_scoreboard()
+print("  [8/9] Scoreboard")
+build_truss()
+print("  [9/9] Truss ring")
+build_spawns()
+print("  [+] Spawn markers")
+
+# Set viewport to Material Preview
 for area in bpy.context.screen.areas:
     if area.type == 'VIEW_3D':
         for space in area.spaces:
@@ -649,12 +695,24 @@ for area in bpy.context.screen.areas:
                 space.shading.type = 'MATERIAL'
                 space.clip_end = 500
 
+# Set world background to dark space
+world = bpy.context.scene.world
+if world is None:
+    world = bpy.data.worlds.new("SpaceSky")
+    bpy.context.scene.world = world
+world.use_nodes = True
+bg = world.node_tree.nodes["Background"]
+bg.inputs["Color"].default_value = (0.01, 0.005, 0.03, 1)
+bg.inputs["Strength"].default_value = 0.5
+
 print("")
-print("=== OrionRemake Comp Arena COMPLETE ===")
+print("=== OrionRemake Comp Arena v2 COMPLETE ===")
 print("50m x 30m rounded arena")
-print("Curved walls, portal goals, overhead truss, 6 boost pads")
+print("White floor, cyan/magenta team zones, glass walls")
+print("Stadium platforms, OD lamp posts, bulky goals with domes")
+print("8 boost pads, station kiosk, scoreboard, truss ring")
 print("")
 print("EXPORT: File > Export > FBX")
 print("  Scale: 1.0, Apply Transform: ON")
 print("IMPORT in UE5: Content Browser > Import")
-print("  Scale: 100 (Blender meters to UE cm)")
+print("  Import Uniform Scale: 100")
