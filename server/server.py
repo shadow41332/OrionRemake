@@ -1,57 +1,100 @@
 #!/usr/bin/env python3
-"""OrionRemake Backend Server - Matchmaking, Auth, Stats, Leaderboard, Cosmetics Store"""
+"""OrionRemake Backend Server
+Matchmaking, Auth, Ranked, Cosmetics Store, Admin Dashboard, Multi-Region"""
 
 import json
 import time
 import uuid
 import hashlib
 import secrets
+import os
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-from threading import Lock
+from threading import Lock, Thread
 
-PORT = 8080
+REGION = os.environ.get("ORION_REGION", "NA")
+PORT = int(os.environ.get("ORION_PORT", "8080"))
+ADMIN_SECRET = os.environ.get("ORION_ADMIN_SECRET", "orion-admin-2026")
+
+RANK_TIERS = [
+    {"name": "Bronze", "min": 0, "max": 999, "icon": "bronze"},
+    {"name": "Silver", "min": 1000, "max": 1499, "icon": "silver"},
+    {"name": "Gold", "min": 1500, "max": 1999, "icon": "gold"},
+    {"name": "Diamond", "min": 2000, "max": 2499, "icon": "diamond"},
+    {"name": "Celestial", "min": 2500, "max": 2999, "icon": "celestial"},
+    {"name": "Vela", "min": 3000, "max": 99999, "icon": "vela"},
+]
+
+RANK_BADGE_MAP = {
+    "Bronze": ["BadgeRankedBronzeWeekly"],
+    "Silver": ["BadgeRankedSilverWeekly"],
+    "Gold": ["BadgeRankedGoldWeekly"],
+    "Diamond": ["BadgeRankedDiamondWeekly"],
+    "Celestial": ["BadgeRankedCelestialWeekly"],
+    "Vela": ["BadgeRankedVelaWeekly"],
+}
+
+SEASONS = {
+    "current": {"id": "S1", "name": "Season 1: Ignition", "start": "2026-12-01", "end": "2027-03-01"},
+}
+
+NAME_COLORS = {
+    "default": {"hex": "#FFFFFF", "name": "White"},
+    "red": {"hex": "#EF4444", "name": "Red"},
+    "blue": {"hex": "#3B82F6", "name": "Blue"},
+    "green": {"hex": "#10B981", "name": "Green"},
+    "purple": {"hex": "#8B5CF6", "name": "Purple"},
+    "cyan": {"hex": "#06B6D4", "name": "Cyan"},
+    "pink": {"hex": "#EC4899", "name": "Pink"},
+    "orange": {"hex": "#F59E0B", "name": "Orange"},
+    "gold": {"hex": "#FFD700", "name": "Gold"},
+    "rainbow": {"hex": "rainbow", "name": "Rainbow"},
+    "fire": {"hex": "gradient:#EF4444,#F59E0B", "name": "Fire"},
+    "ice": {"hex": "gradient:#06B6D4,#FFFFFF", "name": "Ice"},
+    "vela": {"hex": "gradient:#8B5CF6,#EC4899", "name": "Vela"},
+    "nm": {"hex": "gradient:#06B6D4,#8B5CF6", "name": "NM Special"},
+    "admin": {"hex": "#EF4444", "name": "Admin Red"},
+    "dev": {"hex": "#FFD700", "name": "Developer Gold"},
+    "mod": {"hex": "#10B981", "name": "Moderator Green"},
+    "streamer": {"hex": "#8B5CF6", "name": "Streamer Purple"},
+    "og": {"hex": "gradient:#FFD700,#EF4444", "name": "OG"},
+    "champion": {"hex": "gradient:#FFD700,#FFFFFF,#FFD700", "name": "Champion"},
+}
+
+NAME_TAG_PRICES = {
+    "default": 0, "red": 500, "blue": 500, "green": 500,
+    "purple": 750, "cyan": 750, "pink": 750, "orange": 500,
+    "gold": 2000, "rainbow": 5000, "fire": 3000, "ice": 3000,
+    "vela": 0, "nm": 0, "admin": 0, "dev": 0, "mod": 0,
+    "streamer": 0, "og": 0, "champion": 0,
+}
+
+REGIONS = {
+    "NA": {"name": "North America", "address": "na.orionremake.game", "port": 7777},
+    "EU": {"name": "Europe", "address": "eu.orionremake.game", "port": 7777},
+}
+
+# Load cosmetics from JSON
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(SCRIPT_DIR, "cosmetics_data.json")) as f:
+    ALL_COSMETICS = json.load(f)
 
 # In-memory storage
 players = {}
 sessions = {}
+admin_sessions = {}
 match_queue = []
 matches = {}
-leaderboard = []
+audit_log = []
+muted_players = set()
+banned_players = {}
+active_events = []
+api_keys = {}
+stations = {}
 news = [
-    {"title": "OrionRemake Launch", "body": "Welcome to the arena.", "date": "2026-12-29", "image_url": ""},
-    {"title": "Season 1 Starts", "body": "Compete for exclusive cosmetics.", "date": "2026-12-29", "image_url": ""},
-]
-
-# Default cosmetics database
-ALL_COSMETICS = [
-    {"item_id": "disc_default", "name": "Standard Disc", "slot": "DiscSkin", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "disc_neon", "name": "Neon Disc", "slot": "DiscSkin", "rarity": "Rare", "price": 500},
-    {"item_id": "disc_fire", "name": "Inferno Disc", "slot": "DiscSkin", "rarity": "Epic", "price": 1200},
-    {"item_id": "disc_galaxy", "name": "Galaxy Disc", "slot": "DiscSkin", "rarity": "Legendary", "price": 2500},
-    {"item_id": "trail_default", "name": "Basic Trail", "slot": "TrailEffect", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "trail_lightning", "name": "Lightning Trail", "slot": "TrailEffect", "rarity": "Rare", "price": 600},
-    {"item_id": "trail_rainbow", "name": "Rainbow Trail", "slot": "TrailEffect", "rarity": "Epic", "price": 1500},
-    {"item_id": "goal_default", "name": "Basic Explosion", "slot": "GoalExplosion", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "goal_nova", "name": "Supernova", "slot": "GoalExplosion", "rarity": "Legendary", "price": 3000},
-    {"item_id": "goal_confetti", "name": "Confetti Blast", "slot": "GoalExplosion", "rarity": "Uncommon", "price": 300},
-    {"item_id": "skin_default", "name": "Default Suit", "slot": "PlayerSkin", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "skin_chrome", "name": "Chrome Suit", "slot": "PlayerSkin", "rarity": "Rare", "price": 800},
-    {"item_id": "skin_void", "name": "Void Walker", "slot": "PlayerSkin", "rarity": "Legendary", "price": 3500},
-    {"item_id": "gloves_default", "name": "Standard Gloves", "slot": "Gloves", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "gloves_flame", "name": "Flame Gauntlets", "slot": "Gloves", "rarity": "Epic", "price": 1800},
-    {"item_id": "helmet_default", "name": "No Helmet", "slot": "Helmet", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "helmet_visor", "name": "Tactical Visor", "slot": "Helmet", "rarity": "Uncommon", "price": 400},
-    {"item_id": "helmet_crown", "name": "Champion Crown", "slot": "Helmet", "rarity": "Legendary", "price": 5000},
-    {"item_id": "boost_default", "name": "Basic Boost", "slot": "BoostTrail", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "boost_plasma", "name": "Plasma Boost", "slot": "BoostTrail", "rarity": "Epic", "price": 1400},
-    {"item_id": "emote_wave", "name": "Wave", "slot": "Emote", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "emote_dance", "name": "Victory Dance", "slot": "Emote", "rarity": "Rare", "price": 700},
-    {"item_id": "emote_taunt", "name": "Come At Me", "slot": "Emote", "rarity": "Uncommon", "price": 350},
-    {"item_id": "banner_default", "name": "Blank Banner", "slot": "Banner", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "banner_skull", "name": "Skull Banner", "slot": "Banner", "rarity": "Rare", "price": 600},
-    {"item_id": "title_rookie", "name": "Rookie", "slot": "Title", "rarity": "Common", "price": 0, "is_default": True},
-    {"item_id": "title_mvp", "name": "MVP", "slot": "Title", "rarity": "Legendary", "price": 4000},
+    {"id": "1", "title": "OrionRemake Launch", "body": "Welcome to the arena.", "date": "2026-12-29"},
+    {"id": "2", "title": "Season 1: Ignition", "body": "Compete in ranked to climb from Bronze to Vela.", "date": "2026-12-29"},
+    {"id": "3", "title": "Multi-Region Support", "body": "NA and EU servers now live.", "date": "2026-12-29"},
 ]
 
 lock = Lock()
@@ -69,13 +112,69 @@ def xp_for_level(level):
     return 500 + (level * 200)
 
 
+def get_rank_tier(rating):
+    for tier in RANK_TIERS:
+        if tier["min"] <= rating <= tier["max"]:
+            return tier
+    return RANK_TIERS[0]
+
+
+def get_rank_name(rating):
+    return get_rank_tier(rating)["name"]
+
+
+def get_rank_division(rating):
+    tier = get_rank_tier(rating)
+    within = rating - tier["min"]
+    tier_range = tier["max"] - tier["min"] + 1
+    if tier_range > 300:
+        div = 3 - min(2, within // (tier_range // 3))
+    else:
+        div = 1
+    return div
+
+
+def calc_rating_change(winner_rating, loser_rating, k=32):
+    expected = 1.0 / (1.0 + 10 ** ((loser_rating - winner_rating) / 400.0))
+    gain = int(k * (1.0 - expected))
+    loss = int(k * expected)
+    return max(gain, 1), max(loss, 1)
+
+
+def log_audit(action, admin="system", target="", details=""):
+    audit_log.append({
+        "id": str(uuid.uuid4())[:8],
+        "timestamp": time.time(),
+        "time_str": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "action": action,
+        "admin": admin,
+        "target": target,
+        "details": details,
+        "region": REGION,
+    })
+
+
+def default_cosmetics():
+    return [c["item_id"] for c in ALL_COSMETICS if c.get("is_default")]
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, data):
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Key")
         self.end_headers()
         self.wfile.write(json.dumps(data).encode())
+
+    def _html(self, code, content):
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        if isinstance(content, str):
+            content = content.encode()
+        self.wfile.write(content)
 
     def _body(self):
         length = int(self.headers.get("Content-Length", 0))
@@ -87,14 +186,27 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         if auth.startswith("Bearer "):
             token = auth[7:]
-            return sessions.get(token)
+            pid = sessions.get(token)
+            if pid and pid in banned_players:
+                return None
+            return pid
+        return None
+
+    def _admin_auth(self):
+        key = self.headers.get("X-Admin-Key", "")
+        if key == ADMIN_SECRET:
+            return "superadmin"
+        auth = self.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            token = auth[7:]
+            return admin_sessions.get(token)
         return None
 
     def do_OPTIONS(self):
         self.send_response(200)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Key")
         self.end_headers()
 
     def do_GET(self):
@@ -102,18 +214,58 @@ class Handler(BaseHTTPRequestHandler):
         route = path.path
         qs = parse_qs(path.query)
 
+        # Dashboard HTML
+        if route == "/" or route == "/dashboard":
+            dashboard_path = os.path.join(SCRIPT_DIR, "dashboard.html")
+            if os.path.exists(dashboard_path):
+                with open(dashboard_path, "rb") as f:
+                    self._html(200, f.read())
+            else:
+                self._html(200, "<h1>Dashboard not found. Place dashboard.html in server/</h1>")
+            return
+
+        # Public endpoints
         if route == "/server/info":
-            self._send(200, {"online_count": len(sessions), "version": "1.0.0", "region": "us-east"})
+            self._send(200, {
+                "online_count": len(sessions),
+                "version": "1.0.0",
+                "region": REGION,
+                "region_name": REGIONS.get(REGION, {}).get("name", REGION),
+                "regions": REGIONS,
+                "season": SEASONS["current"],
+                "rank_tiers": RANK_TIERS,
+                "cosmetic_count": len(ALL_COSMETICS),
+            })
 
         elif route == "/news":
             self._send(200, {"news": news})
 
+        elif route == "/regions":
+            self._send(200, {"regions": REGIONS, "current": REGION})
+
         elif route == "/leaderboard":
-            count = int(qs.get("count", [20])[0])
-            sorted_lb = sorted(players.values(), key=lambda p: p.get("rating", 0), reverse=True)[:count]
-            entries = [{"position": i+1, "player_name": p["display_name"], "rating": p.get("rating", 1000), "wins": p.get("wins", 0)}
-                       for i, p in enumerate(sorted_lb)]
-            self._send(200, {"leaderboard": entries})
+            count = int(qs.get("count", [50])[0])
+            region_filter = qs.get("region", [None])[0]
+            sorted_lb = sorted(players.values(), key=lambda p: p.get("rating", 0), reverse=True)
+            if region_filter:
+                sorted_lb = [p for p in sorted_lb if p.get("region") == region_filter]
+            entries = []
+            for i, p in enumerate(sorted_lb[:count]):
+                r = p.get("rating", 1000)
+                entries.append({
+                    "position": i + 1,
+                    "player_name": p["display_name"],
+                    "rating": r,
+                    "rank": get_rank_name(r),
+                    "rank_division": get_rank_division(r),
+                    "wins": p.get("wins", 0),
+                    "losses": p.get("losses", 0),
+                    "region": p.get("region", "NA"),
+                })
+            self._send(200, {"leaderboard": entries, "season": SEASONS["current"]})
+
+        elif route == "/ranked/tiers":
+            self._send(200, {"tiers": RANK_TIERS, "badge_map": RANK_BADGE_MAP})
 
         elif route == "/player/stats":
             pid = self._auth()
@@ -124,22 +276,34 @@ class Handler(BaseHTTPRequestHandler):
             wins = p.get("wins", 0)
             losses = p.get("losses", 0)
             total = wins + losses
+            r = p.get("rating", 1000)
             self._send(200, {
                 "player_name": p.get("display_name", "Player"),
-                "rank": p.get("rank", 0),
+                "player_id": pid,
+                "rank": get_rank_name(r),
+                "rank_division": get_rank_division(r),
+                "rank_icon": get_rank_tier(r)["icon"],
+                "rating": r,
+                "peak_rating": p.get("peak_rating", r),
                 "wins": wins,
                 "losses": losses,
                 "goals_scored": p.get("goals", 0),
                 "assists": p.get("assists", 0),
                 "saves": p.get("saves", 0),
-                "win_rate": (wins / total) if total > 0 else 0.0,
+                "win_rate": round((wins / total) * 100, 1) if total > 0 else 0.0,
                 "current_streak": p.get("streak", 0),
+                "best_streak": p.get("best_streak", 0),
                 "xp": p.get("xp", 0),
                 "level": p.get("level", 1),
                 "xp_to_next": xp_for_level(p.get("level", 1)),
-                "current_season": "Season 1",
+                "current_season": SEASONS["current"]["name"],
                 "currency": p.get("currency", 1000),
-                "rating": p.get("rating", 1000),
+                "region": p.get("region", REGION),
+                "is_muted": pid in muted_players,
+                "matches_played": total,
+                "name_color": p.get("name_color", "default"),
+                "name_color_hex": NAME_COLORS.get(p.get("name_color", "default"), {}).get("hex", "#FFFFFF"),
+                "owned_name_colors": p.get("owned_name_colors", ["default"]),
             })
 
         elif route == "/player/matches":
@@ -158,10 +322,42 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(401, {"error": "unauthorized"})
                 return
             owned = players.get(pid, {}).get("owned_cosmetics", [])
-            self._send(200, {"owned": owned, "all": ALL_COSMETICS})
+            self._send(200, {"owned": owned, "total_available": len(ALL_COSMETICS)})
 
         elif route == "/cosmetics/catalog":
-            self._send(200, {"cosmetics": ALL_COSMETICS})
+            category = qs.get("category", [None])[0]
+            rarity = qs.get("rarity", [None])[0]
+            items = ALL_COSMETICS
+            if category:
+                items = [c for c in items if c["category"] == category]
+            if rarity:
+                items = [c for c in items if c["rarity"] == rarity]
+            categories = {}
+            for c in ALL_COSMETICS:
+                cat = c["category"]
+                categories[cat] = categories.get(cat, 0) + 1
+            self._send(200, {
+                "cosmetics": items,
+                "total": len(ALL_COSMETICS),
+                "categories": categories,
+                "filters": {"category": category, "rarity": rarity},
+            })
+
+        elif route == "/nametags/catalog":
+            self._send(200, {"colors": NAME_COLORS, "prices": NAME_TAG_PRICES})
+
+        elif route == "/player/nametag":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid, {})
+            self._send(200, {
+                "current": p.get("name_color", "default"),
+                "owned": p.get("owned_name_colors", ["default"]),
+                "available": NAME_COLORS,
+                "prices": NAME_TAG_PRICES,
+            })
 
         elif route == "/matchmaking/status":
             pid = self._auth()
@@ -170,9 +366,130 @@ class Handler(BaseHTTPRequestHandler):
                 return
             for entry in match_queue:
                 if entry["player_id"] == pid and entry.get("matched"):
-                    self._send(200, {"status": "matched", "server_address": entry["server_address"]})
+                    self._send(200, {
+                        "status": "matched",
+                        "server_address": entry["server_address"],
+                        "region": entry.get("region", REGION),
+                    })
                     return
-            self._send(200, {"status": "waiting", "estimated_wait": 30, "position": len(match_queue)})
+            pos = sum(1 for e in match_queue if not e.get("matched"))
+            self._send(200, {"status": "waiting", "estimated_wait": max(10, pos * 5), "position": pos})
+
+        # Admin endpoints
+        elif route == "/admin/dashboard":
+            if not self._admin_auth():
+                self._send(401, {"error": "admin auth required"})
+                return
+            self._send(200, {
+                "total_players": len(players),
+                "online_players": len(sessions),
+                "total_matches": len(matches),
+                "queued_players": sum(1 for e in match_queue if not e.get("matched")),
+                "muted_count": len(muted_players),
+                "banned_count": len(banned_players),
+                "total_cosmetics": len(ALL_COSMETICS),
+                "region": REGION,
+                "regions": REGIONS,
+                "season": SEASONS["current"],
+                "rank_distribution": self._rank_distribution(),
+            })
+
+        elif route == "/admin/users":
+            if not self._admin_auth():
+                self._send(401, {"error": "admin auth required"})
+                return
+            search = qs.get("search", [""])[0].lower()
+            page = int(qs.get("page", [1])[0])
+            per_page = int(qs.get("per_page", [50])[0])
+            user_list = []
+            for pid, p in players.items():
+                if search and search not in p.get("display_name", "").lower():
+                    continue
+                r = p.get("rating", 1000)
+                user_list.append({
+                    "id": pid,
+                    "username": p.get("username", ""),
+                    "display_name": p.get("display_name", ""),
+                    "level": p.get("level", 1),
+                    "rating": r,
+                    "rank": get_rank_name(r),
+                    "wins": p.get("wins", 0),
+                    "losses": p.get("losses", 0),
+                    "currency": p.get("currency", 0),
+                    "cosmetics_owned": len(p.get("owned_cosmetics", [])),
+                    "is_online": pid in sessions.values(),
+                    "is_muted": pid in muted_players,
+                    "is_banned": pid in banned_players,
+                    "region": p.get("region", "NA"),
+                    "created": p.get("created", 0),
+                })
+            user_list.sort(key=lambda u: u["rating"], reverse=True)
+            start = (page - 1) * per_page
+            self._send(200, {
+                "users": user_list[start:start + per_page],
+                "total": len(user_list),
+                "page": page,
+                "per_page": per_page,
+            })
+
+        elif route == "/admin/audit":
+            if not self._admin_auth():
+                self._send(401, {"error": "admin auth required"})
+                return
+            count = int(qs.get("count", [100])[0])
+            action_filter = qs.get("action", [None])[0]
+            logs = audit_log[::-1]
+            if action_filter:
+                logs = [l for l in logs if l["action"] == action_filter]
+            self._send(200, {"audit_log": logs[:count], "total": len(logs)})
+
+        elif route == "/admin/stations":
+            if not self._admin_auth():
+                self._send(401, {"error": "admin auth required"})
+                return
+            station_list = []
+            for region_key, region_info in REGIONS.items():
+                station_list.append({
+                    "id": region_key,
+                    "name": f"OrionRemake {region_info['name']}",
+                    "address": f"{region_info['address']}:{region_info['port']}",
+                    "region": region_key,
+                    "status": "online" if region_key == REGION else "configured",
+                    "players": len([s for s in sessions.values() if players.get(s, {}).get("region") == region_key]),
+                    "max_players": 200,
+                    "matches_active": sum(1 for e in match_queue if not e.get("matched") and e.get("region") == region_key),
+                })
+            self._send(200, {"stations": station_list})
+
+        elif route == "/admin/events":
+            if not self._admin_auth():
+                self._send(401, {"error": "admin auth required"})
+                return
+            self._send(200, {"events": active_events})
+
+        elif route == "/admin/apikeys":
+            if not self._admin_auth():
+                self._send(401, {"error": "admin auth required"})
+                return
+            safe_keys = [{"id": k, "name": v["name"], "created": v["created"], "last_used": v.get("last_used", "")} for k, v in api_keys.items()]
+            self._send(200, {"api_keys": safe_keys})
+
+        elif route == "/admin/banned":
+            if not self._admin_auth():
+                self._send(401, {"error": "admin auth required"})
+                return
+            ban_list = []
+            for pid, info in banned_players.items():
+                p = players.get(pid, {})
+                ban_list.append({
+                    "player_id": pid,
+                    "display_name": p.get("display_name", "Unknown"),
+                    "reason": info.get("reason", ""),
+                    "banned_at": info.get("timestamp", 0),
+                    "banned_by": info.get("admin", "system"),
+                    "duration": info.get("duration", "permanent"),
+                })
+            self._send(200, {"banned": ban_list})
 
         else:
             self._send(404, {"error": "not found"})
@@ -181,10 +498,12 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         body = self._body()
 
+        # Auth endpoints
         if path == "/auth/register":
             username = body.get("username", "")
             password = body.get("password", "")
             display_name = body.get("display_name", username)
+            region = body.get("region", REGION)
             pid = str(uuid.uuid4())
             with lock:
                 for p in players.values():
@@ -195,11 +514,13 @@ class Handler(BaseHTTPRequestHandler):
                     "id": pid, "username": username, "password_hash": hash_pass(password),
                     "display_name": display_name, "wins": 0, "losses": 0, "goals": 0,
                     "assists": 0, "saves": 0, "xp": 0, "level": 1, "rating": 1000,
-                    "currency": 1000, "streak": 0, "rank": 0,
-                    "owned_cosmetics": [c["item_id"] for c in ALL_COSMETICS if c.get("is_default")],
-                    "loadout": "", "created": time.time()
+                    "peak_rating": 1000, "currency": 1000, "streak": 0, "best_streak": 0,
+                    "rank": 0, "region": region,
+                    "owned_cosmetics": default_cosmetics(),
+                    "loadout": {}, "created": time.time(),
                 }
-            self._send(201, {"player_id": pid})
+            log_audit("register", "system", display_name, f"New player registered ({region})")
+            self._send(201, {"player_id": pid, "rank": "Bronze"})
 
         elif path == "/auth/login":
             username = body.get("username", "")
@@ -207,47 +528,89 @@ class Handler(BaseHTTPRequestHandler):
             pw_hash = hash_pass(password)
             for pid, p in players.items():
                 if p.get("username") == username and p.get("password_hash") == pw_hash:
+                    if pid in banned_players:
+                        ban = banned_players[pid]
+                        self._send(403, {"error": "banned", "reason": ban.get("reason", ""), "duration": ban.get("duration", "permanent")})
+                        return
                     token = gen_token()
                     sessions[token] = pid
-                    self._send(200, {"token": token, "player_id": pid})
+                    r = p.get("rating", 1000)
+                    log_audit("login", "system", p["display_name"])
+                    self._send(200, {
+                        "token": token,
+                        "player_id": pid,
+                        "rank": get_rank_name(r),
+                        "rank_division": get_rank_division(r),
+                        "region": p.get("region", REGION),
+                    })
                     return
             self._send(401, {"error": "invalid credentials"})
 
         elif path == "/auth/guest":
             pid = str(uuid.uuid4())
             display_name = f"Guest_{pid[:6]}"
+            region = body.get("region", REGION)
             with lock:
                 players[pid] = {
                     "id": pid, "username": display_name, "display_name": display_name,
                     "wins": 0, "losses": 0, "goals": 0, "assists": 0, "saves": 0,
-                    "xp": 0, "level": 1, "rating": 1000, "currency": 1000, "streak": 0, "rank": 0,
-                    "owned_cosmetics": [c["item_id"] for c in ALL_COSMETICS if c.get("is_default")],
-                    "loadout": "", "created": time.time()
+                    "xp": 0, "level": 1, "rating": 1000, "peak_rating": 1000,
+                    "currency": 1000, "streak": 0, "best_streak": 0, "rank": 0,
+                    "region": region,
+                    "owned_cosmetics": default_cosmetics(),
+                    "loadout": {}, "created": time.time(),
                 }
             token = gen_token()
             sessions[token] = pid
-            self._send(200, {"token": token, "player_id": pid})
+            self._send(200, {"token": token, "player_id": pid, "rank": "Bronze"})
 
+        elif path == "/admin/login":
+            username = body.get("username", "")
+            password = body.get("password", "")
+            if password == ADMIN_SECRET:
+                token = gen_token()
+                admin_sessions[token] = username or "admin"
+                log_audit("admin_login", username)
+                self._send(200, {"token": token, "admin": username})
+            else:
+                self._send(401, {"error": "invalid admin credentials"})
+
+        # Matchmaking
         elif path == "/matchmaking/queue":
             pid = self._auth()
             if not pid:
                 self._send(401, {"error": "unauthorized"})
                 return
             team_size = body.get("team_size", 3)
+            ranked = body.get("ranked", True)
+            region = body.get("region", players.get(pid, {}).get("region", REGION))
             with lock:
-                match_queue.append({"player_id": pid, "team_size": team_size, "joined": time.time()})
-                # Simple matchmaking: pair players by team size
-                waiting = [e for e in match_queue if not e.get("matched") and e["team_size"] == team_size]
+                match_queue.append({
+                    "player_id": pid,
+                    "team_size": team_size,
+                    "ranked": ranked,
+                    "region": region,
+                    "rating": players.get(pid, {}).get("rating", 1000),
+                    "joined": time.time(),
+                })
+                waiting = [e for e in match_queue
+                           if not e.get("matched")
+                           and e["team_size"] == team_size
+                           and e["region"] == region]
                 needed = team_size * 2
                 if len(waiting) >= needed:
+                    waiting.sort(key=lambda e: e["rating"])
                     match_id = str(uuid.uuid4())
-                    server_addr = f"127.0.0.1:7777"
+                    region_info = REGIONS.get(region, REGIONS.get("NA"))
+                    server_addr = f"{region_info['address']}:{region_info['port']}"
                     for e in waiting[:needed]:
                         e["matched"] = True
                         e["server_address"] = server_addr
                         e["match_id"] = match_id
-            self._send(200, {"status": "queued", "position": len(match_queue)})
+                    log_audit("match_created", "system", match_id, f"{region} {team_size}v{team_size}")
+            self._send(200, {"status": "queued", "region": region})
 
+        # Store
         elif path == "/store/purchase":
             pid = self._auth()
             if not pid:
@@ -271,21 +634,351 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 p["currency"] -= item["price"]
                 p.setdefault("owned_cosmetics", []).append(item_id)
+            log_audit("purchase", p["display_name"], item_id, f"Price: {item['price']}")
             self._send(200, {"success": True, "new_balance": p["currency"]})
 
+        elif path == "/nametag/purchase":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            color_id = body.get("color", "")
+            if color_id not in NAME_COLORS:
+                self._send(404, {"error": "color not found"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            if color_id in p.get("owned_name_colors", ["default"]):
+                self._send(409, {"error": "already owned"})
+                return
+            price = NAME_TAG_PRICES.get(color_id, 999999)
+            if p.get("currency", 0) < price:
+                self._send(402, {"error": "insufficient currency"})
+                return
+            with lock:
+                p["currency"] -= price
+                p.setdefault("owned_name_colors", ["default"]).append(color_id)
+            log_audit("nametag_purchase", p["display_name"], color_id, f"Price: {price}")
+            self._send(200, {"success": True, "new_balance": p["currency"]})
+
+        elif path == "/nametag/equip":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            color_id = body.get("color", "default")
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            if color_id not in p.get("owned_name_colors", ["default"]):
+                self._send(403, {"error": "not owned"})
+                return
+            p["name_color"] = color_id
+            self._send(200, {"success": True, "color": color_id, "hex": NAME_COLORS[color_id]["hex"]})
+
+        elif path == "/admin/set_nametag":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            color_id = body.get("color", "")
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            if color_id not in NAME_COLORS:
+                self._send(404, {"error": "color not found"})
+                return
+            with lock:
+                p.setdefault("owned_name_colors", ["default"])
+                if color_id not in p["owned_name_colors"]:
+                    p["owned_name_colors"].append(color_id)
+                p["name_color"] = color_id
+            log_audit("set_nametag", admin, p["display_name"], f"Color: {color_id}")
+            self._send(200, {"success": True})
+
+        # Match reporting with ranked rating changes
         elif path == "/match/report":
             match_id = body.get("match_id", str(uuid.uuid4()))
+            team_a = body.get("team_a", [])
+            team_b = body.get("team_b", [])
+            team_a_score = body.get("team_a_score", 0)
+            team_b_score = body.get("team_b_score", 0)
+            ranked = body.get("ranked", True)
+            region = body.get("region", REGION)
+
+            rating_changes = {}
             with lock:
+                if ranked and team_a and team_b:
+                    avg_a = sum(players.get(p, {}).get("rating", 1000) for p in team_a) / max(len(team_a), 1)
+                    avg_b = sum(players.get(p, {}).get("rating", 1000) for p in team_b) / max(len(team_b), 1)
+
+                    if team_a_score > team_b_score:
+                        winners, losers = team_a, team_b
+                        gain, loss = calc_rating_change(avg_a, avg_b)
+                    elif team_b_score > team_a_score:
+                        winners, losers = team_b, team_a
+                        gain, loss = calc_rating_change(avg_b, avg_a)
+                    else:
+                        winners, losers = [], []
+                        gain, loss = 0, 0
+
+                    for pid in winners:
+                        p = players.get(pid)
+                        if p:
+                            old_r = p.get("rating", 1000)
+                            p["rating"] = old_r + gain
+                            p["peak_rating"] = max(p.get("peak_rating", 0), p["rating"])
+                            p["wins"] = p.get("wins", 0) + 1
+                            p["streak"] = p.get("streak", 0) + 1
+                            p["best_streak"] = max(p.get("best_streak", 0), p["streak"])
+                            p["xp"] = p.get("xp", 0) + 50 + (gain * 2)
+                            p["currency"] = p.get("currency", 0) + 25
+                            while p["xp"] >= xp_for_level(p.get("level", 1)):
+                                p["xp"] -= xp_for_level(p["level"])
+                                p["level"] += 1
+                                p["currency"] += 100
+                            rating_changes[pid] = {"old": old_r, "new": p["rating"], "change": gain}
+
+                    for pid in losers:
+                        p = players.get(pid)
+                        if p:
+                            old_r = p.get("rating", 1000)
+                            p["rating"] = max(0, old_r - loss)
+                            p["losses"] = p.get("losses", 0) + 1
+                            p["streak"] = 0
+                            p["xp"] = p.get("xp", 0) + 20
+                            p["currency"] = p.get("currency", 0) + 10
+                            rating_changes[pid] = {"old": old_r, "new": p["rating"], "change": -loss}
+
                 matches[match_id] = {
                     "match_id": match_id,
-                    "team_a_score": body.get("team_a_score", 0),
-                    "team_b_score": body.get("team_b_score", 0),
-                    "team_a": body.get("team_a", []),
-                    "team_b": body.get("team_b", []),
-                    "players": body.get("team_a", []) + body.get("team_b", []),
-                    "timestamp": time.time()
+                    "team_a_score": team_a_score,
+                    "team_b_score": team_b_score,
+                    "team_a": team_a,
+                    "team_b": team_b,
+                    "players": team_a + team_b,
+                    "ranked": ranked,
+                    "region": region,
+                    "rating_changes": rating_changes,
+                    "timestamp": time.time(),
                 }
-            self._send(200, {"recorded": True})
+            self._send(200, {"recorded": True, "rating_changes": rating_changes})
+
+        # Admin actions
+        elif path == "/admin/mute":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            with lock:
+                muted_players.add(pid)
+            log_audit("mute", admin, p["display_name"], body.get("reason", ""))
+            self._send(200, {"success": True, "muted": p["display_name"]})
+
+        elif path == "/admin/unmute":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            with lock:
+                muted_players.discard(pid)
+            name = players.get(pid, {}).get("display_name", pid)
+            log_audit("unmute", admin, name)
+            self._send(200, {"success": True})
+
+        elif path == "/admin/kick":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            with lock:
+                sessions_to_remove = [t for t, p_id in sessions.items() if p_id == pid]
+                for t in sessions_to_remove:
+                    del sessions[t]
+                match_queue[:] = [e for e in match_queue if e["player_id"] != pid]
+            log_audit("kick", admin, p["display_name"], body.get("reason", ""))
+            self._send(200, {"success": True, "kicked": p["display_name"]})
+
+        elif path == "/admin/ban":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            reason = body.get("reason", "Violation of terms")
+            duration = body.get("duration", "permanent")
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            with lock:
+                banned_players[pid] = {
+                    "reason": reason,
+                    "duration": duration,
+                    "admin": admin,
+                    "timestamp": time.time(),
+                }
+                sessions_to_remove = [t for t, p_id in sessions.items() if p_id == pid]
+                for t in sessions_to_remove:
+                    del sessions[t]
+            log_audit("ban", admin, p["display_name"], f"Reason: {reason}, Duration: {duration}")
+            self._send(200, {"success": True, "banned": p["display_name"]})
+
+        elif path == "/admin/unban":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            with lock:
+                banned_players.pop(pid, None)
+            name = players.get(pid, {}).get("display_name", pid)
+            log_audit("unban", admin, name)
+            self._send(200, {"success": True})
+
+        elif path == "/admin/reward":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            reward_type = body.get("type", "currency")
+            amount = body.get("amount", 0)
+            item_id = body.get("item_id", "")
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            with lock:
+                if reward_type == "currency":
+                    p["currency"] = p.get("currency", 0) + int(amount)
+                    log_audit("reward_currency", admin, p["display_name"], f"+{amount} currency")
+                elif reward_type == "cosmetic":
+                    if item_id and item_id not in p.get("owned_cosmetics", []):
+                        p.setdefault("owned_cosmetics", []).append(item_id)
+                        log_audit("reward_cosmetic", admin, p["display_name"], f"Granted {item_id}")
+                elif reward_type == "all_cosmetics":
+                    all_ids = [c["item_id"] for c in ALL_COSMETICS]
+                    p["owned_cosmetics"] = all_ids
+                    log_audit("reward_all_cosmetics", admin, p["display_name"], f"Granted all {len(all_ids)} cosmetics")
+                elif reward_type == "xp":
+                    p["xp"] = p.get("xp", 0) + int(amount)
+                    while p["xp"] >= xp_for_level(p.get("level", 1)):
+                        p["xp"] -= xp_for_level(p["level"])
+                        p["level"] += 1
+                    log_audit("reward_xp", admin, p["display_name"], f"+{amount} XP (now level {p['level']})")
+                elif reward_type == "rating":
+                    old = p.get("rating", 1000)
+                    p["rating"] = max(0, old + int(amount))
+                    p["peak_rating"] = max(p.get("peak_rating", 0), p["rating"])
+                    log_audit("reward_rating", admin, p["display_name"], f"Rating {old} -> {p['rating']}")
+            self._send(200, {"success": True, "player": p["display_name"]})
+
+        elif path == "/admin/reward/bulk":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            player_ids = body.get("player_ids", [])
+            reward_type = body.get("type", "currency")
+            amount = body.get("amount", 0)
+            item_id = body.get("item_id", "")
+            count = 0
+            with lock:
+                for pid in player_ids:
+                    p = players.get(pid)
+                    if not p:
+                        continue
+                    if reward_type == "currency":
+                        p["currency"] = p.get("currency", 0) + int(amount)
+                    elif reward_type == "cosmetic" and item_id:
+                        if item_id not in p.get("owned_cosmetics", []):
+                            p.setdefault("owned_cosmetics", []).append(item_id)
+                    count += 1
+            log_audit("bulk_reward", admin, f"{count} players", f"{reward_type}: {amount or item_id}")
+            self._send(200, {"success": True, "affected": count})
+
+        elif path == "/admin/events":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            event = {
+                "id": str(uuid.uuid4())[:8],
+                "name": body.get("name", "Event"),
+                "description": body.get("description", ""),
+                "start": body.get("start", time.strftime("%Y-%m-%d")),
+                "end": body.get("end", ""),
+                "rewards": body.get("rewards", []),
+                "created_by": admin,
+                "created_at": time.time(),
+            }
+            active_events.append(event)
+            log_audit("event_created", admin, event["name"])
+            self._send(201, {"event": event})
+
+        elif path == "/admin/apikeys":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            key_id = f"orion_{secrets.token_hex(16)}"
+            api_keys[key_id] = {
+                "name": body.get("name", "API Key"),
+                "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "created_by": admin,
+            }
+            log_audit("apikey_created", admin, body.get("name", "API Key"))
+            self._send(201, {"key": key_id, "name": body.get("name", "")})
+
+        elif path == "/admin/news":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            entry = {
+                "id": str(uuid.uuid4())[:8],
+                "title": body.get("title", ""),
+                "body": body.get("body", ""),
+                "date": time.strftime("%Y-%m-%d"),
+            }
+            news.insert(0, entry)
+            log_audit("news_posted", admin, entry["title"])
+            self._send(201, {"news_item": entry})
+
+        elif path == "/admin/set_rating":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            new_rating = int(body.get("rating", 1000))
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            old = p.get("rating", 1000)
+            with lock:
+                p["rating"] = max(0, new_rating)
+                p["peak_rating"] = max(p.get("peak_rating", 0), p["rating"])
+            log_audit("set_rating", admin, p["display_name"], f"{old} -> {new_rating}")
+            self._send(200, {"success": True, "rank": get_rank_name(new_rating)})
 
         else:
             self._send(404, {"error": "not found"})
@@ -301,8 +994,24 @@ class Handler(BaseHTTPRequestHandler):
                 return
             p = players.get(pid)
             if p:
-                p["loadout"] = body.get("loadout", "")
+                p["loadout"] = body.get("loadout", {})
                 self._send(200, {"success": True})
+            else:
+                self._send(404, {"error": "player not found"})
+
+        elif path == "/player/region":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            region = body.get("region", REGION)
+            if region not in REGIONS:
+                self._send(400, {"error": f"invalid region, must be one of: {list(REGIONS.keys())}"})
+                return
+            p = players.get(pid)
+            if p:
+                p["region"] = region
+                self._send(200, {"success": True, "region": region})
             else:
                 self._send(404, {"error": "player not found"})
         else:
@@ -310,6 +1019,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urlparse(self.path).path
+        body = self._body()
 
         if path == "/matchmaking/queue":
             pid = self._auth()
@@ -319,15 +1029,55 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 match_queue[:] = [e for e in match_queue if e["player_id"] != pid]
             self._send(200, {"removed": True})
+
+        elif path == "/admin/apikeys":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            key_id = body.get("key_id", "")
+            if key_id in api_keys:
+                del api_keys[key_id]
+                log_audit("apikey_revoked", admin, key_id)
+            self._send(200, {"success": True})
+
+        elif path == "/admin/events":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            event_id = body.get("event_id", "")
+            active_events[:] = [e for e in active_events if e["id"] != event_id]
+            log_audit("event_deleted", admin, event_id)
+            self._send(200, {"success": True})
         else:
             self._send(404, {"error": "not found"})
 
+    def _rank_distribution(self):
+        dist = {t["name"]: 0 for t in RANK_TIERS}
+        for p in players.values():
+            r = get_rank_name(p.get("rating", 1000))
+            dist[r] = dist.get(r, 0) + 1
+        return dist
+
     def log_message(self, format, *args):
-        print(f"[{time.strftime('%H:%M:%S')}] {args[0]}")
+        print(f"[{time.strftime('%H:%M:%S')}] [{REGION}] {args[0]}")
+
+
+def run_server():
+    print(f"OrionRemake Server v2.0 starting on port {PORT}")
+    print(f"Region: {REGION} ({REGIONS.get(REGION, {}).get('name', 'Unknown')})")
+    print(f"Cosmetics loaded: {len(ALL_COSMETICS)}")
+    print(f"Rank tiers: {', '.join(t['name'] for t in RANK_TIERS)}")
+    print(f"Dashboard: http://localhost:{PORT}/")
+    print(f"Admin secret: {ADMIN_SECRET}")
+    print()
+    print("To run EU server:  ORION_REGION=EU ORION_PORT=8081 python3 server.py")
+    print("To run NA server:  ORION_REGION=NA ORION_PORT=8080 python3 server.py")
+    print()
+    httpd = HTTPServer(("0.0.0.0", PORT), Handler)
+    httpd.serve_forever()
 
 
 if __name__ == "__main__":
-    print(f"OrionRemake Server starting on port {PORT}")
-    print(f"Endpoints: /auth/login, /auth/register, /auth/guest, /matchmaking/queue, /player/stats, /leaderboard, /store/purchase, /cosmetics/catalog")
-    httpd = HTTPServer(("0.0.0.0", PORT), Handler)
-    httpd.serve_forever()
+    run_server()

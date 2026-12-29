@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OrionRemake Station Dashboard</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0e1a;--bg2:#111828;--bg3:#1a2240;--bg4:#222d4a;
+  --accent:#8b5cf6;--accent2:#a78bfa;--cyan:#06b6d4;--cyan2:#22d3ee;
+  --pink:#ec4899;--green:#10b981;--red:#ef4444;--orange:#f59e0b;
+  --text:#e2e8f0;--text2:#94a3b8;--border:#2d3a5c;
+}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+a{color:var(--cyan);text-decoration:none}
+button{cursor:pointer;font-family:inherit}
+input,select,textarea{font-family:inherit;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+
+/* Login */
+#login-screen{display:flex;align-items:center;justify-content:center;min-height:100vh;background:linear-gradient(135deg,#0a0e1a 0%,#1a1040 50%,#0a0e1a 100%)}
+.login-box{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:48px;width:400px;max-width:90vw;text-align:center;box-shadow:0 0 60px rgba(139,92,246,0.15)}
+.login-box h1{font-size:1.6rem;margin-bottom:8px;background:linear-gradient(90deg,var(--cyan),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.login-box p{color:var(--text2);margin-bottom:24px;font-size:.9rem}
+.login-box input{width:100%;margin-bottom:12px;padding:12px}
+.login-box .btn-login{width:100%;padding:12px;background:linear-gradient(135deg,var(--accent),var(--pink));border:none;border-radius:8px;color:#fff;font-weight:700;font-size:1rem;letter-spacing:.5px;transition:all .2s}
+.login-box .btn-login:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(139,92,246,0.4)}
+.login-box .error{color:var(--red);font-size:.85rem;margin-top:8px;min-height:20px}
+
+/* Dashboard layout */
+#dashboard{display:none}
+.topbar{background:var(--bg2);border-bottom:2px solid var(--accent);padding:0 24px;display:flex;align-items:center;height:56px;position:sticky;top:0;z-index:100}
+.topbar .logo{font-weight:800;font-size:1.1rem;color:var(--cyan);text-transform:uppercase;letter-spacing:2px;white-space:nowrap;margin-right:16px}
+.topbar .logo span{color:var(--accent)}
+.nav-tabs{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:none}
+.nav-tabs::-webkit-scrollbar{display:none}
+.nav-tab{padding:8px 14px;font-size:.8rem;font-weight:600;color:var(--text2);border:none;background:none;white-space:nowrap;border-bottom:3px solid transparent;transition:all .15s;text-transform:capitalize}
+.nav-tab:hover{color:var(--text);background:rgba(139,92,246,0.08)}
+.nav-tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
+.topbar-right{display:flex;align-items:center;gap:12px;margin-left:auto}
+.topbar-right .admin-badge{background:var(--accent);color:#fff;font-size:.7rem;font-weight:700;padding:3px 8px;border-radius:4px;text-transform:uppercase}
+.btn-logout{background:none;border:1px solid var(--border);color:var(--text2);padding:6px 14px;border-radius:6px;font-size:.8rem;transition:all .15s}
+.btn-logout:hover{border-color:var(--red);color:var(--red)}
+
+.welcome-bar{background:linear-gradient(90deg,var(--bg3),var(--bg2));padding:20px 32px;display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--border)}
+.mascot{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,var(--cyan),var(--accent));display:flex;align-items:center;justify-content:center;font-size:2rem;flex-shrink:0}
+.welcome-text h2{font-size:1.3rem;font-weight:700}
+.welcome-text h2 .name{color:var(--cyan)}
+.welcome-text p{color:var(--text2);font-size:.85rem;margin-top:2px}
+.stat-cards{display:flex;gap:12px;margin-left:auto;flex-wrap:wrap}
+.stat-card{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 20px;text-align:center;min-width:100px}
+.stat-card .val{font-size:1.5rem;font-weight:800;color:var(--cyan)}
+.stat-card .label{font-size:.7rem;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+
+.content{padding:24px 32px;max-width:1400px;margin:0 auto}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* Tables */
+.panel{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:20px}
+.panel-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.panel-head h3{font-size:1rem;font-weight:700}
+.panel-head .tools{display:flex;gap:8px;align-items:center}
+.panel-head input[type=text],.panel-head input[type=search]{padding:6px 12px;font-size:.85rem;width:220px}
+table{width:100%;border-collapse:collapse}
+th{background:var(--bg);padding:10px 16px;font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.8px;text-align:left;position:sticky;top:0}
+td{padding:10px 16px;border-top:1px solid rgba(45,58,92,0.5);font-size:.85rem;vertical-align:middle}
+tr:hover td{background:rgba(139,92,246,0.04)}
+.badge{display:inline-block;padding:3px 8px;border-radius:4px;font-size:.72rem;font-weight:600;text-transform:uppercase}
+.badge-online{background:rgba(16,185,129,0.15);color:var(--green)}
+.badge-offline{background:rgba(239,68,68,0.15);color:var(--red)}
+.badge-muted{background:rgba(245,158,11,0.15);color:var(--orange)}
+.badge-banned{background:rgba(239,68,68,0.3);color:#fca5a5}
+
+/* Buttons */
+.btn{padding:5px 12px;border-radius:5px;font-size:.78rem;font-weight:600;border:none;transition:all .15s}
+.btn-sm{padding:4px 10px;font-size:.72rem}
+.btn-mute{background:rgba(245,158,11,0.15);color:var(--orange)}
+.btn-mute:hover{background:rgba(245,158,11,0.3)}
+.btn-kick{background:rgba(239,68,68,0.15);color:var(--red)}
+.btn-kick:hover{background:rgba(239,68,68,0.3)}
+.btn-ban{background:rgba(239,68,68,0.3);color:#fca5a5}
+.btn-ban:hover{background:rgba(239,68,68,0.5)}
+.btn-green{background:rgba(16,185,129,0.2);color:var(--green)}
+.btn-green:hover{background:rgba(16,185,129,0.4)}
+.rank-badge{padding:2px 8px;border-radius:4px;font-size:.72rem;font-weight:700;text-transform:uppercase}
+.rank-bronze{background:rgba(205,127,50,0.2);color:#cd7f32}
+.rank-silver{background:rgba(192,192,192,0.2);color:#c0c0c0}
+.rank-gold{background:rgba(255,215,0,0.2);color:#ffd700}
+.rank-diamond{background:rgba(185,242,255,0.2);color:#b9f2ff}
+.rank-celestial{background:rgba(139,92,246,0.2);color:var(--accent2)}
+.rank-vela{background:rgba(236,72,153,0.2);color:var(--pink);text-shadow:0 0 8px rgba(236,72,153,0.5)}
+.btn-primary{background:linear-gradient(135deg,var(--accent),#7c3aed);color:#fff}
+.btn-primary:hover{box-shadow:0 2px 12px rgba(139,92,246,0.3)}
+.btn-cyan{background:linear-gradient(135deg,var(--cyan),#0891b2);color:#fff}
+.btn-cyan:hover{box-shadow:0 2px 12px rgba(6,182,212,0.3)}
+.btn-green{background:rgba(16,185,129,0.15);color:var(--green)}
+.btn-green:hover{background:rgba(16,185,129,0.3)}
+.btn-danger{background:rgba(239,68,68,0.15);color:var(--red)}
+.btn-danger:hover{background:rgba(239,68,68,0.3)}
+
+/* Category grid */
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;padding:16px 20px}
+.cat-card{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px;text-align:center;cursor:pointer;transition:all .15s}
+.cat-card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.cat-card .count{font-size:2rem;font-weight:800;color:var(--cyan)}
+.cat-card .cname{font-size:.85rem;color:var(--text2);margin-top:4px}
+
+/* Audit log */
+.log-entry{padding:10px 16px;border-bottom:1px solid rgba(45,58,92,0.3);font-size:.82rem;display:flex;gap:12px;align-items:center}
+.log-entry:hover{background:rgba(139,92,246,0.04)}
+.log-time{color:var(--text2);font-size:.75rem;white-space:nowrap;min-width:80px}
+.log-action{font-weight:600}
+.log-action.kick{color:var(--red)}
+.log-action.mute{color:var(--orange)}
+.log-action.ban{color:#fca5a5}
+.log-action.login{color:var(--green)}
+.log-action.purchase{color:var(--cyan)}
+.log-action.event{color:var(--accent)}
+.log-action.apikey{color:var(--pink)}
+
+/* Event form */
+.form-row{display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.form-row label{font-size:.82rem;color:var(--text2);margin-bottom:4px;display:block}
+.form-row .field{flex:1;min-width:200px}
+.form-row input,.form-row select,.form-row textarea{width:100%}
+
+/* API keys */
+.key-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;margin:8px 20px;gap:12px}
+.key-val{font-family:'Courier New',monospace;font-size:.82rem;color:var(--cyan);word-break:break-all;flex:1}
+.key-meta{font-size:.75rem;color:var(--text2);white-space:nowrap}
+
+/* Item browser */
+.item-list{max-height:500px;overflow-y:auto;padding:0 20px 16px}
+.item-row{padding:6px 0;border-bottom:1px solid rgba(45,58,92,0.3);font-size:.82rem;display:flex;justify-content:space-between}
+.item-row .iid{color:var(--cyan);font-family:monospace;font-size:.78rem}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+
+/* Responsive */
+@media(max-width:768px){
+  .topbar{flex-wrap:wrap;height:auto;padding:8px 12px}
+  .nav-tabs{order:3;width:100%;padding-top:8px}
+  .welcome-bar{flex-direction:column;text-align:center;padding:16px}
+  .stat-cards{margin-left:0;justify-content:center}
+  .content{padding:16px}
+  .panel-head{flex-direction:column;align-items:stretch}
+  .panel-head input[type=search]{width:100%}
+}
+</style>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen">
+  <div class="login-box">
+    <h1>ORIONREMAKE STATION</h1>
+    <p>Admin Dashboard</p>
+    <input type="text" id="login-user" placeholder="Admin Username" autocomplete="username">
+    <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password">
+    <button class="btn-login" onclick="doLogin()">LOGIN</button>
+    <div class="error" id="login-error"></div>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="logo">ORION<span>REMAKE</span> STATION DASHBOARD</div>
+    <div class="nav-tabs" id="nav-tabs">
+      <button class="nav-tab active" data-tab="stations">Stations</button>
+      <button class="nav-tab" data-tab="users">Users</button>
+      <button class="nav-tab" data-tab="deployments">Deployments</button>
+      <button class="nav-tab" data-tab="events">Events</button>
+      <button class="nav-tab" data-tab="questitems">Quest Items</button>
+      <button class="nav-tab" data-tab="infoboard">Info Board</button>
+      <button class="nav-tab" data-tab="titledata">Title Data</button>
+      <button class="nav-tab" data-tab="apikeys">API Keys</button>
+      <button class="nav-tab" data-tab="audit">Audit Log</button>
+    </div>
+    <div class="topbar-right">
+      <span class="admin-badge">ADMIN</span>
+      <button class="btn-logout" onclick="doLogout()">Logout</button>
+      <span id="topbar-user" style="font-size:.85rem;color:var(--cyan)"></span>
+    </div>
+  </div>
+
+  <!-- Welcome bar -->
+  <div class="welcome-bar">
+    <div class="mascot">🤖</div>
+    <div class="welcome-text">
+      <h2>Welcome ! <span class="name" id="welcome-name">Admin</span>!</h2>
+      <p>Please choose a station:</p>
+    </div>
+    <div class="stat-cards">
+      <div class="stat-card"><div class="val" id="stat-online">0</div><div class="label">Online</div></div>
+      <div class="stat-card"><div class="val" id="stat-matches">0</div><div class="label">Matches</div></div>
+      <div class="stat-card"><div class="val" id="stat-users">0</div><div class="label">Total Users</div></div>
+      <div class="stat-card"><div class="val" id="stat-cosmetics">0</div><div class="label">Cosmetics</div></div>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- STATIONS TAB -->
+    <div class="tab-panel active" id="tab-stations">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Active Stations</h3>
+          <div class="tools">
+            <button class="btn btn-primary" onclick="refreshStations()">Refresh</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Station ID</th><th>Region</th><th>Players</th><th>Capacity</th><th>Status</th><th>Uptime</th></tr></thead>
+          <tbody id="stations-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- USERS TAB -->
+    <div class="tab-panel" id="tab-users">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Player Management</h3>
+          <div class="tools">
+            <input type="search" id="user-search" placeholder="Search players..." oninput="filterUsers()">
+            <button class="btn btn-primary" onclick="refreshUsers()">Refresh</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Username</th><th>Level</th><th>Rank</th><th>Rating</th><th>Status</th><th>Currency</th><th>Actions</th></tr></thead>
+          <tbody id="users-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- DEPLOYMENTS TAB -->
+    <div class="tab-panel" id="tab-deployments">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Build Deployments</h3>
+          <div class="tools">
+            <button class="btn btn-primary" onclick="refreshDeployments()">Refresh</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Version</th><th>Build ID</th><th>Platform</th><th>Deployed</th><th>Status</th><th>Size</th></tr></thead>
+          <tbody id="deploy-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- EVENTS TAB -->
+    <div class="tab-panel" id="tab-events">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Events</h3>
+          <div class="tools">
+            <button class="btn btn-cyan" onclick="showEventForm()">+ New Event</button>
+            <button class="btn btn-primary" onclick="refreshEvents()">Refresh</button>
+          </div>
+        </div>
+        <div id="event-form" style="display:none;padding:16px 20px;border-bottom:1px solid var(--border);background:var(--bg)">
+          <div class="form-row">
+            <div class="field"><label>Event Name</label><input type="text" id="evt-name" placeholder="Season 2 Launch"></div>
+            <div class="field"><label>Type</label>
+              <select id="evt-type"><option>Seasonal</option><option>Tournament</option><option>Double XP</option><option>Limited Time</option><option>Community</option></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="field"><label>Start Date</label><input type="datetime-local" id="evt-start"></div>
+            <div class="field"><label>End Date</label><input type="datetime-local" id="evt-end"></div>
+          </div>
+          <div class="form-row">
+            <div class="field"><label>Description</label><textarea id="evt-desc" rows="2" placeholder="Event details..."></textarea></div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn btn-primary" onclick="createEvent()">Create Event</button>
+            <button class="btn btn-danger" onclick="hideEventForm()">Cancel</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Event</th><th>Type</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="events-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- QUEST ITEMS TAB -->
+    <div class="tab-panel" id="tab-questitems">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Cosmetics Catalog</h3>
+          <div class="tools">
+            <input type="search" id="cosm-search" placeholder="Search items..." oninput="filterCosmetics()">
+            <select id="cosm-cat-filter" onchange="filterCosmetics()"><option value="">All Categories</option></select>
+          </div>
+        </div>
+        <div class="cat-grid" id="cosm-categories"></div>
+        <div class="item-list" id="cosm-items"></div>
+      </div>
+    </div>
+
+    <!-- INFO BOARD TAB -->
+    <div class="tab-panel" id="tab-infoboard">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>News &amp; Announcements</h3>
+          <div class="tools">
+            <button class="btn btn-cyan" onclick="showNewsForm()">+ New Post</button>
+          </div>
+        </div>
+        <div id="news-form" style="display:none;padding:16px 20px;border-bottom:1px solid var(--border);background:var(--bg)">
+          <div class="form-row">
+            <div class="field"><label>Title</label><input type="text" id="news-title" placeholder="Announcement title"></div>
+          </div>
+          <div class="form-row">
+            <div class="field"><label>Body</label><textarea id="news-body" rows="3" placeholder="Announcement content..."></textarea></div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn btn-primary" onclick="createNews()">Post</button>
+            <button class="btn btn-danger" onclick="hideNewsForm()">Cancel</button>
+          </div>
+        </div>
+        <div id="news-list" style="padding:16px 20px"></div>
+      </div>
+    </div>
+
+    <!-- TITLE DATA TAB -->
+    <div class="tab-panel" id="tab-titledata">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Player Titles</h3>
+          <div class="tools">
+            <button class="btn btn-cyan" onclick="addTitleRow()">+ Add Title</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Title ID</th><th>Display Name</th><th>Requirement</th><th>Rarity</th><th>Actions</th></tr></thead>
+          <tbody id="titles-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- API KEYS TAB -->
+    <div class="tab-panel" id="tab-apikeys">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>API Key Management</h3>
+          <div class="tools">
+            <button class="btn btn-cyan" onclick="generateApiKey()">+ Generate Key</button>
+          </div>
+        </div>
+        <div id="apikeys-list"></div>
+      </div>
+    </div>
+
+    <!-- AUDIT LOG TAB -->
+    <div class="tab-panel" id="tab-audit">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Audit Log</h3>
+          <div class="tools">
+            <select id="audit-filter" onchange="filterAudit()">
+              <option value="">All Actions</option>
+              <option value="login">Login</option>
+              <option value="kick">Kick</option>
+              <option value="mute">Mute</option>
+              <option value="ban">Ban</option>
+              <option value="purchase">Purchase</option>
+              <option value="event">Event</option>
+              <option value="apikey">API Key</option>
+            </select>
+            <button class="btn btn-primary" onclick="refreshAudit()">Refresh</button>
+          </div>
+        </div>
+        <div id="audit-list" style="max-height:600px;overflow-y:auto"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const API = window.location.origin;
+let authToken = localStorage.getItem('admin_token') || '';
+let adminUser = localStorage.getItem('admin_user') || '';
+let allUsers = [];
+let allCosmetics = [];
+let allAuditLogs = [];
+
+function api(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (authToken) opts.headers['Authorization'] = 'Bearer ' + authToken;
+  if (body) opts.body = JSON.stringify(body);
+  return fetch(API + path, opts).then(r => r.json()).catch(() => ({}));
+}
+
+// Auth
+function doLogin() {
+  const user = document.getElementById('login-user').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  if (!user || !pass) { document.getElementById('login-error').textContent = 'Fill in all fields'; return; }
+  api('POST', '/admin/login', { username: user, password: pass }).then(d => {
+    if (d.token) {
+      authToken = d.token;
+      adminUser = user;
+      localStorage.setItem('admin_token', authToken);
+      localStorage.setItem('admin_user', adminUser);
+      showDashboard();
+    } else {
+      document.getElementById('login-error').textContent = d.error || 'Login failed';
+    }
+  });
+}
+
+function doLogout() {
+  authToken = '';
+  adminUser = '';
+  localStorage.removeItem('admin_token');
+  localStorage.removeItem('admin_user');
+  document.getElementById('dashboard').style.display = 'none';
+  document.getElementById('login-screen').style.display = 'flex';
+}
+
+function showDashboard() {
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  document.getElementById('welcome-name').textContent = adminUser;
+  document.getElementById('topbar-user').textContent = '! ' + adminUser;
+  loadDashboardStats();
+  refreshStations();
+}
+
+// Tab switching
+document.getElementById('nav-tabs').addEventListener('click', e => {
+  if (!e.target.classList.contains('nav-tab')) return;
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(t => t.classList.remove('active'));
+  e.target.classList.add('active');
+  document.getElementById('tab-' + e.target.dataset.tab).classList.add('active');
+  const loaders = {
+    stations: refreshStations, users: refreshUsers, deployments: refreshDeployments,
+    events: refreshEvents, questitems: refreshCosmetics, infoboard: refreshNews,
+    titledata: refreshTitles, apikeys: refreshApiKeys, audit: refreshAudit
+  };
+  if (loaders[e.target.dataset.tab]) loaders[e.target.dataset.tab]();
+});
+
+// Dashboard stats
+function loadDashboardStats() {
+  api('GET', '/admin/dashboard').then(d => {
+    document.getElementById('stat-online').textContent = d.online_players || 0;
+    document.getElementById('stat-matches').textContent = d.total_matches || 0;
+    document.getElementById('stat-users').textContent = d.total_players || 0;
+    document.getElementById('stat-cosmetics').textContent = d.total_cosmetics || 0;
+  });
+}
+
+// Stations
+function refreshStations() {
+  api('GET', '/admin/stations').then(d => {
+    const rows = (d.stations || []).map(s => `<tr>
+      <td style="color:var(--cyan);font-family:monospace">${esc(s.name || s.id)}</td>
+      <td>${esc(s.region)}</td>
+      <td>${s.players}</td>
+      <td>${s.max_players || 200}</td>
+      <td><span class="badge ${s.status === 'online' ? 'badge-online' : 'badge-offline'}">${s.status}</span></td>
+      <td style="font-family:monospace;font-size:.78rem">${esc(s.address || 'N/A')}</td>
+    </tr>`).join('');
+    document.getElementById('stations-body').innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No active stations</td></tr>';
+  });
+}
+
+// Users
+function refreshUsers() {
+  api('GET', '/admin/users').then(d => {
+    allUsers = d.users || [];
+    renderUsers(allUsers);
+  });
+}
+function renderUsers(users) {
+  const rows = users.map(u => `<tr>
+    <td><strong>${esc(u.display_name)}</strong><br><span style="font-size:.72rem;color:var(--text2)">${esc(u.id || '').slice(0,8)}</span></td>
+    <td>${u.level || 1}</td>
+    <td><span class="rank-badge rank-${(u.rank||'Bronze').toLowerCase()}">${u.rank || 'Bronze'}</span></td>
+    <td>${u.rating || 1000}</td>
+    <td>${u.is_banned ? '<span class="badge badge-banned">BANNED</span>' : u.is_muted ? '<span class="badge badge-muted">MUTED</span>' : '<span class="badge badge-online">ACTIVE</span>'}</td>
+    <td style="color:var(--orange)">${u.currency || 0}</td>
+    <td>
+      <div style="display:flex;gap:4px;flex-wrap:wrap">
+        <label style="font-size:.72rem;display:flex;align-items:center;gap:4px;color:var(--orange);cursor:pointer">
+          <input type="checkbox" ${u.is_muted ? 'checked' : ''} onchange="toggleMute('${u.id}', this.checked)"> Mute for All
+        </label>
+        <button class="btn btn-sm btn-kick" onclick="kickPlayer('${u.id}','${esc(u.display_name)}')">KICK</button>
+        ${u.is_banned
+          ? `<button class="btn btn-sm btn-green" onclick="unbanPlayer('${u.id}')">UNBAN</button>`
+          : `<button class="btn btn-sm btn-ban" onclick="banPlayer('${u.id}','${esc(u.display_name)}')">BAN</button>`}
+        <button class="btn btn-sm btn-cyan" onclick="rewardPlayer('${u.id}','${esc(u.display_name)}')">REWARD</button>
+        <button class="btn btn-sm btn-green" onclick="grantAllCosmetics('${u.id}','${esc(u.display_name)}')">ALL COSM</button>
+        <button class="btn btn-sm" style="background:linear-gradient(90deg,#ef4444,#f59e0b,#10b981,#3b82f6,#8b5cf6);color:#fff;font-weight:700" onclick="setNameColor('${u.id}','${esc(u.display_name)}')">TAG</button>
+      </div>
+    </td>
+  </tr>`).join('');
+  document.getElementById('users-body').innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No players found</td></tr>';
+}
+function filterUsers() {
+  const q = document.getElementById('user-search').value.toLowerCase();
+  renderUsers(allUsers.filter(u => (u.display_name || '').toLowerCase().includes(q) || (u.id || '').toLowerCase().includes(q)));
+}
+function toggleMute(pid, muted) {
+  api('POST', muted ? '/admin/mute' : '/admin/unmute', { player_id: pid }).then(() => refreshUsers());
+}
+function kickPlayer(pid, name) {
+  if (!confirm('Kick ' + name + '?')) return;
+  api('POST', '/admin/kick', { player_id: pid }).then(() => refreshUsers());
+}
+function banPlayer(pid, name) {
+  if (!confirm('BAN ' + name + '? This will prevent them from connecting.')) return;
+  api('POST', '/admin/ban', { player_id: pid }).then(() => refreshUsers());
+}
+function unbanPlayer(pid) {
+  api('POST', '/admin/unban', { player_id: pid }).then(() => refreshUsers());
+}
+function rewardPlayer(pid, name) {
+  const type = prompt('Reward type for ' + name + ':\n1 = Currency\n2 = XP\n3 = Rating boost\n4 = Specific cosmetic\n\nEnter number:');
+  if (!type) return;
+  const types = {'1':'currency','2':'xp','3':'rating','4':'cosmetic'};
+  const rt = types[type];
+  if (!rt) { alert('Invalid choice'); return; }
+  if (rt === 'cosmetic') {
+    const itemId = prompt('Enter cosmetic item_id (e.g. WearableHelmetSpark):');
+    if (!itemId) return;
+    api('POST', '/admin/reward', { player_id: pid, type: 'cosmetic', item_id: itemId }).then(d => {
+      if (d.success) { alert('Granted ' + itemId + ' to ' + name); refreshUsers(); }
+      else alert(d.error || 'Failed');
+    });
+  } else {
+    const amount = prompt('Amount to give ' + name + ' (' + rt + '):');
+    if (!amount || isNaN(amount)) return;
+    api('POST', '/admin/reward', { player_id: pid, type: rt, amount: parseInt(amount) }).then(d => {
+      if (d.success) { alert('Rewarded ' + amount + ' ' + rt + ' to ' + name); refreshUsers(); }
+      else alert(d.error || 'Failed');
+    });
+  }
+}
+function grantAllCosmetics(pid, name) {
+  if (!confirm('Grant ALL 1,201 cosmetics to ' + name + '?')) return;
+  api('POST', '/admin/reward', { player_id: pid, type: 'all_cosmetics' }).then(d => {
+    if (d.success) { alert('All cosmetics granted to ' + name + '!'); refreshUsers(); }
+    else alert(d.error || 'Failed');
+  });
+}
+function setNameColor(pid, name) {
+  const colors = 'default, red, blue, green, purple, cyan, pink, orange, gold, rainbow, fire, ice, vela, nm, admin, dev, mod, streamer, og, champion';
+  const color = prompt('Set name tag color for ' + name + ':\n\nAvailable: ' + colors + '\n\nEnter color:');
+  if (!color) return;
+  api('POST', '/admin/set_nametag', { player_id: pid, color: color.trim().toLowerCase() }).then(d => {
+    if (d.success) { alert('Name tag set to ' + color + ' for ' + name); refreshUsers(); }
+    else alert(d.error || 'Invalid color');
+  });
+}
+
+// Deployments
+function refreshDeployments() {
+  api('GET', '/admin/deployments').then(d => {
+    const rows = (d.deployments || []).map(dep => `<tr>
+      <td style="font-weight:700">${esc(dep.version)}</td>
+      <td style="font-family:monospace;color:var(--cyan);font-size:.78rem">${esc(dep.build_id)}</td>
+      <td>${esc(dep.platform)}</td>
+      <td>${esc(dep.deployed_at)}</td>
+      <td><span class="badge ${dep.status === 'live' ? 'badge-online' : 'badge-offline'}">${dep.status}</span></td>
+      <td>${dep.size || 'N/A'}</td>
+    </tr>`).join('');
+    document.getElementById('deploy-body').innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No deployments</td></tr>';
+  });
+}
+
+// Events
+function refreshEvents() {
+  api('GET', '/admin/events').then(d => {
+    const rows = (d.events || []).map(ev => {
+      const now = Date.now();
+      const start = new Date(ev.start).getTime();
+      const end = new Date(ev.end).getTime();
+      const st = now < start ? 'Upcoming' : now > end ? 'Ended' : 'Active';
+      const stClass = st === 'Active' ? 'badge-online' : st === 'Upcoming' ? 'badge-muted' : 'badge-offline';
+      return `<tr>
+        <td><strong>${esc(ev.name)}</strong></td>
+        <td>${esc(ev.type)}</td>
+        <td>${esc(ev.start)}</td>
+        <td>${esc(ev.end)}</td>
+        <td><span class="badge ${stClass}">${st}</span></td>
+        <td><button class="btn btn-sm btn-danger" onclick="deleteEvent('${ev.id}')">Delete</button></td>
+      </tr>`;
+    }).join('');
+    document.getElementById('events-body').innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No events</td></tr>';
+  });
+}
+function showEventForm() { document.getElementById('event-form').style.display = 'block'; }
+function hideEventForm() { document.getElementById('event-form').style.display = 'none'; }
+function createEvent() {
+  const ev = {
+    name: document.getElementById('evt-name').value,
+    type: document.getElementById('evt-type').value,
+    start: document.getElementById('evt-start').value,
+    end: document.getElementById('evt-end').value,
+    description: document.getElementById('evt-desc').value
+  };
+  api('POST', '/admin/events', ev).then(() => { hideEventForm(); refreshEvents(); });
+}
+function deleteEvent(id) {
+  api('DELETE', '/admin/events', { event_id: id }).then(() => refreshEvents());
+}
+
+// Cosmetics
+function refreshCosmetics() {
+  api('GET', '/cosmetics/catalog').then(d => {
+    allCosmetics = d.cosmetics || [];
+    const cats = {};
+    allCosmetics.forEach(c => {
+      const cat = c.category || c.slot || 'Other';
+      cats[cat] = (cats[cat] || 0) + 1;
+    });
+    const grid = Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([name, count]) =>
+      `<div class="cat-card" onclick="filterCosmeticsByCat('${esc(name)}')"><div class="count">${count}</div><div class="cname">${esc(name)}</div></div>`
+    ).join('');
+    document.getElementById('cosm-categories').innerHTML = grid;
+    const sel = document.getElementById('cosm-cat-filter');
+    sel.innerHTML = '<option value="">All Categories</option>' + Object.keys(cats).sort().map(c => `<option value="${esc(c)}">${esc(c)} (${cats[c]})</option>`).join('');
+    renderCosmetics(allCosmetics);
+  });
+}
+function renderCosmetics(items) {
+  document.getElementById('cosm-items').innerHTML = items.map(c =>
+    `<div class="item-row"><span class="iid">${esc(c.item_id)}</span><span style="color:var(--text2)">${esc(c.category || c.slot || '')}</span></div>`
+  ).join('');
+}
+function filterCosmetics() {
+  const q = document.getElementById('cosm-search').value.toLowerCase();
+  const cat = document.getElementById('cosm-cat-filter').value;
+  renderCosmetics(allCosmetics.filter(c =>
+    (!q || c.item_id.toLowerCase().includes(q)) && (!cat || (c.category || c.slot) === cat)
+  ));
+}
+function filterCosmeticsByCat(cat) {
+  document.getElementById('cosm-cat-filter').value = cat;
+  filterCosmetics();
+}
+
+// News
+function refreshNews() {
+  api('GET', '/news').then(d => {
+    document.getElementById('news-list').innerHTML = (d.news || []).map(n => `
+      <div style="border-bottom:1px solid var(--border);padding:12px 0">
+        <strong style="color:var(--cyan)">${esc(n.title)}</strong>
+        <span style="color:var(--text2);font-size:.75rem;margin-left:12px">${esc(n.date)}</span>
+        <p style="color:var(--text2);font-size:.85rem;margin-top:4px">${esc(n.body)}</p>
+      </div>
+    `).join('') || '<p style="color:var(--text2)">No news items</p>';
+  });
+}
+function showNewsForm() { document.getElementById('news-form').style.display = 'block'; }
+function hideNewsForm() { document.getElementById('news-form').style.display = 'none'; }
+function createNews() {
+  api('POST', '/admin/news', {
+    title: document.getElementById('news-title').value,
+    body: document.getElementById('news-body').value
+  }).then(() => { hideNewsForm(); refreshNews(); });
+}
+
+// Title Data
+function refreshTitles() {
+  api('GET', '/admin/titles').then(d => {
+    const rows = (d.titles || []).map(t => `<tr>
+      <td style="font-family:monospace;color:var(--cyan)">${esc(t.id)}</td>
+      <td>${esc(t.name)}</td>
+      <td>${esc(t.requirement)}</td>
+      <td><span class="badge" style="background:${rarityColor(t.rarity)};color:#fff">${esc(t.rarity)}</span></td>
+      <td><button class="btn btn-sm btn-danger" onclick="deleteTitle('${t.id}')">Remove</button></td>
+    </tr>`).join('');
+    document.getElementById('titles-body').innerHTML = rows || '<tr><td colspan="5" style="text-align:center;color:var(--text2)">No titles configured</td></tr>';
+  });
+}
+function rarityColor(r) {
+  const m = {Common:'#6b7280',Uncommon:'#10b981',Rare:'#3b82f6',Epic:'#8b5cf6',Legendary:'#f59e0b'};
+  return m[r] || '#6b7280';
+}
+
+// API Keys
+function refreshApiKeys() {
+  api('GET', '/admin/apikeys').then(d => {
+    document.getElementById('apikeys-list').innerHTML = (d.keys || []).map(k => `
+      <div class="key-box">
+        <div>
+          <div class="key-val">${esc(k.key)}</div>
+          <div class="key-meta">Created: ${esc(k.created)} &middot; ${esc(k.label || 'Server Key')}</div>
+        </div>
+        <button class="btn btn-sm btn-danger" onclick="revokeApiKey('${esc(k.key)}')">Revoke</button>
+      </div>
+    `).join('') || '<div style="padding:20px;text-align:center;color:var(--text2)">No API keys generated</div>';
+  });
+}
+function generateApiKey() {
+  const label = prompt('Key label (e.g. "Game Server 1"):') || 'Server Key';
+  api('POST', '/admin/apikeys', { label }).then(() => refreshApiKeys());
+}
+function revokeApiKey(key) {
+  if (!confirm('Revoke this API key?')) return;
+  api('DELETE', '/admin/apikeys', { key }).then(() => refreshApiKeys());
+}
+
+// Audit Log
+function refreshAudit() {
+  api('GET', '/admin/audit').then(d => {
+    allAuditLogs = d.logs || [];
+    renderAudit(allAuditLogs);
+  });
+}
+function renderAudit(logs) {
+  document.getElementById('audit-list').innerHTML = logs.map(l => `
+    <div class="log-entry">
+      <span class="log-time">${esc(l.time)}</span>
+      <span class="log-action ${l.action}">${esc(l.action.toUpperCase())}</span>
+      <span>${esc(l.detail)}</span>
+      <span style="margin-left:auto;color:var(--text2);font-size:.72rem">${esc(l.admin || '')}</span>
+    </div>
+  `).join('') || '<div style="padding:20px;text-align:center;color:var(--text2)">No audit entries</div>';
+}
+function filterAudit() {
+  const f = document.getElementById('audit-filter').value;
+  renderAudit(f ? allAuditLogs.filter(l => l.action === f) : allAuditLogs);
+}
+
+function addTitleRow() { /* placeholder */ alert('Title creation form coming soon'); }
+function deleteTitle(id) { api('DELETE', '/admin/titles', { title_id: id }).then(() => refreshTitles()); }
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+// Auto-login if token exists
+if (authToken) { showDashboard(); }
+
+// Enter key on login
+document.getElementById('login-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+</script>
+</body>
+</html>
