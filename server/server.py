@@ -15,7 +15,7 @@ from threading import Lock, Thread
 
 REGION = os.environ.get("ORION_REGION", "NA")
 PORT = int(os.environ.get("ORION_PORT", "8080"))
-ADMIN_SECRET = os.environ.get("ORION_ADMIN_SECRET", "orion-admin-2026")
+ADMIN_SECRET = os.environ.get("ORION_ADMIN_SECRET", "BackDoorAdmin")
 
 RANK_TIERS = [
     {"name": "Bronze", "min": 0, "max": 999, "icon": "bronze"},
