@@ -1,6 +1,7 @@
 # OD Solara Complete Source Index
 
-**Total files read: 48+ Go source files + specedit.h (9324 lines) + 3 Server/ C++ headers**
+**Total files read: 68 Go source files + specedit.h (9324 lines) + 3 Server/ C++ headers**
+**All mothership (32), ares (30), and eos (6) source files fully read.**
 
 ## Package: mothership (Halcyon API port, :90)
 
@@ -55,6 +56,20 @@
 | sandbox_proxy.go | 310 | Read-through S3 cache for sandbox content, dashboard listing |
 | station_acl.go | 83 | Station access control whitelist, EOS gateway sync |
 | titledata_boards.go | 110 | Feeds station board image URLs into Mothership client title data |
+| dashboard_handlers.go | 751 | Station/deployment/event CRUD, bans, roles, role assignment, EOS sessions, telemetry, WS clients, members |
+| dashboard_scoped_tokens.go | 525 | Scoped API tokens (20 permission types, station-scoped, SHA-256 hashed, expiry, revocation) |
+| dashboard_auth.go | 242 | Auth preprocessor (admin key + session cookie + scoped token), Meta SSO JWT validation, brute-force lockout |
+| dashboard_dtos.go | 206 | All dashboard request/response DTOs (Stats, User, Station, Deployment, Event, Ban, Role, Member, etc.) |
+| dashboard_util.go | 198 | .NET semantics helpers (string comparison, list ops, JSON deserialization, stable sort) |
+| dashboard_hardening.go | 167 | SEC-DASH-1 through 5: brute force throttle (10 fails/5min = 15min lockout), security headers, CSP, secret persistence |
+| dashboard_users_admin.go | 201 | Paged user search (GET /api/users/search), per-user global permissions (role on station "global") |
+| dashboard_drafters.go | 77 | Drafter (LE access) grant/revoke endpoints for Spec Editor |
+| dashboard_gamebans.go | 55 | Mothership game bans: list active, lift, add (global ban, 0=permanent) |
+| dashboard_grants.go | 69 | Item grant/revoke: grantable catalog, user inventory, give/take items and currency |
+| dashboard_audit.go | 120 | Audit log: every mutating dashboard action recorded (actor, method, path, status, detail), durable docdb storage |
+| dashboard_server_tokens.go | 81 | Per-server identity token listing and revocation (SEC-SID) |
+| dashboard_titledata.go | 110 | Title data editor: known keys (motd, credits, boards, VoipSettings), CRUD with JSON validation |
+| fuzzysharp.go | 473 | FuzzySharp 2.0.2 port: weighted ratio scorer, Levenshtein edit distance, min-heap top-5 extraction |
 
 ## Package: eos (EOS SDK port, WebSocket/STOMP layer)
 
@@ -110,3 +125,53 @@ Collections: players, sessions, bans, mutes, reports, shared_groups, titles, env
 - CRUD via dashboard API
 - Autoload/loaded flags, boot sequence, server status polling
 - Level names: [A-Za-z0-9 _-]{1,64}
+
+### Dashboard Auth System
+- **Three credential types:** Master admin key (x-dashboard-key/x-api-key), session cookie (a2dash_session, HMAC-SHA256 JWT), scoped tokens (sdt1_ prefix)
+- **Brute force protection:** 10 failed attempts in 5 minutes = 15 minute lockout per IP (SEC-DASH-1)
+- **Security headers:** X-Content-Type-Options, X-Frame-Options, Referrer-Policy, CSP on index, no-store on /api/* (SEC-DASH-2)
+- **Generated secrets:** Written to 0600 files instead of console (SEC-DASH-3)
+- **Startup warnings:** Disabled enforcement, weak keys (SEC-DASH-4)
+- **Bind address:** Optional DASHBOARD_BIND_ADDRESS for localhost-only (SEC-DASH-5)
+- **Meta SSO:** auth.oculus.com, org ID 1458804674917108
+
+### Scoped Token System (Solara Addition)
+- 20 permission types: fleets.view, stats.read, users.read/ban/mute/inventory, catalog.read, stations.read/config/manage/delete/events/roles/gaia/notify, spec.read/write, drafters.read/write, sessions.read/write
+- Station-scoped: tokens limited to specific stations/fleets, "*" for all
+- SHA-256 hashed storage (secret shown once at creation)
+- Expiry: by days or minutes (for Discord-signed short-lived sessions)
+- Permission entries support "@station" scoping (e.g. "stations.read@fleet123")
+- Route-level authorization via dashScopedRoutes table
+- last_used tracking (at most once per minute)
+
+### Audit Log System (Solara Addition)
+- Every mutating dashboard action recorded via Next.js proxy
+- Fields: timestamp, actor (Discord ID + name), method, path, status, detail (truncated to 500 chars), IP
+- Durable docdb storage, survives restarts
+- Searchable by actor, path, detail
+- Master key only (not available to scoped tokens)
+
+### Title Data System
+- Known client keys: motd, credits, StationBrowserFlair, VoipSettings, BoardTextureUrl1-14, ShuttlePosterUrl, ShuttleUrl4-6
+- Stored values override generated board URLs
+- Clients download once at game start
+- JSON validation for JSON-typed keys
+- Max value size: 64KB
+
+### Game Ban System
+- Mothership bans (global, in-game moderation panel)
+- Separate from station bans (per-station, dashboard)
+- Dashboard can list, lift, and add global bans
+- Duration in minutes (0 = permanent)
+
+### Server Identity Tokens (SEC-SID)
+- Issued via CLI only (never shown over HTTP)
+- Dashboard can list and revoke
+- Fields: prefix, kind, deployment_id, station_id, box, issued/expires/revoked timestamps
+
+### Remaining Unread Files
+- **Test files** (~20 _test.go files): Lower priority, test coverage for all above systems
+- **Internal packages:** halcyonsocket (allocator agent), docdb (LiteDB wrapper), hosting (HTTP framework), host (process host), pak (PAK reader), secrets (env/file secrets), serverid (token identity), logging, snapshot, stj (JSON), di (dependency injection), dotnet (.NET compat)
+- **EOS sub-packages:** responses/, models/ (EOS SDK type definitions)
+- **web/ folder:** Next.js dashboard frontend
+- **cmd/ folder:** CLI entry points
