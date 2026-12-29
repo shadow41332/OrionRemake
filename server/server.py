@@ -81,13 +81,17 @@ RANDOM_MOD_NAMES = [
 
 PLAYER_ROLES = {
     "player": {"name_color": "default", "can_hide_name": False, "goal_explosions": []},
-    "mod": {"name_color": "mod", "can_hide_name": True, "goal_explosions": []},
-    "dev": {"name_color": "dev", "can_hide_name": True, "goal_explosions": [
+    "mod": {"name_color": "mod", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
         "GoalFX_Nova", "GoalFX_Supernova", "GoalFX_Blackhole", "GoalFX_Lightning",
         "GoalFX_Inferno", "GoalFX_Aurora", "GoalFX_Shockwave", "GoalFX_Vortex",
         "GoalFX_Plasma", "GoalFX_Stardust", "GoalFX_NullMeridian",
     ]},
-    "admin": {"name_color": "admin", "can_hide_name": True, "goal_explosions": [
+    "dev": {"name_color": "dev", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
+        "GoalFX_Nova", "GoalFX_Supernova", "GoalFX_Blackhole", "GoalFX_Lightning",
+        "GoalFX_Inferno", "GoalFX_Aurora", "GoalFX_Shockwave", "GoalFX_Vortex",
+        "GoalFX_Plasma", "GoalFX_Stardust", "GoalFX_NullMeridian",
+    ]},
+    "admin": {"name_color": "admin", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
         "GoalFX_Nova", "GoalFX_Supernova", "GoalFX_Blackhole", "GoalFX_Lightning",
         "GoalFX_Inferno", "GoalFX_Aurora", "GoalFX_Shockwave", "GoalFX_Vortex",
         "GoalFX_Plasma", "GoalFX_Stardust", "GoalFX_NullMeridian",
@@ -1005,6 +1009,71 @@ class Handler(BaseHTTPRequestHandler):
                 equipped.append(item_id)
                 action = "equipped"
             self._send(200, {"success": True, "action": action, "item": item_id, "settings": STAFF_ITEMS[item_id]["settings"]})
+
+        elif path == "/staff/grant_goal_fx":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            role = p.get("role", "player")
+            role_data = PLAYER_ROLES.get(role, PLAYER_ROLES["player"])
+            if not role_data.get("can_grant", False):
+                self._send(403, {"error": "mod/dev/admin role required to grant goal FX"})
+                return
+            target_id = body.get("target_id", "")
+            fx_id = body.get("goal_explosion", "")
+            target = players.get(target_id)
+            if not target:
+                self._send(404, {"error": "target player not found"})
+                return
+            valid_fx = [e["id"] for e in DEV_GOAL_EXPLOSIONS]
+            if fx_id not in valid_fx:
+                self._send(400, {"error": f"invalid goal FX. available: {', '.join(valid_fx)}"})
+                return
+            with lock:
+                granted = target.setdefault("granted_goal_explosions", [])
+                if fx_id not in granted:
+                    granted.append(fx_id)
+            log_audit("grant_goal_fx", p["display_name"], target["display_name"], f"FX: {fx_id}")
+            self._send(200, {"success": True, "granted": fx_id, "to": target["display_name"]})
+
+        elif path == "/staff/claim_cosmetic":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            role = p.get("role", "player")
+            role_data = PLAYER_ROLES.get(role, PLAYER_ROLES["player"])
+            if not role_data.get("free_cosmetics", False):
+                self._send(403, {"error": "mod/dev/admin role required for free cosmetics"})
+                return
+            item_id = body.get("item_id", "")
+            if item_id == "all":
+                with lock:
+                    p["owned_cosmetics"] = [c["item_id"] for c in ALL_COSMETICS]
+                log_audit("staff_claim_all", p["display_name"], "", f"All {len(ALL_COSMETICS)} cosmetics")
+                self._send(200, {"success": True, "claimed": "all", "total": len(ALL_COSMETICS)})
+                return
+            item = next((c for c in ALL_COSMETICS if c["item_id"] == item_id), None)
+            if not item:
+                self._send(404, {"error": "cosmetic not found"})
+                return
+            owned = p.setdefault("owned_cosmetics", [])
+            if item_id in owned:
+                self._send(409, {"error": "already owned"})
+                return
+            with lock:
+                owned.append(item_id)
+            log_audit("staff_claim", p["display_name"], item_id, "Free (staff perk)")
+            self._send(200, {"success": True, "claimed": item_id, "category": item["category"]})
 
         elif path == "/dev/command":
             pid = self._auth()
