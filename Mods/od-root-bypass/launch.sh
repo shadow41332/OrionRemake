@@ -116,7 +116,7 @@ echo -e "${GREEN}OD running (PID: $OD_PID)${NC}"
 # Inject
 echo -e "\n${YELLOW}[6/6] Injecting bypass...${NC}"
 echo "Running frida-inject as root..."
-adb shell "$SU_PREFIX '$QUEST_DIR/$FRIDA_BIN -p $OD_PID -s $QUEST_DIR/$SCRIPT_NAME --no-pause'" &
+adb shell "$SU_PREFIX '$QUEST_DIR/$FRIDA_BIN -p $OD_PID -s $QUEST_DIR/$SCRIPT_NAME'" &
 INJECT_PID=$!
 
 echo -e "\n${GREEN}================================================${NC}"
