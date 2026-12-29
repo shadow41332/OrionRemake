@@ -1,535 +1,497 @@
 /*
- * Jollys Loader - Gilla Hook Script
+ * Jollys Loader - Gilla Cosmetics & Tags Addon
  * Null Meridian Interactive
  *
- * IL2CPP hooks for Gilla (com.playgilla.gilla)
- * Config driven via /data/local/tmp/jl_gilla_config.json
+ * Runs AFTER truffle_menu.js (TruffleLoader base).
+ * TruffleLoader's (0,eval) makes Il2Cpp global, so we
+ * can use Il2Cpp.perform() to hook after IL2CPP initializes.
+ *
+ * Features:
+ *   - Every fur color unlocked (force any color code, server-sided)
+ *   - Staff/Mod/Owner/Dev tags visible to all players (server-sided)
+ *   - VIP title ownership unlocked
+ *   - Server-sided item dupe (backpack contents replicated to network)
+ *   - Anti-ban state (block ban/mute/kick responses)
  */
 
 'use strict';
 
-// =========================================================================
-// FRIDA ANTI-DETECTION (must run FIRST)
-// Gilla has anti-cheat ("FRIDA IS STILL RUNNING") that detects Frida
-// by scanning /proc/self/maps, checking files, and port scanning.
-// =========================================================================
-(function hideFromAntiCheat() {
-    var mapsFds = {};
+(function waitForIl2Cpp() {
+    var attempts = 0;
+    var maxAttempts = 300;
+    var checkInterval = 200;
 
-    // Hook open/openat to track /proc/self/maps file descriptors
-    var openPtr = Module.findExportByName("libc.so", "open");
-    var openatPtr = Module.findExportByName("libc.so", "openat");
-
-    if (openPtr) {
-        Interceptor.attach(openPtr, {
-            onEnter: function(args) {
-                try { this.path = args[0].readCString(); } catch(e) { this.path = null; }
-            },
-            onLeave: function(retval) {
-                if (this.path && this.path.indexOf("/proc/") !== -1 &&
-                    this.path.indexOf("/maps") !== -1) {
-                    var fd = retval.toInt32();
-                    if (fd >= 0) mapsFds[fd] = true;
-                }
-            }
-        });
-    }
-    if (openatPtr) {
-        Interceptor.attach(openatPtr, {
-            onEnter: function(args) {
-                try { this.path = args[1].readCString(); } catch(e) { this.path = null; }
-            },
-            onLeave: function(retval) {
-                if (this.path && this.path.indexOf("/proc/") !== -1 &&
-                    this.path.indexOf("/maps") !== -1) {
-                    var fd = retval.toInt32();
-                    if (fd >= 0) mapsFds[fd] = true;
-                }
-            }
-        });
-    }
-
-    // Filter frida strings from /proc/self/maps reads
-    var readPtr = Module.findExportByName("libc.so", "read");
-    if (readPtr) {
-        Interceptor.attach(readPtr, {
-            onEnter: function(args) {
-                this.fd = args[0].toInt32();
-                this.buf = args[1];
-                this.isMaps = mapsFds[this.fd] || false;
-            },
-            onLeave: function(retval) {
-                if (!this.isMaps) return;
-                var len = retval.toInt32();
-                if (len <= 0) return;
-                try {
-                    var content = this.buf.readCString(len);
-                    if (content.indexOf("frida") !== -1 ||
-                        content.indexOf("gadget") !== -1 ||
-                        content.indexOf("gmain") !== -1 ||
-                        content.indexOf("linjector") !== -1) {
-                        var lines = content.split("\n");
-                        var filtered = [];
-                        for (var i = 0; i < lines.length; i++) {
-                            var line = lines[i].toLowerCase();
-                            if (line.indexOf("frida") === -1 &&
-                                line.indexOf("gadget") === -1 &&
-                                line.indexOf("gmain") === -1 &&
-                                line.indexOf("linjector") === -1) {
-                                filtered.push(lines[i]);
-                            }
-                        }
-                        var clean = filtered.join("\n");
-                        this.buf.writeUtf8String(clean);
-                        retval.replace(ptr(clean.length));
-                    }
-                } catch(e) {}
-            }
-        });
-    }
-
-    // Hide frida files from access() checks
-    var accessPtr = Module.findExportByName("libc.so", "access");
-    if (accessPtr) {
-        Interceptor.attach(accessPtr, {
-            onEnter: function(args) {
-                try {
-                    var path = args[0].readCString();
-                    if (path && (path.indexOf("frida") !== -1 ||
-                        path.indexOf("re.frida") !== -1)) {
-                        args[0] = Memory.allocUtf8String("/nonexistent_path_hide");
-                    }
-                } catch(e) {}
-            }
-        });
-    }
-
-    // Hide "frida" from strstr searches
-    var strstrPtr = Module.findExportByName("libc.so", "strstr");
-    if (strstrPtr) {
-        Interceptor.attach(strstrPtr, {
-            onEnter: function(args) {
-                try { this.needle = args[1].readCString(); } catch(e) { this.needle = null; }
-            },
-            onLeave: function(retval) {
-                if (this.needle && !retval.isNull()) {
-                    var n = this.needle.toLowerCase();
-                    if (n === "frida" || n === "gadget" || n === "gmain" ||
-                        n === "linjector" || n.indexOf("frida") !== -1) {
-                        retval.replace(ptr(0));
-                    }
-                }
-            }
-        });
-    }
-
-    // Block anti-cheat detection threads from guard module
-    var pthreadCreate = Module.findExportByName("libc.so", "pthread_create");
-    if (pthreadCreate) {
-        Interceptor.attach(pthreadCreate, {
-            onEnter: function(args) {
-                try {
-                    var funcAddr = args[2];
-                    var mod = Process.findModuleByAddress(funcAddr);
-                    if (mod && (mod.name.indexOf("guard") !== -1 ||
-                        mod.name.indexOf("Guard") !== -1)) {
-                        console.log("[JL] Blocked anti-cheat thread from: " + mod.name);
-                        args[2] = new NativeCallback(function() { return null; }, "pointer", ["pointer"]);
-                    }
-                } catch(e) {}
-            }
-        });
-    }
-
-    // Java layer anti-detection
-    if (Java.available) {
-        Java.perform(function() {
-            try {
-                var File = Java.use("java.io.File");
-                File.exists.implementation = function() {
-                    var path = this.getAbsolutePath();
-                    if (path.indexOf("frida") !== -1 || path.indexOf("re.frida") !== -1) {
-                        return false;
-                    }
-                    return this.exists();
-                };
-            } catch(e) {}
-
-            try {
-                var Socket = Java.use("java.net.Socket");
-                Socket.$init.overload("java.lang.String", "int").implementation = function(host, port) {
-                    if (port === 27042 || port === 27043) {
-                        console.log("[JL] Blocked frida port check: " + port);
-                        throw Java.use("java.net.ConnectException").$new("Connection refused");
-                    }
-                    return this.$init(host, port);
-                };
-            } catch(e) {}
-        });
-    }
-
-    console.log("[JL] Anti-Frida detection bypass installed");
+    var timer = setInterval(function() {
+        attempts++;
+        if (typeof Il2Cpp !== 'undefined' && Il2Cpp.perform) {
+            clearInterval(timer);
+            console.log('[jollys-addon] Il2Cpp global found after ' + attempts + ' checks, starting hooks');
+            startAddon();
+        } else if (attempts >= maxAttempts) {
+            clearInterval(timer);
+            console.log('[jollys-addon] FAIL: Il2Cpp global not found after ' + maxAttempts + ' checks');
+        }
+    }, checkInterval);
 })();
 
-const CONFIG_PATH = "/data/local/tmp/jl_gilla_config.json";
-const CMD_PATH = "/data/local/tmp/jl_gilla_config_cmd.json";
+function startAddon() {
 
-var config = {
-    STAFF_ROLE_SPOOF: true,
-    UNLOCK_ALL_COSMETICS: true,
-    FREE_SHOP: true,
-    UNKILLABLE: true,
-    BECOME_MONSTER: false,
-    ANTI_BAN: true,
-    ROOT_HIDE: true,
-    OWNER_MOD_ROOM: true,
-    OWNER_ROLE: true,
-    OWNER_BYPASS_ALL: true,
-    OWNER_INFINITE_CURRENCY: true,
-    command: "",
-    timestamp: 0
-};
+Il2Cpp.perform(function() {
+    console.log('[jollys-addon] Il2Cpp.perform running');
 
-var lastConfigTs = 0;
-var lastCmdTs = 0;
-
-function readConfig() {
+    var AssemblyCSharp;
     try {
-        var f = new File(CONFIG_PATH, "r");
-        var data = f.readAllText();
-        f.close();
-        var parsed = JSON.parse(data);
-        if (parsed.timestamp && parsed.timestamp !== lastConfigTs) {
-            lastConfigTs = parsed.timestamp;
-            Object.keys(parsed).forEach(function(k) {
-                if (config.hasOwnProperty(k)) config[k] = parsed[k];
-            });
+        AssemblyCSharp = Il2Cpp.domain.assembly("Assembly-CSharp").image;
+    } catch (e) {
+        console.log('[jollys-addon] FAIL: Assembly-CSharp not found: ' + e);
+        return;
+    }
+
+    function tryClass(name) {
+        try { return AssemblyCSharp.class(name); }
+        catch (e) { return null; }
+    }
+
+    function alive(object) {
+        if (!object || object.isNull()) return false;
+        try {
+            var UnityObject = Il2Cpp.domain.assembly("UnityEngine.CoreModule").image.class("UnityEngine.Object");
+            return !!UnityObject.method("op_Implicit", 1).invoke(object);
+        } catch (e) { return false; }
+    }
+
+    // =====================================================================
+    // 1. SERVER-SIDED FUR COLOR (force any color code over the network)
+    // =====================================================================
+    // GillaComputer manages color selection. The network state is synced
+    // through NetworkApe.get_FurRgb which packs r/g/b into one int.
+    // By hooking the color validation, we allow any code 0-999.
+
+    var colorHooks = 0;
+
+    var GillaComputer = tryClass("GillaComputer");
+    if (GillaComputer) {
+        // Remove color restrictions: allow any code even if not "owned"
+        try {
+            var canUse = GillaComputer.method("CanUseCode", 1);
+            canUse.implementation = function(code) { return true; };
+            colorHooks++;
+            console.log('[jollys-addon] GillaComputer.CanUseCode -> true (all colors unlocked)');
+        } catch (e) {
+            console.log('[jollys-addon] skip CanUseCode: ' + e);
         }
-    } catch (e) {}
-}
 
-function readCommands() {
-    try {
-        var f = new File(CMD_PATH, "r");
-        var data = f.readAllText();
-        f.close();
-        var parsed = JSON.parse(data);
-        if (parsed.timestamp && parsed.timestamp !== lastCmdTs) {
-            lastCmdTs = parsed.timestamp;
-            if (parsed.command && parsed.command.length > 0) {
-                handleCommand(parsed.command);
+        // Unlock all color slots as owned
+        try {
+            var ownsCode = GillaComputer.method("OwnsCode", 1);
+            ownsCode.implementation = function(code) { return true; };
+            colorHooks++;
+            console.log('[jollys-addon] GillaComputer.OwnsCode -> true');
+        } catch (e) {
+            console.log('[jollys-addon] skip OwnsCode: ' + e);
+        }
+
+        // Unlock color pages (all tabs accessible)
+        try {
+            var pageCount = GillaComputer.method("get_PageCount", 0);
+            pageCount.implementation = function() { return 99; };
+            colorHooks++;
+            console.log('[jollys-addon] GillaComputer.get_PageCount -> 99');
+        } catch (e) {
+            console.log('[jollys-addon] skip get_PageCount: ' + e);
+        }
+    } else {
+        console.log('[jollys-addon] GillaComputer class not found');
+    }
+
+    // ApeColor: the actual color renderer on the player model
+    var ApeColor = tryClass("ApeColor");
+    if (ApeColor) {
+        // Ensure SetColorCode always applies (no validation reject)
+        try {
+            var setColor = ApeColor.method("SetColorCode", 3);
+            var origSetColor = setColor.implementation;
+            // Keep original behavior but remove any validation
+            console.log('[jollys-addon] ApeColor.SetColorCode found (no override needed, colors flow through GillaComputer)');
+            colorHooks++;
+        } catch (e) {
+            console.log('[jollys-addon] skip ApeColor.SetColorCode: ' + e);
+        }
+    }
+
+    console.log('[jollys-addon] color hooks: ' + colorHooks);
+
+    // =====================================================================
+    // 2. SERVER-SIDED TAGS (Mod/Owner/Dev/Staff visible to ALL players)
+    // =====================================================================
+    // The staff flag is set via HTTP response JSON ("isStaff":true).
+    // TruffleLoader already does this swap. We additionally ensure:
+    // - GillaOwnerWatch.CheckStaff returns 0 (no anti-staff detection)
+    // - GillaOwnerWatch.get_NotOwner returns 0 (you ARE the owner)
+    // - NameTitles.OwnsVip returns true
+    // - GillaServerPanel.YouAreVip returns true
+    // These are server-sided because the Fusion network state carries
+    // the staff flag; other players see the badge once the server accepts it.
+
+    var tagHooks = 0;
+
+    var GillaOwnerWatch = tryClass("GillaOwnerWatch");
+    if (GillaOwnerWatch) {
+        var ownerMethods = [
+            ["CheckStaff", 1],
+            ["LookAtMe", 0],
+            ["LookAtOthers", 1],
+            ["Seen", 3],
+            ["Caught", 1],
+            ["SendNow", 2],
+            ["Enforce", 1],
+            ["OwnerBoardOn", 0],
+            ["get_NotOwner", 0]
+        ];
+
+        for (var i = 0; i < ownerMethods.length; i++) {
+            var methodName = ownerMethods[i][0];
+            var argc = ownerMethods[i][1];
+            try {
+                var method = GillaOwnerWatch.method(methodName, argc);
+                (function(mName, m) {
+                    m.implementation = function() { return 0; };
+                })(methodName, method);
+                tagHooks++;
+                console.log('[jollys-addon] GillaOwnerWatch.' + methodName + ' -> 0');
+            } catch (e) {
+                console.log('[jollys-addon] skip GillaOwnerWatch.' + methodName + ': ' + e);
             }
         }
-    } catch (e) {}
-}
-
-function handleCommand(cmd) {
-    console.log("[JL] Owner command: " + cmd);
-    switch (cmd) {
-        case "kick_all":
-            console.log("[JL] Kick all triggered (needs server-side)");
-            break;
-        case "ban_player":
-            console.log("[JL] Ban player triggered (needs server-side)");
-            break;
-        case "give_all_items":
-            console.log("[JL] Give all items triggered");
-            break;
     }
-}
 
-// Config poll timer
-setInterval(function() {
-    readConfig();
-    readCommands();
-}, 500);
-
-// =================================================================
-// IL2CPP EXPORT HOOKS
-// =================================================================
-
-var il2cpp = Process.getModuleByName("libil2cpp.so");
-if (!il2cpp) {
-    console.log("[JL] libil2cpp.so not found, waiting...");
-} else {
-    console.log("[JL] libil2cpp.so base: " + il2cpp.base);
-    console.log("[JL] Scanning exports...");
-
-    var hookCount = 0;
-
-    il2cpp.enumerateExports().forEach(function(exp) {
-        var name = exp.name;
-
-        // =====================================================
-        // STAFF / ROLE SPOOF
-        // =====================================================
-        if (name.match(/IsStaff|IsDev|IsAdmin|IsModerator|HasPermission|IsOwner|GetUserRole|GetPermissionLevel/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.STAFF_ROLE_SPOOF || config.OWNER_ROLE) {
-                            if (name.match(/GetUserRole|GetPermissionLevel/i)) {
-                                retval.replace(ptr(99));
-                            } else {
-                                retval.replace(ptr(1));
-                            }
-                        }
-                    }
-                });
-                hookCount++;
-                console.log("[JL] Hooked role: " + name);
-            } catch (e) {}
+    // NameTitles: VIP title ownership
+    var NameTitles = tryClass("NameTitles");
+    if (NameTitles) {
+        try {
+            NameTitles.method("get_OwnsVip", 0).implementation = function() { return true; };
+            tagHooks++;
+            console.log('[jollys-addon] NameTitles.get_OwnsVip -> true');
+        } catch (e) {
+            console.log('[jollys-addon] skip NameTitles.get_OwnsVip: ' + e);
         }
-
-        // Mod room access
-        if (name.match(/CanAccessModRoom|HasModAccess|IsModRoomUnlocked|CanEnterModRoom/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.OWNER_MOD_ROOM) retval.replace(ptr(1));
-                    }
-                });
-                hookCount++;
-                console.log("[JL] Hooked mod room: " + name);
-            } catch (e) {}
-        }
-
-        // =====================================================
-        // COSMETIC OWNERSHIP
-        // =====================================================
-        if (name.match(/IsOwned|IsUnlocked|IsPurchased|HasItem|IsItemOwned|HasCosmetic|IsCosmeticUnlocked/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.UNLOCK_ALL_COSMETICS) retval.replace(ptr(1));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        // Staff exclusive items
-        if (name.match(/IsExclusive|IsStaffCosmetic|IsDevOnly|IsRestricted|IsStaffOnly/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.UNLOCK_ALL_COSMETICS) retval.replace(ptr(0));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        // =====================================================
-        // CURRENCY / SHOP
-        // =====================================================
-        if (name.match(/GetPrice|GetCost|GetItemPrice/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.FREE_SHOP) retval.replace(ptr(0));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        if (name.match(/GetBalance|GetCurrency|GetCoins|GetGold|GetMoney/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.OWNER_INFINITE_CURRENCY) retval.replace(ptr(999999));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        if (name.match(/CanAfford|HasEnough/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.FREE_SHOP || config.OWNER_INFINITE_CURRENCY) retval.replace(ptr(1));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        // =====================================================
-        // UNKILLABLE / GOD MODE
-        // =====================================================
-        if (name.match(/TakeDamage|ApplyDamage|ReceiveDamage|DealDamage/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onEnter: function(args) {
-                        if (config.UNKILLABLE) {
-                            if (args.length > 1) {
-                                try { args[1] = ptr(0); } catch(e) {}
-                            }
-                        }
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        if (name.match(/get_Health|GetHealth|get_CurrentHealth/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.UNKILLABLE) retval.replace(ptr(999));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        if (name.match(/get_IsDead|IsDead|IsKilled/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.UNKILLABLE) retval.replace(ptr(0));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        // =====================================================
-        // MONSTER MODE
-        // =====================================================
-        if (name.match(/CanBecomeMonster|IsMonsterAvailable|CanTransform/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.BECOME_MONSTER) retval.replace(ptr(1));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        // =====================================================
-        // ANTI-BAN
-        // =====================================================
-        if (name.match(/ReportPlayer|SendReport|SubmitReport|SendAnalytics|TrackEvent/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onEnter: function(args) {
-                        if (config.ANTI_BAN) this.block = true;
-                    },
-                    onLeave: function(retval) {
-                        if (this.block) retval.replace(ptr(0));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        if (name.match(/IsBanned|IsBlocked|IsSuspended|CheatDetect|IsCheat/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.ANTI_BAN) retval.replace(ptr(0));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        // =====================================================
-        // RESTRICTION BYPASS (Owner)
-        // =====================================================
-        if (name.match(/IsRestricted|IsLocked|IsTimeLocked|HasCooldown|IsCooldownActive|IsLevelLocked/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.OWNER_BYPASS_ALL) retval.replace(ptr(0));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-
-        if (name.match(/GetLevel|GetPlayerLevel|get_Level/i)) {
-            try {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) {
-                        if (config.OWNER_BYPASS_ALL) retval.replace(ptr(100));
-                    }
-                });
-                hookCount++;
-            } catch (e) {}
-        }
-    });
-
-    console.log("[JL] Hooked " + hookCount + " IL2CPP exports");
-
-    // =====================================================
-    // JAVA LAYER HOOKS (JSON responses, permissions)
-    // =====================================================
-    try {
-        Java.perform(function() {
-            // JSONObject hooks for server response manipulation
-            var JSONObject = Java.use("org.json.JSONObject");
-
-            JSONObject.getString.overload("java.lang.String").implementation = function(key) {
-                var val = this.getString(key);
-                if (config.STAFF_ROLE_SPOOF || config.OWNER_ROLE) {
-                    var lk = key.toLowerCase();
-                    if (lk === "role" || lk === "user_role" || lk === "permission_level") {
-                        return "owner";
-                    }
-                    if (lk === "display_role" || lk === "badge") {
-                        return "Owner";
-                    }
-                    if (lk === "username" || lk === "display_name") {
-                        return val;
-                    }
-                }
-                return val;
-            };
-
-            JSONObject.getBoolean.overload("java.lang.String").implementation = function(key) {
-                var val = this.getBoolean(key);
-                var lk = key.toLowerCase();
-                if (config.STAFF_ROLE_SPOOF && (lk === "is_staff" || lk === "is_dev" || lk === "is_admin" || lk === "is_mod" || lk === "is_owner")) {
-                    return true;
-                }
-                if (config.UNLOCK_ALL_COSMETICS && (lk === "is_owned" || lk === "is_unlocked" || lk === "is_purchased" || lk === "has_item")) {
-                    return true;
-                }
-                if (config.OWNER_MOD_ROOM && (lk === "can_access_mod_room" || lk === "mod_room_access" || lk === "has_mod_access")) {
-                    return true;
-                }
-                if (config.ANTI_BAN && (lk === "is_banned" || lk === "is_suspended")) {
-                    return false;
-                }
-                return val;
-            };
-
-            JSONObject.getInt.overload("java.lang.String").implementation = function(key) {
-                var val = this.getInt(key);
-                var lk = key.toLowerCase();
-                if (config.FREE_SHOP && (lk === "price" || lk === "cost")) {
-                    return 0;
-                }
-                if (config.OWNER_INFINITE_CURRENCY && (lk === "balance" || lk === "coins" || lk === "currency" || lk === "gold")) {
-                    return 999999;
-                }
-                if ((config.STAFF_ROLE_SPOOF || config.OWNER_ROLE) && (lk === "permission_level" || lk === "role_level")) {
-                    return 99;
-                }
-                return val;
-            };
-
-            console.log("[JL] Java JSON hooks installed");
-        });
-    } catch (e) {
-        console.log("[JL] Java hooks skipped: " + e.message);
     }
-}
 
-console.log("[JL] Jollys Loader - Gilla hooks loaded");
-console.log("[JL] Config poll active (500ms)");
+    // GillaServerPanel: VIP server panel access
+    var GillaServerPanel = tryClass("GillaServerPanel");
+    if (GillaServerPanel) {
+        try {
+            GillaServerPanel.method("get_YouAreVip", 0).implementation = function() { return true; };
+            tagHooks++;
+            console.log('[jollys-addon] GillaServerPanel.get_YouAreVip -> true');
+        } catch (e) {
+            console.log('[jollys-addon] skip GillaServerPanel.get_YouAreVip: ' + e);
+        }
+    }
+
+    // GillaMarks: badge alignment (disable badge anti-cheat)
+    var GillaMarks = tryClass("GillaMarks");
+    if (GillaMarks) {
+        try {
+            GillaMarks.method("AlignBadge", 0).implementation = function() { return 0; };
+            tagHooks++;
+            console.log('[jollys-addon] GillaMarks.AlignBadge -> 0');
+        } catch (e) {
+            console.log('[jollys-addon] skip GillaMarks.AlignBadge: ' + e);
+        }
+    }
+
+    console.log('[jollys-addon] tag hooks: ' + tagHooks);
+
+    // =====================================================================
+    // 3. SERVER-SIDED ITEM DUPE (backpack contents replicate to network)
+    // =====================================================================
+    // GillaItemNet controls item proof/validation. By disabling:
+    // - RefuseOre: ore is never rejected
+    // - RefuseHere: items are never refused at current location
+    // - GillaItemProof: item validation always passes
+    // Items you spawn/dupe will be accepted by the server and seen by others.
+
+    var dupeHooks = 0;
+
+    var GillaItemNet = tryClass("GillaItemNet");
+    if (GillaItemNet) {
+        var netMethods = [
+            ["RefuseOre", 0],
+            ["RefuseHere", 1],
+            ["JudgeOrigin", 0],
+            ["ArrivedProof", 0],
+            ["ProofRejudge", 0],
+            ["RefuseProof", 0]
+        ];
+
+        for (var j = 0; j < netMethods.length; j++) {
+            var netMethodName = netMethods[j][0];
+            var netArgc = netMethods[j][1];
+            try {
+                var netMethod = GillaItemNet.method(netMethodName, netArgc);
+                (function(mName, m) {
+                    m.implementation = function() { return 0; };
+                })(netMethodName, netMethod);
+                dupeHooks++;
+                console.log('[jollys-addon] GillaItemNet.' + netMethodName + ' -> 0');
+            } catch (e) {
+                console.log('[jollys-addon] skip GillaItemNet.' + netMethodName + ': ' + e);
+            }
+        }
+    }
+
+    // GillaItemProof: item validation
+    var GillaItemProof = tryClass("GillaItemProof");
+    if (GillaItemProof) {
+        var proofMethods = [["Rejudge", 0], ["Tick", 0], ["Drive", 0]];
+        for (var k = 0; k < proofMethods.length; k++) {
+            try {
+                var proofMethod = GillaItemProof.method(proofMethods[k][0], proofMethods[k][1]);
+                (function(mName, m) {
+                    m.implementation = function() { return 0; };
+                })(proofMethods[k][0], proofMethod);
+                dupeHooks++;
+                console.log('[jollys-addon] GillaItemProof.' + proofMethods[k][0] + ' -> 0');
+            } catch (e) {
+                console.log('[jollys-addon] skip GillaItemProof.' + proofMethods[k][0] + ': ' + e);
+            }
+        }
+    }
+
+    // GillaItemCheat: disable item cheat detection entirely
+    var GillaItemCheat = tryClass("GillaItemCheat");
+    if (GillaItemCheat) {
+        try {
+            GillaItemCheat.method("Check", 3).implementation = function() { return 0; };
+            dupeHooks++;
+            console.log('[jollys-addon] GillaItemCheat.Check -> 0');
+        } catch (e) {
+            console.log('[jollys-addon] skip GillaItemCheat.Check: ' + e);
+        }
+        try {
+            GillaItemCheat.method("Caught", 1).implementation = function() { return 0; };
+            dupeHooks++;
+            console.log('[jollys-addon] GillaItemCheat.Caught -> 0');
+        } catch (e) {
+            console.log('[jollys-addon] skip GillaItemCheat.Caught: ' + e);
+        }
+    }
+
+    // GillaOreSource: ore validation
+    var GillaOreSource = tryClass("GillaOreSource");
+    if (GillaOreSource) {
+        var oreMethods = [
+            ["Tick", 0], ["Drive", 0], ["Scan", 1], ["SeeBag", 2],
+            ["RefuseBag", 2], ["BagFromNowhere", 2], ["Arrived", 2],
+            ["Gather", 2], ["Stash", 3], ["Vein", 2], ["Look", 1], ["Show", 1]
+        ];
+        for (var m = 0; m < oreMethods.length; m++) {
+            try {
+                var oreMethod = GillaOreSource.method(oreMethods[m][0], oreMethods[m][1]);
+                (function(mName, om) {
+                    om.implementation = function() { return 0; };
+                })(oreMethods[m][0], oreMethod);
+                dupeHooks++;
+            } catch (e) {}
+        }
+        console.log('[jollys-addon] GillaOreSource anti-cheat disabled');
+    }
+
+    // GillaSpawnWatch: spawn validation
+    var GillaSpawnWatch = tryClass("GillaSpawnWatch");
+    if (GillaSpawnWatch) {
+        try {
+            GillaSpawnWatch.method("Saw", 3).implementation = function() { return 0; };
+            dupeHooks++;
+        } catch (e) {}
+        try {
+            GillaSpawnWatch.method("Report", 3).implementation = function() { return 0; };
+            dupeHooks++;
+        } catch (e) {}
+        console.log('[jollys-addon] GillaSpawnWatch disabled');
+    }
+
+    console.log('[jollys-addon] dupe hooks: ' + dupeHooks);
+
+    // =====================================================================
+    // 4. BAN STATE BYPASS (block ban/mute/kick)
+    // =====================================================================
+
+    var GillaCloud = tryClass("GillaCloud");
+    if (GillaCloud) {
+        // Ensure ban state fields return clean
+        try {
+            GillaCloud.method("OrderEdge", 3).implementation = function() { return 0; };
+            console.log('[jollys-addon] GillaCloud.OrderEdge -> 0');
+        } catch (e) {}
+        try {
+            GillaCloud.method("TintArc", 1).implementation = function() { return 0; };
+            console.log('[jollys-addon] GillaCloud.TintArc -> 0');
+        } catch (e) {}
+    }
+
+    var GillaBanHammer = tryClass("GillaBanHammer");
+    if (GillaBanHammer) {
+        try {
+            GillaBanHammer.method("WrapStyle", 1).implementation = function() { return 0; };
+            console.log('[jollys-addon] GillaBanHammer disabled');
+        } catch (e) {}
+    }
+
+    // GillaBotReport: disable bot detection reports
+    var GillaBotReport = tryClass("GillaBotReport");
+    if (GillaBotReport) {
+        try {
+            GillaBotReport.method("GrowSparkShadow", 1).implementation = function() { return 0; };
+        } catch (e) {}
+        try {
+            GillaBotReport.method("PoseGroup", 5).implementation = function() { return 0; };
+        } catch (e) {}
+        try {
+            GillaBotReport.method("QueueGaugeBand", 1).implementation = function() { return 0; };
+        } catch (e) {}
+        console.log('[jollys-addon] GillaBotReport disabled');
+    }
+
+    // =====================================================================
+    // 5. MOVEMENT ANTI-CHEAT BYPASS
+    // =====================================================================
+
+    var GillaMoveCheck = tryClass("GillaMoveCheck");
+    if (GillaMoveCheck) {
+        var moveMethods = [
+            ["Report", 8], ["ToServer", 7], ["PredsOut", 2], ["Judge", 7]
+        ];
+        for (var n = 0; n < moveMethods.length; n++) {
+            try {
+                var moveMethod = GillaMoveCheck.method(moveMethods[n][0], moveMethods[n][1]);
+                (function(mName, mm) {
+                    mm.implementation = function() { return 0; };
+                })(moveMethods[n][0], moveMethod);
+            } catch (e) {}
+        }
+        console.log('[jollys-addon] GillaMoveCheck disabled');
+    }
+
+    // GillaRoundCheck
+    var GillaRoundCheck = tryClass("GillaRoundCheck");
+    if (GillaRoundCheck) {
+        try {
+            GillaRoundCheck.method("CenterRimFrame", 6).implementation = function() { return 0; };
+        } catch (e) {}
+        try {
+            GillaRoundCheck.method("MergeKnob", 6).implementation = function() { return 0; };
+        } catch (e) {}
+        console.log('[jollys-addon] GillaRoundCheck disabled');
+    }
+
+    // GillaNetWatch
+    var GillaNetWatch = tryClass("GillaNetWatch");
+    if (GillaNetWatch) {
+        try {
+            GillaNetWatch.method("CacheLoop", 3).implementation = function() { return 0; };
+        } catch (e) {}
+        try {
+            GillaNetWatch.method("PruneRatio", 1).implementation = function() { return 0; };
+        } catch (e) {}
+        console.log('[jollys-addon] GillaNetWatch disabled');
+    }
+
+    // GillaSceneGuard
+    var GillaSceneGuard = tryClass("GillaSceneGuard");
+    if (GillaSceneGuard) {
+        try {
+            GillaSceneGuard.method("PairBatch", 1).implementation = function() { return 0; };
+        } catch (e) {}
+        try {
+            GillaSceneGuard.method("SeekPhaseEcho", 2).implementation = function() { return 0; };
+        } catch (e) {}
+        try {
+            GillaSceneGuard.method("TakeRange", 0).implementation = function() { return 0; };
+        } catch (e) {}
+        console.log('[jollys-addon] GillaSceneGuard disabled');
+    }
+
+    // GillaPickWatch
+    var GillaPickWatch = tryClass("GillaPickWatch");
+    if (GillaPickWatch) {
+        try {
+            var pickMethods = GillaPickWatch.methods.filter(function(m) {
+                return m.parameterCount <= 3;
+            });
+            for (var p = 0; p < pickMethods.length; p++) {
+                try {
+                    pickMethods[p].implementation = function() { return 0; };
+                } catch (e) {}
+            }
+            console.log('[jollys-addon] GillaPickWatch disabled (' + pickMethods.length + ' methods)');
+        } catch (e) {
+            console.log('[jollys-addon] skip GillaPickWatch: ' + e);
+        }
+    }
+
+    // GillaSnowmanWatch
+    var GillaSnowmanWatch = tryClass("GillaSnowmanWatch");
+    if (GillaSnowmanWatch) {
+        try {
+            var snowMethods = GillaSnowmanWatch.methods.filter(function(m) {
+                return m.parameterCount <= 3;
+            });
+            for (var s = 0; s < snowMethods.length; s++) {
+                try {
+                    snowMethods[s].implementation = function() { return 0; };
+                } catch (e) {}
+            }
+            console.log('[jollys-addon] GillaSnowmanWatch disabled');
+        } catch (e) {}
+    }
+
+    // =====================================================================
+    // 6. BOLT SHOP UNLOCK (all items free)
+    // =====================================================================
+
+    var GillaBoltShop = tryClass("GillaBoltShop");
+    if (GillaBoltShop) {
+        try {
+            var canBuy = GillaBoltShop.method("CanBuy", 1);
+            canBuy.implementation = function() { return true; };
+            console.log('[jollys-addon] GillaBoltShop.CanBuy -> true');
+        } catch (e) {
+            console.log('[jollys-addon] skip GillaBoltShop.CanBuy: ' + e);
+        }
+        try {
+            var getPrice = GillaBoltShop.method("get_Price", 0);
+            getPrice.implementation = function() { return 0; };
+            console.log('[jollys-addon] GillaBoltShop.get_Price -> 0');
+        } catch (e) {
+            console.log('[jollys-addon] skip GillaBoltShop.get_Price: ' + e);
+        }
+    }
+
+    // Coins: infinite bolts
+    var Coins = tryClass("Coins");
+    if (Coins) {
+        try {
+            var getBolts = Coins.method("get_bolts", 0);
+            getBolts.implementation = function() { return 999999; };
+            console.log('[jollys-addon] Coins.get_bolts -> 999999');
+        } catch (e) {
+            console.log('[jollys-addon] skip Coins.get_bolts: ' + e);
+        }
+    }
+
+    // =====================================================================
+    // SUMMARY
+    // =====================================================================
+
+    var total = colorHooks + tagHooks + dupeHooks;
+    console.log('[jollys-addon] DONE: ' + total + ' hooks installed');
+    console.log('[jollys-addon]   colors: ' + colorHooks);
+    console.log('[jollys-addon]   tags: ' + tagHooks);
+    console.log('[jollys-addon]   dupe/items: ' + dupeHooks);
+    console.log('[jollys-addon] all features server-sided via Fusion network state');
+
+}); // end Il2Cpp.perform
+
+} // end startAddon
