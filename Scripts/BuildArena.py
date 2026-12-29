@@ -753,30 +753,7 @@ def build_og_arena():
         except:
             pass
 
-    # 2v2 spawns (EU mode, closer together)
-    for i, y_off in enumerate([-300, 300]):
-        try:
-            sp = editor.spawn_actor_from_class(unreal.PlayerStart,
-                unreal.Vector(-HALF_L * 0.3, y_off, 50))
-            if sp:
-                sp.set_actor_label(f"Spawn_TeamHome_2v2_{i}")
-                sp.tags.append("TeamHome")
-                sp.tags.append("Mode_2v2")
-                sp.set_actor_rotation(unreal.Rotator(0, 0, 0), False)
-        except:
-            pass
-
-    for i, y_off in enumerate([-300, 300]):
-        try:
-            sp = editor.spawn_actor_from_class(unreal.PlayerStart,
-                unreal.Vector(HALF_L * 0.3, y_off, 50))
-            if sp:
-                sp.set_actor_label(f"Spawn_TeamAway_2v2_{i}")
-                sp.tags.append("TeamAway")
-                sp.tags.append("Mode_2v2")
-                sp.set_actor_rotation(unreal.Rotator(0, 180, 0), False)
-        except:
-            pass
+    # (2v2 EU mode has its own mini arena behind spawn - see Section 4)
 
     # Spectator spawn
     try:
@@ -788,7 +765,7 @@ def build_og_arena():
     except:
         pass
 
-    unreal.log("  1M: Spawns placed (4v4 + 2v2 EU mode + spectator)")
+    unreal.log("  1M: Spawns placed (4v4 + spectator)")
 
     # --- 1N: Arena Kiosks ---
     kiosk_x = HALF_L + 400
@@ -1209,9 +1186,14 @@ def build_new_arenas():
 # ================================================================
 #  SECTION 3: STORMS FARM (Secret Area - Far Out)
 #  Hidden location far from comp build, discoverable secret
-#  From in-game footage: brown rocky terrain, red glowing barrier
-#  fences, robot NPC, purple nebula backdrop. Way out of bounds
-#  (RES-Q Bot prompt triggers). Reached by flying at max speed.
+#  From actual in-game footage:
+#    - White arch entrance with "STORMS FARM" in bold orange text
+#    - Yellow hazard dashed striping along arch edges
+#    - Brown rocky terrain (asteroid body) under the arch
+#    - Red glowing barrier fences on terrain edges
+#    - Robot NPC (gray A2 body) on the terrain
+#    - White ramp/track leading up with yellow center dashes
+#    - Way out of bounds (RES-Q Bot prompt triggers)
 # ================================================================
 
 STORMS_FARM_OFFSET = unreal.Vector(-50000, 30000, -2000)
@@ -1221,15 +1203,77 @@ def build_storms_farm():
     unreal.log("=" * 60)
     unreal.log("  SECTION 3: STORMS FARM")
     unreal.log("  Secret Area - Far Out of Comp Build")
-    unreal.log("  (From OD uncut test in-game footage)")
+    unreal.log("  (From OD in-game footage - exact copy)")
     unreal.log("=" * 60)
 
     sx = STORMS_FARM_OFFSET.x
     sy = STORMS_FARM_OFFSET.y
     sz = STORMS_FARM_OFFSET.z
 
-    # --- 3A: Rocky Terrain (asteroid/planetoid in deep space) ---
-    # Brown/tan rock surface, NOT a flat platform. Rounded rocky shape.
+    # --- 3A: Entrance Arch ---
+    # White/light gray arch with "STORMS FARM" in bold orange text across top.
+    # Yellow/gold hazard dashed striping along inner edges.
+    # White junction box mounted at arch corner.
+
+    # Left vertical post
+    spawn_mesh("StormsFarm_Arch_Left",
+        unreal.Vector(sx - 800, sy - 600, sz + 250),
+        unreal.Vector(0.5, 0.5, 5.0),
+        "Cube", "StormsFarmArch")
+    # Right vertical post
+    spawn_mesh("StormsFarm_Arch_Right",
+        unreal.Vector(sx - 800, sy + 600, sz + 250),
+        unreal.Vector(0.5, 0.5, 5.0),
+        "Cube", "StormsFarmArch")
+    # Top crossbar (curved in OD, box placeholder here)
+    spawn_mesh("StormsFarm_Arch_Top",
+        unreal.Vector(sx - 800, sy, sz + 530),
+        unreal.Vector(0.5, 13, 0.6),
+        "Cube", "StormsFarmArch")
+    # Yellow hazard stripe on left post
+    spawn_mesh("StormsFarm_Stripe_Left",
+        unreal.Vector(sx - 780, sy - 600, sz + 250),
+        unreal.Vector(0.15, 0.15, 4.8),
+        "Cube", "HazardStripe")
+    # Yellow hazard stripe on right post
+    spawn_mesh("StormsFarm_Stripe_Right",
+        unreal.Vector(sx - 780, sy + 600, sz + 250),
+        unreal.Vector(0.15, 0.15, 4.8),
+        "Cube", "HazardStripe")
+    # Yellow hazard stripe on top bar
+    spawn_mesh("StormsFarm_Stripe_Top",
+        unreal.Vector(sx - 780, sy, sz + 530),
+        unreal.Vector(0.15, 12.5, 0.15),
+        "Cube", "HazardStripe")
+    # Junction box (white panel at corner)
+    spawn_mesh("StormsFarm_JunctionBox",
+        unreal.Vector(sx - 800, sy - 580, sz + 510),
+        unreal.Vector(0.6, 0.6, 0.4),
+        "Cube", "StormsFarmArch")
+    # "STORMS FARM" text placeholder (3D text, orange)
+    spawn_mesh("StormsFarm_SignText",
+        unreal.Vector(sx - 810, sy, sz + 560),
+        unreal.Vector(0.3, 8, 0.6),
+        "Cube", "StormsFarmSign")
+
+    # Curved ramp leading up to arch (white track, yellow center dashes)
+    for i in range(10):
+        t = i / 9.0
+        rx = sx - 800 - 400 * (1 - t)
+        rz = sz + t * 500
+        spawn_mesh(f"StormsFarm_Ramp_{i}",
+            unreal.Vector(rx, sy, rz),
+            unreal.Vector(0.4, 4, 0.15),
+            "Cube", "StormsFarmRamp")
+        spawn_mesh(f"StormsFarm_RampStripe_{i}",
+            unreal.Vector(rx - 5, sy, rz + 8),
+            unreal.Vector(0.1, 1.5, 0.05),
+            "Cube", "HazardStripe")
+
+    unreal.log("  3A: Entrance arch + ramp placed (STORMS FARM sign, hazard striping)")
+
+    # --- 3B: Rocky Terrain (asteroid body under the arch) ---
+    # Brown/tan rock surface, rounded rocky shape.
     spawn_mesh("StormsFarm_Rock_Base",
         unreal.Vector(sx, sy, sz),
         unreal.Vector(35, 35, 4),
@@ -1247,15 +1291,15 @@ def build_storms_farm():
             unreal.Vector(rock_scale, rock_scale, height / 30),
             "Sphere", "StormsFarm")
 
-    # Central hill/mound (the main landing area)
+    # Central hill/mound
     spawn_mesh("StormsFarm_CentralMound",
         unreal.Vector(sx, sy, sz + 100),
         unreal.Vector(8, 8, 2),
         "Sphere", "StormsFarm")
 
-    unreal.log("  3A: Rocky terrain placed (asteroid body + rock formations)")
+    unreal.log("  3B: Rocky terrain placed (asteroid body + rock formations)")
 
-    # --- 3B: Red Glowing Barrier Fences ---
+    # --- 3C: Red Glowing Barrier Fences ---
     # From video: RED GLOWING V-shaped barrier segments along the edges.
     # Not regular fences. Bright red emissive barriers marking the boundary.
     barrier_count = 0
@@ -1284,9 +1328,9 @@ def build_storms_farm():
             8000.0, 400.0, (0.9, 0.1, 0.05))
         barrier_count += 1
 
-    unreal.log(f"  3B: Red barrier fences placed ({barrier_count} segments)")
+    unreal.log(f"  3C: Red barrier fences placed ({barrier_count} segments)")
 
-    # --- 3C: Robot NPC (standing on the terrain) ---
+    # --- 3D: Robot NPC (standing on the terrain) ---
     # From video: a gray/silver A2 robot with orange heartcore accent,
     # standing on the brown rocky surface. Could be Storm's bot or an easter egg.
     spawn_mesh("StormsFarm_Robot_Body",
@@ -1308,9 +1352,9 @@ def build_storms_farm():
             unreal.Vector(0.15, 0.1, 0.8),
             "Cube", "FarmRobot")
 
-    unreal.log("  3C: Robot NPC placed (A2 body, orange heartcore)")
+    unreal.log("  3D: Robot NPC placed (A2 body, orange heartcore)")
 
-    # --- 3D: Scattered Farm Objects ---
+    # --- 3E: Scattered Farm Objects ---
     # Small structures, poles, equipment scattered across the terrain
     for i in range(6):
         angle = (2 * math.pi * i) / 6 + 0.3
@@ -1335,9 +1379,9 @@ def build_storms_farm():
             unreal.Vector(0.6 + i * 0.1, 0.6, 0.6 + i * 0.1),
             "Cube", "FarmCrate")
 
-    unreal.log("  3D: Farm objects placed (poles, dishes, crates)")
+    unreal.log("  3E: Farm objects placed (poles, dishes, crates)")
 
-    # --- 3E: Secret Beacon + Ambient ---
+    # --- 3F: Secret Beacon + Ambient ---
     # A faint beacon visible from extreme distance (how players find it)
     spawn_light("StormsFarm_Beacon",
         unreal.Vector(sx, sy, sz + 800),
@@ -1356,10 +1400,232 @@ def build_storms_farm():
         unreal.Vector(sx, sy, sz - 500),
         2000.0, 10000.0, DEEP_SPACE)
 
-    unreal.log("  3E: Beacon + ambient lighting placed")
+    unreal.log("  3F: Beacon + ambient lighting placed")
 
     unreal.log("")
-    unreal.log("  STORMS FARM COMPLETE (5 sub-sections)")
+    unreal.log("  STORMS FARM COMPLETE (6 sub-sections)")
+    unreal.log("")
+
+
+# ================================================================
+#  SECTION 4: 2v2 MINI DRIFTBALL ARENA (Behind Main Spawn)
+#  A smaller Driftball court positioned behind the station spawn
+#  area for 2v2 EU mode matches. Scaled-down version of the main
+#  arena with its own goals, spawns, walls, and lighting.
+# ================================================================
+
+MINI_ARENA_OFFSET = unreal.Vector(0, -4000, 0)
+
+MINI_HALF_L = 1200
+MINI_HALF_W = 800
+MINI_WALL_H = 350
+MINI_CANOPY_HEIGHT = 500
+
+def build_mini_arena():
+    unreal.log("")
+    unreal.log("=" * 60)
+    unreal.log("  SECTION 4: 2v2 MINI DRIFTBALL ARENA")
+    unreal.log("  Behind Main Spawn - EU Mode")
+    unreal.log("=" * 60)
+
+    mx = MINI_ARENA_OFFSET.x
+    my = MINI_ARENA_OFFSET.y
+    mz = MINI_ARENA_OFFSET.z
+
+    # --- 4A: Mini Arena Shell ---
+    # Floor platform
+    spawn_mesh("MiniArena_Floor",
+        unreal.Vector(mx, my, mz - 10),
+        unreal.Vector(MINI_HALF_L / 50, MINI_HALF_W / 50, 0.2),
+        "Cube", "MiniArena")
+
+    # Hex tile floor (smaller grid)
+    mini_hex_count = 0
+    for row in range(-6, 7):
+        for col in range(-4, 5):
+            x = mx + col * 200
+            y = my + row * 200 * math.sqrt(3) / 2.0 + (100 if col % 2 else 0)
+            if abs(x - mx) <= MINI_HALF_L - 150 and abs(y - my) <= MINI_HALF_W - 150:
+                spawn_mesh(f"MiniArena_Hex_{mini_hex_count}",
+                    unreal.Vector(x, y, mz),
+                    unreal.Vector(2, 2, 0.05),
+                    "Hex1m", "MiniHexFloor")
+                mini_hex_count += 1
+
+    unreal.log(f"  4A: Mini arena shell + hex floor ({mini_hex_count} tiles)")
+
+    # --- 4B: Mini Walls ---
+    # Side walls (long sides)
+    for y_side in [-1, 1]:
+        spawn_mesh(f"MiniArena_SideWall_{y_side}",
+            unreal.Vector(mx, my + y_side * MINI_HALF_W, mz + MINI_WALL_H / 2),
+            unreal.Vector(MINI_HALF_L / 50, 0.1, MINI_WALL_H / 100),
+            "Cube", "MiniWall")
+
+    # End walls (behind goals, partial height for open feel)
+    for x_side in [-1, 1]:
+        # Left section
+        spawn_mesh(f"MiniArena_EndWall_{x_side}_L",
+            unreal.Vector(mx + x_side * MINI_HALF_L, my - MINI_HALF_W * 0.6, mz + MINI_WALL_H / 2),
+            unreal.Vector(0.1, MINI_HALF_W * 0.4 / 50, MINI_WALL_H / 100),
+            "Cube", "MiniWall")
+        # Right section
+        spawn_mesh(f"MiniArena_EndWall_{x_side}_R",
+            unreal.Vector(mx + x_side * MINI_HALF_L, my + MINI_HALF_W * 0.6, mz + MINI_WALL_H / 2),
+            unreal.Vector(0.1, MINI_HALF_W * 0.4 / 50, MINI_WALL_H / 100),
+            "Cube", "MiniWall")
+
+    # Force field barriers on walls (cyan glow)
+    for y_side in [-1, 1]:
+        for i in range(4):
+            x_off = mx + (i - 1.5) * (MINI_HALF_L * 0.5)
+            spawn_mesh(f"MiniArena_ForceField_{y_side}_{i}",
+                unreal.Vector(x_off, my + y_side * (MINI_HALF_W - 5), mz + MINI_WALL_H * 0.6),
+                unreal.Vector(2.5, 0.05, 2.0),
+                "Cube", "MiniForceField")
+            spawn_light(f"MiniArena_FFGlow_{y_side}_{i}",
+                unreal.Vector(x_off, my + y_side * (MINI_HALF_W - 20), mz + MINI_WALL_H * 0.6),
+                3000.0, 200.0, PLANET_ATMO)
+
+    unreal.log("  4B: Mini walls + force fields placed")
+
+    # --- 4C: Mini Goals ---
+    # Home goal (negative X end)
+    spawn_bp("MiniArena_GoalHome", "BP_Goal",
+        unreal.Vector(mx - MINI_HALF_L + 50, my, mz + 100),
+        tag="MiniGoalHome")
+    spawn_mesh("MiniArena_GoalFrame_Home",
+        unreal.Vector(mx - MINI_HALF_L + 30, my, mz + 120),
+        unreal.Vector(0.2, 4, 2.5),
+        "Cube", "MiniGoalFrame")
+    # Home goal glow (blue)
+    spawn_light("MiniArena_GoalGlow_Home",
+        unreal.Vector(mx - MINI_HALF_L + 60, my, mz + 120),
+        6000.0, 400.0, (0.1, 0.3, 1.0))
+
+    # Away goal (positive X end)
+    spawn_bp("MiniArena_GoalAway", "BP_GoalHome",
+        unreal.Vector(mx + MINI_HALF_L - 50, my, mz + 100),
+        tag="MiniGoalAway")
+    spawn_mesh("MiniArena_GoalFrame_Away",
+        unreal.Vector(mx + MINI_HALF_L - 30, my, mz + 120),
+        unreal.Vector(0.2, 4, 2.5),
+        "Cube", "MiniGoalFrame")
+    # Away goal glow (orange)
+    spawn_light("MiniArena_GoalGlow_Away",
+        unreal.Vector(mx + MINI_HALF_L - 60, my, mz + 120),
+        6000.0, 400.0, NEBULA_ORANGE)
+
+    unreal.log("  4C: Mini goals placed (Home blue / Away orange)")
+
+    # --- 4D: Ball Spawn + Boost Pads ---
+    spawn_bp("MiniArena_BallSpawn", "BP_ZDriftBall",
+        unreal.Vector(mx, my, mz + 150),
+        tag="MiniBall")
+
+    # 4 boost pads (one per quadrant)
+    for xm in [-1, 1]:
+        for ym in [-1, 1]:
+            spawn_bp(f"MiniArena_Boost_{xm}_{ym}", "BP_BoostPad",
+                unreal.Vector(mx + xm * MINI_HALF_L * 0.5, my + ym * MINI_HALF_W * 0.4, mz + 5),
+                tag="MiniBoost")
+
+    # Center boost
+    spawn_bp("MiniArena_Boost_Center", "BP_BoostPad",
+        unreal.Vector(mx, my, mz + 5),
+        tag="MiniBoost")
+
+    unreal.log("  4D: Ball spawn + 5 boost pads placed")
+
+    # --- 4E: 2v2 Player Spawns ---
+    for i, y_off in enumerate([-250, 250]):
+        try:
+            sp = editor.spawn_actor_from_class(unreal.PlayerStart,
+                unreal.Vector(mx - MINI_HALF_L * 0.4, my + y_off, mz + 50))
+            if sp:
+                sp.set_actor_label(f"MiniSpawn_TeamHome_2v2_{i}")
+                sp.tags.append("TeamHome")
+                sp.tags.append("Mode_2v2")
+                sp.tags.append("MiniArena")
+                sp.set_actor_rotation(unreal.Rotator(0, 0, 0), False)
+        except:
+            pass
+
+    for i, y_off in enumerate([-250, 250]):
+        try:
+            sp = editor.spawn_actor_from_class(unreal.PlayerStart,
+                unreal.Vector(mx + MINI_HALF_L * 0.4, my + y_off, mz + 50))
+            if sp:
+                sp.set_actor_label(f"MiniSpawn_TeamAway_2v2_{i}")
+                sp.tags.append("TeamAway")
+                sp.tags.append("Mode_2v2")
+                sp.tags.append("MiniArena")
+                sp.set_actor_rotation(unreal.Rotator(0, 180, 0), False)
+        except:
+            pass
+
+    # Mini spectator spot
+    try:
+        spec = editor.spawn_actor_from_class(unreal.PlayerStart,
+            unreal.Vector(mx, my + MINI_HALF_W + 200, mz + 250))
+        if spec:
+            spec.set_actor_label("MiniSpawn_Spectator")
+            spec.tags.append("Spectator")
+            spec.tags.append("MiniArena")
+    except:
+        pass
+
+    unreal.log("  4E: 2v2 spawns placed (2 per team + spectator)")
+
+    # --- 4F: Mini Lighting + Signage ---
+    # Ceiling lights
+    for x_off in range(int(mx - MINI_HALF_L + 400), int(mx + MINI_HALF_L - 400), 500):
+        spawn_light(f"MiniArena_CeilingLight_{x_off}",
+            unreal.Vector(x_off, my, mz + MINI_CANOPY_HEIGHT - 20),
+            4000.0, 600.0, (1.0, 0.95, 0.9))
+
+    # Team color strips along edges
+    for x_off in range(int(mx - MINI_HALF_L + 200), int(mx), 300):
+        spawn_light(f"MiniArena_TeamBlue_{x_off}",
+            unreal.Vector(x_off, my, mz + 10),
+            1500.0, 200.0, (0.1, 0.3, 1.0))
+    for x_off in range(int(mx), int(mx + MINI_HALF_L - 200), 300):
+        spawn_light(f"MiniArena_TeamOrange_{x_off}",
+            unreal.Vector(x_off, my, mz + 10),
+            1500.0, 200.0, NEBULA_ORANGE)
+
+    # "2v2 DRIFTBALL" entrance sign
+    spawn_mesh("MiniArena_Sign",
+        unreal.Vector(mx, my + MINI_HALF_W + 100, mz + 200),
+        unreal.Vector(4, 0.3, 1.0),
+        "Cube", "MiniArenaSign")
+    spawn_light("MiniArena_SignGlow",
+        unreal.Vector(mx, my + MINI_HALF_W + 110, mz + 200),
+        5000.0, 300.0, PLANET_ATMO)
+
+    # Mini scoreboard above center
+    spawn_mesh("MiniArena_Scoreboard",
+        unreal.Vector(mx, my, mz + MINI_CANOPY_HEIGHT - 50),
+        unreal.Vector(3, 1.5, 0.8),
+        "Cube", "MiniScoreboard")
+
+    # Canopy frame (simple 4-post roof)
+    for xm in [-1, 1]:
+        for ym in [-1, 1]:
+            spawn_mesh(f"MiniArena_Pillar_{xm}_{ym}",
+                unreal.Vector(mx + xm * (MINI_HALF_L - 100), my + ym * (MINI_HALF_W - 100), mz + MINI_CANOPY_HEIGHT / 2),
+                unreal.Vector(0.3, 0.3, MINI_CANOPY_HEIGHT / 100),
+                "Cylinder", "MiniCanopyPillar")
+    # Roof
+    spawn_mesh("MiniArena_Roof",
+        unreal.Vector(mx, my, mz + MINI_CANOPY_HEIGHT),
+        unreal.Vector(MINI_HALF_L / 50, MINI_HALF_W / 50, 0.1),
+        "Cube", "MiniCanopyRoof")
+
+    unreal.log("  4F: Mini lighting + signage + scoreboard placed")
+
+    unreal.log("")
+    unreal.log("  2v2 MINI ARENA COMPLETE (6 sub-sections)")
     unreal.log("")
 
 
@@ -1372,13 +1638,14 @@ def build_all():
     unreal.log("*" * 60)
     unreal.log("  ORIONREMAKE ARENA BUILDER")
     unreal.log("  Null Meridian Interactive - Comp Build")
-    unreal.log("  OD Exact Copy + NEW ARENAS + STORMS FARM")
+    unreal.log("  OD Exact Copy + NEW ARENAS + STORMS FARM + 2v2 MINI")
     unreal.log("*" * 60)
     unreal.log("")
 
     build_og_arena()       # Section 1: OG ARES competitive arena
     build_new_arenas()     # Section 2: NEW ARENAS with Anvil
     build_storms_farm()    # Section 3: STORMS FARM secret
+    build_mini_arena()     # Section 4: 2v2 Mini Driftball (behind spawn)
 
     unreal.log("")
     unreal.log("*" * 60)
@@ -1397,7 +1664,7 @@ def build_all():
     unreal.log("    OG Nebula skybox (BP_Skybox)")
     unreal.log("    Scoreboard (BP_ScoreboardA + sideboards)")
     unreal.log("    Ball system (BP_ZDriftBall + renderer + spawner)")
-    unreal.log("    4v4 + 2v2 spawns + spectator")
+    unreal.log("    4v4 spawns + spectator")
     unreal.log("    Arena kiosks + ranked terminal")
     unreal.log("    Wall edge glow strips")
     unreal.log("")
@@ -1410,12 +1677,21 @@ def build_all():
     unreal.log("    Shared lighting + skybox")
     unreal.log("    Commentator box (Spark + Crankshaft with mics)")
     unreal.log("")
-    unreal.log("  Section 3 - STORMS FARM: 5 sub-sections")
+    unreal.log("  Section 3 - STORMS FARM: 6 sub-sections")
+    unreal.log("    Entrance arch (STORMS FARM sign, hazard striping)")
     unreal.log("    Rocky terrain (brown asteroid body)")
     unreal.log("    Red glowing barrier fences (16 segments)")
     unreal.log("    Robot NPC (A2 body, orange heartcore)")
     unreal.log("    Farm objects (poles, dishes, crates)")
     unreal.log("    Beacon + ambient lighting")
+    unreal.log("")
+    unreal.log("  Section 4 - 2v2 MINI ARENA: 6 sub-sections")
+    unreal.log("    Mini arena shell (scaled-down Driftball court)")
+    unreal.log("    Mini hex floor")
+    unreal.log("    Mini goals (2 goals, smaller)")
+    unreal.log("    Mini walls + barriers")
+    unreal.log("    2v2 spawns (2 per team)")
+    unreal.log("    Mini lighting + signage")
     unreal.log("")
     unreal.log("ACTUAL OD ASSETS REFERENCED:")
     unreal.log("  SM_ArenaFull_4m_01a, SM_TKB_Arena4v4")

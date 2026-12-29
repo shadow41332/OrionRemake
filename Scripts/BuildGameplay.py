@@ -375,9 +375,10 @@ def build_all():
         "ResetBallOnGoal_True",
         "ResetPlayersOnGoal_False",
         "SwapSidesEachRound_True",
-        # 2v2 EU mode config
-        "EU_2v2_UseSpawns_Mode_2v2",
-        "EU_2v2_SameArena_True",
+        # 2v2 EU mode config (separate mini arena behind spawn)
+        "EU_2v2_UseSpawns_MiniArena",
+        "EU_2v2_SameArena_False",
+        "EU_2v2_MiniArenaOffset_0_-4000_0",
         "EU_2v2_MinPlayers_4",
         "EU_2v2_MaxPlayers_4",
     ])
@@ -387,7 +388,7 @@ def build_all():
     log("  5:00 countdown, 2:00 overtime if tied")
     log("  Game phases: waiting > countdown > playing > goal > replay > round end")
     log("  Swap sides each round")
-    log("  2v2 uses same arena, closer spawn points (Mode_2v2 tag)")
+    log("  2v2 uses separate mini arena behind spawn (MiniArena tag)")
 
     # ===========================================================
     #  8. COUNTDOWN SYSTEM
