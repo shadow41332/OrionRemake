@@ -488,7 +488,7 @@ function refreshUsers() {
 }
 function renderUsers(users) {
   const rows = users.map(u => `<tr>
-    <td><strong>${esc(u.display_name)}</strong><br><span style="font-size:.72rem;color:var(--text2)">${esc(u.id || '').slice(0,8)}</span></td>
+    <td><strong>${esc(u.display_name)}</strong>${u.role && u.role !== 'player' ? ` <span style="font-size:.6rem;padding:1px 4px;border-radius:3px;background:${u.role==='dev'?'#EF4444':u.role==='admin'?'#EF4444':u.role==='mod'?'#10B981':'#374151'};color:#fff;text-transform:uppercase">${u.role}</span>` : ''}<br><span style="font-size:.72rem;color:var(--text2)">${esc(u.id || '').slice(0,8)}</span></td>
     <td>${u.level || 1}</td>
     <td><span class="rank-badge rank-${(u.rank||'Bronze').toLowerCase()}">${u.rank || 'Bronze'}</span></td>
     <td>${u.rating || 1000}</td>
@@ -505,6 +505,7 @@ function renderUsers(users) {
         <button class="btn btn-sm btn-cyan" onclick="rewardPlayer('${u.id}','${esc(u.display_name)}')">REWARD</button>
         <button class="btn btn-sm btn-green" onclick="grantAllCosmetics('${u.id}','${esc(u.display_name)}')">ALL COSM</button>
         <button class="btn btn-sm" style="background:linear-gradient(90deg,#ef4444,#f59e0b,#10b981,#3b82f6,#8b5cf6);color:#fff;font-weight:700" onclick="setNameColor('${u.id}','${esc(u.display_name)}')">TAG</button>
+        <button class="btn btn-sm" style="background:#6366f1;color:#fff;font-size:.65rem" onclick="setRole('${u.id}','${esc(u.display_name)}')">ROLE</button>
       </div>
     </td>
   </tr>`).join('');
@@ -575,6 +576,14 @@ function grantAllCosmetics(pid, name) {
   if (!confirm('Grant ALL 1,201 cosmetics to ' + name + '?')) return;
   api('POST', '/admin/reward', { player_id: pid, type: 'all_cosmetics' }).then(d => {
     if (d.success) { alert('All cosmetics granted to ' + name + '!'); refreshUsers(); }
+    else alert(d.error || 'Failed');
+  });
+}
+function setRole(pid, name) {
+  const role = prompt('Set role for ' + name + ':\n\nplayer - Normal player\nmod - Moderator (can hide name)\ndev - Developer (red name, custom goal FX)\nadmin - Admin (full access)\n\nEnter role:');
+  if (!role) return;
+  api('POST', '/admin/set_role', { player_id: pid, role: role.trim().toLowerCase() }).then(d => {
+    if (d.success) { alert(name + ' is now ' + d.role.toUpperCase()); refreshUsers(); }
     else alert(d.error || 'Failed');
   });
 }

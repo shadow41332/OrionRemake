@@ -7,6 +7,7 @@ import time
 import uuid
 import hashlib
 import secrets
+import random
 import os
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -54,7 +55,9 @@ NAME_COLORS = {
     "vela": {"hex": "gradient:#8B5CF6,#EC4899", "name": "Vela"},
     "nm": {"hex": "gradient:#06B6D4,#8B5CF6", "name": "NM Special"},
     "admin": {"hex": "#EF4444", "name": "Admin Red"},
-    "dev": {"hex": "#FFD700", "name": "Developer Gold"},
+    "dev": {"hex": "#EF4444", "name": "Developer Red"},
+    "dev_yellow": {"hex": "#FBBF24", "name": "Developer Yellow"},
+    "dev_green": {"hex": "#10B981", "name": "Developer Green"},
     "mod": {"hex": "#10B981", "name": "Moderator Green"},
     "streamer": {"hex": "#8B5CF6", "name": "Streamer Purple"},
     "og": {"hex": "gradient:#FFD700,#EF4444", "name": "OG"},
@@ -65,9 +68,45 @@ NAME_TAG_PRICES = {
     "default": 0, "red": 500, "blue": 500, "green": 500,
     "purple": 750, "cyan": 750, "pink": 750, "orange": 500,
     "gold": 2000, "rainbow": 5000, "fire": 3000, "ice": 3000,
-    "vela": 0, "nm": 0, "admin": 0, "dev": 0, "mod": 0,
+    "vela": 0, "nm": 0, "admin": 0, "dev": 0, "dev_yellow": 0, "dev_green": 0, "mod": 0,
     "streamer": 0, "og": 0, "champion": 0,
 }
+
+RANDOM_MOD_NAMES = [
+    "Drifter", "Phantom", "Shadow", "Ghost", "Nomad", "Specter", "Cipher",
+    "Raven", "Onyx", "Flicker", "Drift", "Pulse", "Volt", "Nebula", "Prism",
+    "Echo", "Wraith", "Mirage", "Stealth", "Null", "Veil", "Haze", "Storm",
+    "Blitz", "Comet", "Spark", "Flare", "Surge", "Glitch", "Zero", "Apex",
+]
+
+PLAYER_ROLES = {
+    "player": {"name_color": "default", "can_hide_name": False, "goal_explosions": []},
+    "mod": {"name_color": "mod", "can_hide_name": True, "goal_explosions": []},
+    "dev": {"name_color": "dev", "can_hide_name": True, "goal_explosions": [
+        "GoalFX_Nova", "GoalFX_Supernova", "GoalFX_Blackhole", "GoalFX_Lightning",
+        "GoalFX_Inferno", "GoalFX_Aurora", "GoalFX_Shockwave", "GoalFX_Vortex",
+        "GoalFX_Plasma", "GoalFX_Stardust", "GoalFX_NullMeridian",
+    ]},
+    "admin": {"name_color": "admin", "can_hide_name": True, "goal_explosions": [
+        "GoalFX_Nova", "GoalFX_Supernova", "GoalFX_Blackhole", "GoalFX_Lightning",
+        "GoalFX_Inferno", "GoalFX_Aurora", "GoalFX_Shockwave", "GoalFX_Vortex",
+        "GoalFX_Plasma", "GoalFX_Stardust", "GoalFX_NullMeridian",
+    ]},
+}
+
+DEV_GOAL_EXPLOSIONS = [
+    {"id": "GoalFX_Nova", "name": "Nova Burst", "desc": "Blinding white explosion that radiates outward in a star pattern"},
+    {"id": "GoalFX_Supernova", "name": "Supernova", "desc": "Massive expanding shockwave with particle trails and screen shake"},
+    {"id": "GoalFX_Blackhole", "name": "Black Hole", "desc": "Goal implodes into a singularity then explodes outward with warped space"},
+    {"id": "GoalFX_Lightning", "name": "Thunder Strike", "desc": "Lightning bolts arc from the goal to the ceiling with thunder rumble"},
+    {"id": "GoalFX_Inferno", "name": "Inferno", "desc": "Pillars of fire erupt from the goal with ember particles and heat distortion"},
+    {"id": "GoalFX_Aurora", "name": "Aurora Wave", "desc": "Northern lights cascade from the goal in flowing ribbons of color"},
+    {"id": "GoalFX_Shockwave", "name": "Shockwave", "desc": "Concentric energy rings blast outward pushing all players back"},
+    {"id": "GoalFX_Vortex", "name": "Vortex", "desc": "Spiraling tornado of energy pulls particles inward then detonates"},
+    {"id": "GoalFX_Plasma", "name": "Plasma Storm", "desc": "Crackling plasma arcs in all directions with electric afterglow"},
+    {"id": "GoalFX_Stardust", "name": "Stardust", "desc": "Shower of glittering particles that linger and slowly fade like falling stars"},
+    {"id": "GoalFX_NullMeridian", "name": "Null Meridian", "desc": "NM signature explosion: cyan-purple energy vortex with the NM logo flash"},
+]
 
 REGIONS = {
     "NA": {"name": "North America", "address": "na.orionremake.game", "port": 7777},
@@ -345,6 +384,11 @@ class Handler(BaseHTTPRequestHandler):
                 "name_color": p.get("name_color", "default"),
                 "name_color_hex": NAME_COLORS.get(p.get("name_color", "default"), {}).get("hex", "#FFFFFF"),
                 "owned_name_colors": p.get("owned_name_colors", ["default"]),
+                "role": p.get("role", "player"),
+                "name_hidden": p.get("name_hidden", False),
+                "display_name_override": p.get("display_name_override", ""),
+                "goal_explosion": p.get("goal_explosion", ""),
+                "available_goal_explosions": PLAYER_ROLES.get(p.get("role", "player"), {}).get("goal_explosions", []),
             })
 
         elif route == "/player/matches":
@@ -810,6 +854,74 @@ class Handler(BaseHTTPRequestHandler):
                 p["name_color"] = color_id
             log_audit("set_nametag", admin, p["display_name"], f"Color: {color_id}")
             self._send(200, {"success": True})
+
+        elif path == "/admin/set_role":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid = body.get("player_id", "")
+            role = body.get("role", "player")
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            if role not in PLAYER_ROLES:
+                self._send(400, {"error": "invalid role, must be: player, mod, dev, admin"})
+                return
+            with lock:
+                p["role"] = role
+                role_data = PLAYER_ROLES[role]
+                if role_data["name_color"] != "default":
+                    p["name_color"] = role_data["name_color"]
+                    if role_data["name_color"] not in p.get("owned_name_colors", ["default"]):
+                        p.setdefault("owned_name_colors", ["default"]).append(role_data["name_color"])
+            log_audit("set_role", admin, p["display_name"], f"Role: {role}")
+            self._send(200, {"success": True, "role": role})
+
+        elif path == "/player/toggle_name_hider":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            role_data = PLAYER_ROLES.get(p.get("role", "player"), PLAYER_ROLES["player"])
+            if not role_data["can_hide_name"]:
+                self._send(403, {"error": "your role cannot hide names"})
+                return
+            hidden = not p.get("name_hidden", False)
+            with lock:
+                p["name_hidden"] = hidden
+                if hidden:
+                    suffix = random.randint(100, 9999)
+                    alias = random.choice(RANDOM_MOD_NAMES) + str(suffix)
+                    p["display_name_override"] = alias
+                else:
+                    p["display_name_override"] = ""
+            self._send(200, {"success": True, "hidden": hidden, "alias": p.get("display_name_override", "")})
+
+        elif path == "/player/set_goal_explosion":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            fx_id = body.get("goal_explosion", "")
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            role_data = PLAYER_ROLES.get(p.get("role", "player"), PLAYER_ROLES["player"])
+            if fx_id and fx_id not in role_data["goal_explosions"]:
+                self._send(403, {"error": "goal explosion not available for your role"})
+                return
+            p["goal_explosion"] = fx_id
+            self._send(200, {"success": True, "goal_explosion": fx_id})
+
+        elif path == "/dev/goal_explosions":
+            self._send(200, {"explosions": DEV_GOAL_EXPLOSIONS})
 
         # Match reporting with ranked rating changes
         elif path == "/match/report":
