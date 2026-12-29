@@ -1196,7 +1196,7 @@ def build_new_arenas():
 #    - Way out of bounds (RES-Q Bot prompt triggers)
 # ================================================================
 
-STORMS_FARM_OFFSET = unreal.Vector(-50000, 30000, -2000)
+STORMS_FARM_OFFSET = unreal.Vector(-550000, 250000, -20000)
 
 def build_storms_farm():
     unreal.log("")
