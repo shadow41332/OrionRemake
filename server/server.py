@@ -21,21 +21,21 @@ META_ORG = "Null Meridian"
 PACKAGE_NAME = "com.nullmeridian.compbuild"
 
 RANK_TIERS = [
-    {"name": "Bronze", "min": 0, "max": 999, "icon": "bronze"},
-    {"name": "Silver", "min": 1000, "max": 1499, "icon": "silver"},
-    {"name": "Gold", "min": 1500, "max": 1999, "icon": "gold"},
-    {"name": "Diamond", "min": 2000, "max": 2499, "icon": "diamond"},
-    {"name": "Celestial", "min": 2500, "max": 2999, "icon": "celestial"},
-    {"name": "Vela", "min": 3000, "max": 99999, "icon": "vela"},
+    {"name": "Scrap", "min": 0, "max": 999, "icon": "scrap"},
+    {"name": "Bronze", "min": 1000, "max": 1499, "icon": "bronze"},
+    {"name": "Silver", "min": 1500, "max": 1999, "icon": "silver"},
+    {"name": "Gold", "min": 2000, "max": 2499, "icon": "gold"},
+    {"name": "Crystal", "min": 2500, "max": 2999, "icon": "crystal"},
+    {"name": "Stellar", "min": 3000, "max": 99999, "icon": "stellar"},
 ]
 
 RANK_BADGE_MAP = {
+    "Scrap": ["BadgeRankedScrapWeekly"],
     "Bronze": ["BadgeRankedBronzeWeekly"],
     "Silver": ["BadgeRankedSilverWeekly"],
     "Gold": ["BadgeRankedGoldWeekly"],
-    "Diamond": ["BadgeRankedDiamondWeekly"],
-    "Celestial": ["BadgeRankedCelestialWeekly"],
-    "Vela": ["BadgeRankedVelaWeekly"],
+    "Crystal": ["BadgeRankedCrystalWeekly"],
+    "Stellar": ["BadgeRankedStellarWeekly"],
 }
 
 SEASONS = {
@@ -216,7 +216,7 @@ api_keys = {}
 stations = {}
 news = [
     {"id": "1", "title": "OrionRemake Launch", "body": "Welcome to the arena.", "date": "2026-12-29"},
-    {"id": "2", "title": "Season 1: Ignition", "body": "Compete in ranked to climb from Bronze to Vela.", "date": "2026-12-29"},
+    {"id": "2", "title": "Season 1: Ignition", "body": "Compete in ranked to climb from Scrap to Stellar.", "date": "2026-12-29"},
     {"id": "3", "title": "Multi-Region Support", "body": "NA and EU servers now live.", "date": "2026-12-29"},
 ]
 
@@ -935,7 +935,7 @@ class Handler(BaseHTTPRequestHandler):
                     "role": "player",
                     "name_color": "default",
                 },
-                "rank": "Bronze",
+                "rank": "Scrap",
             })
 
         elif path == "/auth/login":
@@ -1006,7 +1006,7 @@ class Handler(BaseHTTPRequestHandler):
                     "role": "player",
                     "name_color": "default",
                 },
-                "rank": "Bronze",
+                "rank": "Scrap",
             })
 
         elif path == "/admin/login":
