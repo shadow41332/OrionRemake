@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="NMTheme" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/nm_dark</item>
+        <item name="android:colorPrimary">@color/nm_orange</item>
+        <item name="android:colorAccent">@color/nm_cyan</item>
+        <item name="android:textColorPrimary">@color/nm_text</item>
+        <item name="android:statusBarColor">@color/nm_darker</item>
+        <item name="android:navigationBarColor">@color/nm_darker</item>
+    </style>
+</resources>
