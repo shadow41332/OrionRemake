@@ -102,17 +102,18 @@ PLAYER_ROLES = {
 }
 
 DEV_GOAL_EXPLOSIONS = [
-    {"id": "GoalFX_Nova", "name": "Nova Burst", "desc": "Blinding white explosion that radiates outward in a star pattern"},
-    {"id": "GoalFX_Supernova", "name": "Supernova", "desc": "Massive expanding shockwave with particle trails and screen shake"},
-    {"id": "GoalFX_Blackhole", "name": "Black Hole", "desc": "Goal implodes into a singularity then explodes outward with warped space"},
-    {"id": "GoalFX_Lightning", "name": "Thunder Strike", "desc": "Lightning bolts arc from the goal to the ceiling with thunder rumble"},
-    {"id": "GoalFX_Inferno", "name": "Inferno", "desc": "Pillars of fire erupt from the goal with ember particles and heat distortion"},
-    {"id": "GoalFX_Aurora", "name": "Aurora Wave", "desc": "Northern lights cascade from the goal in flowing ribbons of color"},
-    {"id": "GoalFX_Shockwave", "name": "Shockwave", "desc": "Concentric energy rings blast outward pushing all players back"},
-    {"id": "GoalFX_Vortex", "name": "Vortex", "desc": "Spiraling tornado of energy pulls particles inward then detonates"},
-    {"id": "GoalFX_Plasma", "name": "Plasma Storm", "desc": "Crackling plasma arcs in all directions with electric afterglow"},
-    {"id": "GoalFX_Stardust", "name": "Stardust", "desc": "Shower of glittering particles that linger and slowly fade like falling stars"},
-    {"id": "GoalFX_NullMeridian", "name": "Null Meridian", "desc": "NM signature explosion: cyan-purple energy vortex with the NM logo flash"},
+    # OD-exact goal explosions (from in-game shop UI, page 1/2 + Air's build prices):
+    {"id": "GoalFX_Nova",         "name": "Nova",          "price": 0,    "desc": "Bright star burst explosion, expanding light sphere"},
+    {"id": "GoalFX_EventHorizon", "name": "Event Horizon", "price": 0,    "desc": "Dark matter implosion with warped space visual"},
+    {"id": "GoalFX_Tempest",      "name": "Tempest",       "price": 1700, "desc": "Lightning storm erupts from the goal with wind particles"},
+    {"id": "GoalFX_Permafrost",   "name": "Permafrost",    "price": 0,    "desc": "Ice crystal explosion with frozen particle shower"},
+    {"id": "GoalFX_Jubilee",      "name": "Jubilee",       "price": 1400, "desc": "Golden fireworks burst with celebration confetti"},
+    {"id": "GoalFX_Firewhirl",    "name": "Firewhirl",     "price": 2150, "desc": "Spinning fire tornado erupts from the goal"},
+    {"id": "GoalFX_Resistance",   "name": "Resistance",    "price": 0,    "desc": "Energy resistance pulse expanding outward"},
+    {"id": "GoalFX_Vengeful",     "name": "Vengeful",      "price": 2096, "desc": "Dark vengeful energy vortex with skull particle flash"},
+    {"id": "GoalFX_Mainframe",    "name": "Mainframe",     "price": 2200, "desc": "Digital grid matrix explosion with data fragment VFX"},
+    # NM exclusive:
+    {"id": "GoalFX_NullMeridian", "name": "Null Meridian", "price": 0,    "desc": "NM signature explosion: cyan-purple energy vortex with the NM logo flash"},
 ]
 
 STAFF_ITEMS = {

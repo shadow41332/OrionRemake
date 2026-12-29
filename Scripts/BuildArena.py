@@ -727,14 +727,16 @@ def build_og_arena():
 
     unreal.log("  1L: Ball system placed (ball + renderer + spawner)")
 
-    # --- 1M: Player Spawns (4v4) ---
+    # --- 1M: Player Spawns (4v4 + 2v2 EU mode) ---
+    # 4v4 spawns (default comp build)
     for i, y_off in enumerate([-600, -200, 200, 600]):
         try:
             sp = editor.spawn_actor_from_class(unreal.PlayerStart,
                 unreal.Vector(-HALF_L * 0.3, y_off, 50))
             if sp:
-                sp.set_actor_label(f"Spawn_TeamHome_{i}")
+                sp.set_actor_label(f"Spawn_TeamHome_4v4_{i}")
                 sp.tags.append("TeamHome")
+                sp.tags.append("Mode_4v4")
                 sp.set_actor_rotation(unreal.Rotator(0, 0, 0), False)
         except:
             pass
@@ -744,8 +746,34 @@ def build_og_arena():
             sp = editor.spawn_actor_from_class(unreal.PlayerStart,
                 unreal.Vector(HALF_L * 0.3, y_off, 50))
             if sp:
-                sp.set_actor_label(f"Spawn_TeamAway_{i}")
+                sp.set_actor_label(f"Spawn_TeamAway_4v4_{i}")
                 sp.tags.append("TeamAway")
+                sp.tags.append("Mode_4v4")
+                sp.set_actor_rotation(unreal.Rotator(0, 180, 0), False)
+        except:
+            pass
+
+    # 2v2 spawns (EU mode, closer together)
+    for i, y_off in enumerate([-300, 300]):
+        try:
+            sp = editor.spawn_actor_from_class(unreal.PlayerStart,
+                unreal.Vector(-HALF_L * 0.3, y_off, 50))
+            if sp:
+                sp.set_actor_label(f"Spawn_TeamHome_2v2_{i}")
+                sp.tags.append("TeamHome")
+                sp.tags.append("Mode_2v2")
+                sp.set_actor_rotation(unreal.Rotator(0, 0, 0), False)
+        except:
+            pass
+
+    for i, y_off in enumerate([-300, 300]):
+        try:
+            sp = editor.spawn_actor_from_class(unreal.PlayerStart,
+                unreal.Vector(HALF_L * 0.3, y_off, 50))
+            if sp:
+                sp.set_actor_label(f"Spawn_TeamAway_2v2_{i}")
+                sp.tags.append("TeamAway")
+                sp.tags.append("Mode_2v2")
                 sp.set_actor_rotation(unreal.Rotator(0, 180, 0), False)
         except:
             pass
@@ -760,7 +788,7 @@ def build_og_arena():
     except:
         pass
 
-    unreal.log("  1M: Spawns placed (4v4 + spectator)")
+    unreal.log("  1M: Spawns placed (4v4 + 2v2 EU mode + spectator)")
 
     # --- 1N: Arena Kiosks ---
     kiosk_x = HALF_L + 400
@@ -1063,6 +1091,9 @@ def build_new_arenas():
 # ================================================================
 #  SECTION 3: STORMS FARM (Secret Area - Far Out)
 #  Hidden location far from comp build, discoverable secret
+#  From in-game footage: brown rocky terrain, red glowing barrier
+#  fences, robot NPC, purple nebula backdrop. Way out of bounds
+#  (RES-Q Bot prompt triggers). Reached by flying at max speed.
 # ================================================================
 
 STORMS_FARM_OFFSET = unreal.Vector(-50000, 30000, -2000)
@@ -1072,139 +1103,142 @@ def build_storms_farm():
     unreal.log("=" * 60)
     unreal.log("  SECTION 3: STORMS FARM")
     unreal.log("  Secret Area - Far Out of Comp Build")
+    unreal.log("  (From OD uncut test in-game footage)")
     unreal.log("=" * 60)
 
     sx = STORMS_FARM_OFFSET.x
     sy = STORMS_FARM_OFFSET.y
     sz = STORMS_FARM_OFFSET.z
 
-    # --- 3A: Farm Platform (floating island in deep space) ---
-    spawn_mesh("StormsFarm_Island",
+    # --- 3A: Rocky Terrain (asteroid/planetoid in deep space) ---
+    # Brown/tan rock surface, NOT a flat platform. Rounded rocky shape.
+    spawn_mesh("StormsFarm_Rock_Base",
         unreal.Vector(sx, sy, sz),
-        unreal.Vector(40, 40, 2),
-        "Cube", "StormsFarm")
+        unreal.Vector(35, 35, 4),
+        "Sphere", "StormsFarm")
 
-    # Terrain variation (rolling hills)
-    for i in range(8):
-        angle = (2 * math.pi * i) / 8
-        hx = 1500 * math.cos(angle)
-        hy = 1500 * math.sin(angle)
-        height = 50 + (i % 3) * 30
-        spawn_mesh(f"StormsFarm_Hill_{i}",
-            unreal.Vector(sx + hx, sy + hy, sz + height),
-            unreal.Vector(5, 5, height / 50),
+    # Secondary rock formations (rolling terrain, brown/tan colored)
+    for i in range(12):
+        angle = (2 * math.pi * i) / 12
+        hx = 1200 * math.cos(angle)
+        hy = 1200 * math.sin(angle)
+        height = 30 + (i % 4) * 25
+        rock_scale = 3 + (i % 3) * 1.5
+        spawn_mesh(f"StormsFarm_Rock_{i}",
+            unreal.Vector(sx + hx, sy + hy, sz + height + 50),
+            unreal.Vector(rock_scale, rock_scale, height / 30),
             "Sphere", "StormsFarm")
 
-    # Dirt path (winding across the farm)
-    for i in range(20):
-        t = i / 20.0
-        path_x = sx + math.sin(t * 4 * math.pi) * 800
-        path_y = sy - 1500 + i * 150
-        spawn_mesh(f"StormsFarm_Path_{i}",
-            unreal.Vector(path_x, path_y, sz + 10),
-            unreal.Vector(1.5, 1.5, 0.05),
-            "Hex1m", "FarmPath")
+    # Central hill/mound (the main landing area)
+    spawn_mesh("StormsFarm_CentralMound",
+        unreal.Vector(sx, sy, sz + 100),
+        unreal.Vector(8, 8, 2),
+        "Sphere", "StormsFarm")
 
-    unreal.log("  3A: Farm island placed (floating platform + terrain)")
+    unreal.log("  3A: Rocky terrain placed (asteroid body + rock formations)")
 
-    # --- 3B: Storm's Barn ---
-    barn_x = sx - 500
-    barn_y = sy + 500
-    spawn_mesh("StormsFarm_Barn",
-        unreal.Vector(barn_x, barn_y, sz + 150),
-        unreal.Vector(6, 4, 3),
-        "Cube", "FarmBarn")
-    # Barn roof (angled)
-    spawn_mesh("StormsFarm_BarnRoof",
-        unreal.Vector(barn_x, barn_y, sz + 350),
-        unreal.Vector(7, 5, 0.3),
-        "Cube", "FarmBarn",
-        unreal.Rotator(15, 0, 0))
-    # Barn door
-    spawn_mesh("StormsFarm_BarnDoor",
-        unreal.Vector(barn_x - 300, barn_y, sz + 100),
-        unreal.Vector(0.1, 1.5, 2),
-        "Cube", "FarmDoor")
+    # --- 3B: Red Glowing Barrier Fences ---
+    # From video: RED GLOWING V-shaped barrier segments along the edges.
+    # Not regular fences. Bright red emissive barriers marking the boundary.
+    barrier_count = 0
+    for i in range(16):
+        angle = (2 * math.pi * i) / 16
+        bx = 1500 * math.cos(angle)
+        by = 1500 * math.sin(angle)
+        rot_deg = math.degrees(angle) + 90
 
-    unreal.log("  3B: Storm's barn placed")
+        # Barrier post
+        spawn_mesh(f"StormsFarm_BarrierPost_{i}",
+            unreal.Vector(sx + bx, sy + by, sz + 80),
+            unreal.Vector(0.3, 0.3, 1.5),
+            "Cube", "FarmBarrier")
 
-    # --- 3C: Farm Objects ---
-    # Windmill
-    spawn_mesh("StormsFarm_Windmill_Tower",
-        unreal.Vector(sx + 800, sy - 300, sz + 250),
-        unreal.Vector(0.5, 0.5, 5),
-        "Cylinder", "FarmWindmill")
-    spawn_mesh("StormsFarm_Windmill_Hub",
-        unreal.Vector(sx + 800, sy - 300, sz + 500),
-        unreal.Vector(0.5, 0.5, 0.5),
-        "Sphere", "FarmWindmill")
-    for blade in range(4):
-        b_angle = math.radians(blade * 90)
-        bx = 150 * math.cos(b_angle)
-        bz = 150 * math.sin(b_angle)
-        spawn_mesh(f"StormsFarm_Blade_{blade}",
-            unreal.Vector(sx + 800, sy - 310, sz + 500 + bz),
-            unreal.Vector(0.15, 0.05, 1.5),
-            "Cube", "FarmBlade",
-            unreal.Rotator(0, 0, blade * 90))
+        # Red glowing panel between posts (V-shaped, angled outward)
+        spawn_mesh(f"StormsFarm_BarrierPanel_{i}",
+            unreal.Vector(sx + bx, sy + by, sz + 70),
+            unreal.Vector(3, 0.1, 1.2),
+            "Cube", "FarmBarrier",
+            unreal.Rotator(0, rot_deg, 15))
 
-    # Fences
-    for i in range(10):
-        spawn_mesh(f"StormsFarm_Fence_{i}",
-            unreal.Vector(sx - 1500 + i * 300, sy - 1000, sz + 40),
-            unreal.Vector(0.1, 0.1, 0.8),
-            "Cube", "FarmFence")
-        if i < 9:
-            spawn_mesh(f"StormsFarm_FenceBar_{i}",
-                unreal.Vector(sx - 1350 + i * 300, sy - 1000, sz + 50),
-                unreal.Vector(3, 0.05, 0.05),
-                "Cube", "FarmFence")
+        # Red glow light per barrier segment
+        spawn_light(f"StormsFarm_BarrierGlow_{i}",
+            unreal.Vector(sx + bx, sy + by, sz + 90),
+            8000.0, 400.0, (0.9, 0.1, 0.05))
+        barrier_count += 1
+
+    unreal.log(f"  3B: Red barrier fences placed ({barrier_count} segments)")
+
+    # --- 3C: Robot NPC (standing on the terrain) ---
+    # From video: a gray/silver A2 robot with orange heartcore accent,
+    # standing on the brown rocky surface. Could be Storm's bot or an easter egg.
+    spawn_mesh("StormsFarm_Robot_Body",
+        unreal.Vector(sx + 200, sy + 100, sz + 160),
+        unreal.Vector(0.8, 0.5, 1.2),
+        "Cube", "FarmRobot")
+    spawn_mesh("StormsFarm_Robot_Head",
+        unreal.Vector(sx + 200, sy + 100, sz + 240),
+        unreal.Vector(0.5, 0.5, 0.4),
+        "Cube", "FarmRobot")
+    # Orange heartcore glow
+    spawn_light("StormsFarm_Robot_Heartcore",
+        unreal.Vector(sx + 200, sy + 100, sz + 190),
+        3000.0, 200.0, NEBULA_ORANGE)
+    # Robot arms
+    for arm_side, y_off in [("L", -40), ("R", 40)]:
+        spawn_mesh(f"StormsFarm_Robot_Arm_{arm_side}",
+            unreal.Vector(sx + 200, sy + 100 + y_off, sz + 180),
+            unreal.Vector(0.15, 0.1, 0.8),
+            "Cube", "FarmRobot")
+
+    unreal.log("  3C: Robot NPC placed (A2 body, orange heartcore)")
+
+    # --- 3D: Scattered Farm Objects ---
+    # Small structures, poles, equipment scattered across the terrain
+    for i in range(6):
+        angle = (2 * math.pi * i) / 6 + 0.3
+        px = 600 * math.cos(angle)
+        py = 600 * math.sin(angle)
+        pole_h = 100 + (i % 3) * 60
+        spawn_mesh(f"StormsFarm_Pole_{i}",
+            unreal.Vector(sx + px, sy + py, sz + 50 + pole_h / 2),
+            unreal.Vector(0.15, 0.15, pole_h / 50),
+            "Cylinder", "FarmStructure")
+        # Small platform/dish at top of some poles
+        if i % 2 == 0:
+            spawn_mesh(f"StormsFarm_Dish_{i}",
+                unreal.Vector(sx + px, sy + py, sz + 50 + pole_h),
+                unreal.Vector(0.6, 0.6, 0.1),
+                "Cylinder", "FarmStructure")
 
     # Mysterious crates (easter eggs)
-    for i, (cx, cy) in enumerate([(300, -800), (600, -700), (400, -900)]):
+    for i, (cx, cy) in enumerate([(400, -500), (600, -400), (350, -650)]):
         spawn_mesh(f"StormsFarm_Crate_{i}",
-            unreal.Vector(sx + cx, sy + cy, sz + 30 + i * 10),
+            unreal.Vector(sx + cx, sy + cy, sz + 65 + i * 10),
             unreal.Vector(0.6 + i * 0.1, 0.6, 0.6 + i * 0.1),
             "Cube", "FarmCrate")
 
-    unreal.log("  3C: Farm objects placed (windmill, fences, crates)")
+    unreal.log("  3D: Farm objects placed (poles, dishes, crates)")
 
-    # --- 3D: Secret Entrance Marker ---
-    # A faint beacon visible from extreme distance
+    # --- 3E: Secret Beacon + Ambient ---
+    # A faint beacon visible from extreme distance (how players find it)
     spawn_light("StormsFarm_Beacon",
         unreal.Vector(sx, sy, sz + 800),
-        50000.0, 50000.0, NEBULA_ORANGE)
+        50000.0, 60000.0, NEBULA_ORANGE)
 
-    # Hidden portal frame (leads back to station)
-    spawn_mesh("StormsFarm_Portal_Frame",
-        unreal.Vector(sx + 1500, sy, sz + 150),
-        unreal.Vector(0.3, 2.5, 3),
-        "Cube", "FarmPortal")
-    spawn_mesh("StormsFarm_Portal_Fill",
-        unreal.Vector(sx + 1500, sy, sz + 150),
-        unreal.Vector(0.05, 2.0, 2.5),
-        "Cube", "FarmPortalFill")
-    spawn_light("StormsFarm_Portal_Glow",
-        unreal.Vector(sx + 1500, sy, sz + 150),
-        20000.0, 500.0, PLANET_ATMO)
-
-    unreal.log("  3D: Secret entrance + beacon placed")
-
-    # --- 3E: Farm Ambient ---
     # Eerie isolated lighting (deep space feel)
     spawn_light("StormsFarm_Ambient_1",
-        unreal.Vector(sx, sy, sz + 300),
+        unreal.Vector(sx, sy, sz + 200),
         5000.0, 3000.0, NEBULA_CRIMSON)
     spawn_light("StormsFarm_Ambient_2",
-        unreal.Vector(sx - 1000, sy + 1000, sz + 200),
+        unreal.Vector(sx - 800, sy + 800, sz + 150),
         3000.0, 2000.0, NEBULA_PURPLE)
 
-    # Distant nebula glow (barely visible, atmospheric)
+    # Distant nebula glow
     spawn_light("StormsFarm_DeepSpace",
         unreal.Vector(sx, sy, sz - 500),
         2000.0, 10000.0, DEEP_SPACE)
 
-    unreal.log("  3E: Farm ambient lighting placed")
+    unreal.log("  3E: Beacon + ambient lighting placed")
 
     unreal.log("")
     unreal.log("  STORMS FARM COMPLETE (5 sub-sections)")
@@ -1245,7 +1279,7 @@ def build_all():
     unreal.log("    OG Nebula skybox (BP_Skybox)")
     unreal.log("    Scoreboard (BP_ScoreboardA + sideboards)")
     unreal.log("    Ball system (BP_ZDriftBall + renderer + spawner)")
-    unreal.log("    4v4 spawns + spectator")
+    unreal.log("    4v4 + 2v2 spawns + spectator")
     unreal.log("    Arena kiosks + ranked terminal")
     unreal.log("    Wall edge glow strips")
     unreal.log("")
@@ -1258,11 +1292,11 @@ def build_all():
     unreal.log("    Shared lighting + skybox")
     unreal.log("")
     unreal.log("  Section 3 - STORMS FARM: 5 sub-sections")
-    unreal.log("    Farm island (50km from arena)")
-    unreal.log("    Storm's barn")
-    unreal.log("    Farm objects (windmill, fences, crates)")
-    unreal.log("    Secret entrance + beacon")
-    unreal.log("    Farm ambient lighting")
+    unreal.log("    Rocky terrain (brown asteroid body)")
+    unreal.log("    Red glowing barrier fences (16 segments)")
+    unreal.log("    Robot NPC (A2 body, orange heartcore)")
+    unreal.log("    Farm objects (poles, dishes, crates)")
+    unreal.log("    Beacon + ambient lighting")
     unreal.log("")
     unreal.log("ACTUAL OD ASSETS REFERENCED:")
     unreal.log("  SM_ArenaFull_4m_01a, SM_TKB_Arena4v4")

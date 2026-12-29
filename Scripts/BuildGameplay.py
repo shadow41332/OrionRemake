@@ -42,12 +42,13 @@ ARENA_WIDTH = 3000.0
 GOAL_DEPTH = 300.0
 WALL_HEIGHT = 200.0
 
-# Game rules
+# Game rules (supports 4v4 default + 2v2 EU mode)
 MATCH_TIME = 300.0        # 5:00 countdown
 OVERTIME_TIME = 120.0     # 2:00 overtime
 MAX_ROUNDS = 5            # best of 5
 WINS_TO_WIN = 3           # first to 3
-PLAYERS_PER_TEAM = 4      # 4v4
+PLAYERS_PER_TEAM_4V4 = 4  # 4v4 (default comp)
+PLAYERS_PER_TEAM_2V2 = 2  # 2v2 (EU mode)
 
 # API
 SPEC_API_PORT = 5420
@@ -350,7 +351,10 @@ def build_all():
     gsm = spawn_point("GAME_STATE_MANAGER", unreal.Vector(0, 0, -640), [
         "GameStateManager",
         "GameMode_Driftball",
-        "Format_4v4",
+        # Supports both 4v4 (default) and 2v2 (EU mode)
+        f"Format_4v4_Default_PlayersPerTeam_{PLAYERS_PER_TEAM_4V4}",
+        f"Format_2v2_EU_PlayersPerTeam_{PLAYERS_PER_TEAM_2V2}",
+        "ActiveFormat_4v4",
         f"MatchTime_{MATCH_TIME:.0f}",
         f"OvertimeTime_{OVERTIME_TIME:.0f}",
         "TimerDirection_CountDown",
@@ -371,12 +375,19 @@ def build_all():
         "ResetBallOnGoal_True",
         "ResetPlayersOnGoal_False",
         "SwapSidesEachRound_True",
+        # 2v2 EU mode config
+        "EU_2v2_UseSpawns_Mode_2v2",
+        "EU_2v2_SameArena_True",
+        "EU_2v2_MinPlayers_4",
+        "EU_2v2_MaxPlayers_4",
     ])
 
-    log("  Driftball 4v4, best of 5, first to 3")
+    log("  Driftball 4v4 (default) + 2v2 EU mode")
+    log("  Best of 5, first to 3")
     log("  5:00 countdown, 2:00 overtime if tied")
     log("  Game phases: waiting > countdown > playing > goal > replay > round end")
     log("  Swap sides each round")
+    log("  2v2 uses same arena, closer spawn points (Mode_2v2 tag)")
 
     # ===========================================================
     #  8. COUNTDOWN SYSTEM

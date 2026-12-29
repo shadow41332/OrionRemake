@@ -66,19 +66,22 @@ def build_customization_kiosks():
     # OD uses BP_SharedCustomizationKiosk for all cosmetic categories
     # Cosmetic mesh metadata from DT_CosmeticMeshMetaData
     # Color system uses ReplayCosmeticMaterialMetadata: baseColor, maskColor1-3, maskAtlasUVOffsets, logoAtlasUVOffsets
+    # From in-game footage: main customization tabs are HEAD, SHOULDER, HEARTCORE, BACK
+    # Plus Color, GoalExplosion, Pattern from the shop/kiosk system
     categories = [
         {"name": "Head",         "bp": "BP_SharedCustomizationKiosk",
          "items": ["SM_COS_CrankshaftHelmetA", "SM_COS_SparkHelmetA", "COS_SM_Aristobot", "Helmet_Default"]},
-        {"name": "Chest",        "bp": "BP_SharedCustomizationKiosk",
-         "items": ["SM_COS_CrankshaftChestA", "SM_COS_SparkChestA", "Chest_Default"]},
         {"name": "Shoulder",     "bp": "BP_SharedCustomizationKiosk",
          "items": ["SM_COS_CrankshaftShoulderPadA", "SM_COS_SparkShoulderPadA", "Shoulder_Default"]},
-        {"name": "Forearm",      "bp": "BP_SharedCustomizationKiosk",
-         "items": ["SM_COS_CrankshaftForearmA", "SM_COS_SparkForearmA", "Forearm_Default"]},
+        {"name": "Heartcore",    "bp": "BP_SharedCustomizationKiosk",
+         "items": ["SM_COS_CrankshaftChestA", "SM_COS_SparkChestA", "Heartcore_Default"]},
+        {"name": "Back",         "bp": "BP_SharedCustomizationKiosk",
+         "items": ["SM_COS_CrankshaftBackpackA", "SM_COS_SparkBackpackA", "Back_Default"]},
         {"name": "Color",        "bp": "BP_SharedCustomizationKiosk",
          "items": ["baseColor", "maskColor1", "maskColor2", "maskColor3", "14Color_Spookitty", "14Fade"]},
         {"name": "GoalExplosion","bp": "BP_SharedCustomizationKiosk",
-         "items": ["BP_VFX_TackleBallGoal01a", "GE_Kapow", "GE_Mainframe", "GE_Medusae"]},
+         "items": ["GE_Nova", "GE_EventHorizon", "GE_Tempest", "GE_Permafrost", "GE_Jubilee", "GE_Firewhirl",
+                   "GE_Resistance", "GE_Vengeful", "GE_Mainframe", "GE_Kapow", "GE_Medusae"]},
         {"name": "Pattern",      "bp": "BP_SharedCustomizationKiosk",
          "items": ["T_Thumbnail_PatternFlux", "T_Thumbnail_PatternSparkle", "T_Thumbnail_PatternSparkleEmissive"]},
     ]
@@ -271,17 +274,27 @@ def build_shop():
          "note": "Driftium balance display, MI_DriftiumKioskA material, MI_CosmeticsKioskIAP for item prices"},
         {"name": "SparksSupplies_NewEyes",    "pos": V(-800, 200, 100),
          "note": "GAIA announcement: Play_GAIA_Sarah_Announcements_SparksSupplies_NewEyes_01-04 (new cosmetic eyes available)"},
-        # Goal Explosion display stands (from Air's build, exact OD prices in Driftium):
-        {"name": "GoalExplosion_Vengeful",    "pos": V(-920, -200, 0),  "scale": V(1, 0.5, 2.5),
-         "note": "Goal explosion kiosk: VENGEFUL, D 2096, PREVIEW/BUY buttons, STEP CLOSER TO BUY prompt"},
+        # Goal Explosion display stands (from Air's build prices + uncut test shop UI):
+        # Page 1/2 of the GOAL EXPLOSIONS shop screen (from in-game footage):
+        # None (default, free), Nova, Event Horizon, Tempest, Permafrost, Jubilee, Firewhirl, Resistance
+        {"name": "GoalExplosion_Nova",        "pos": V(-920, -300, 0),  "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: NOVA, Driftium price, PREVIEW/BUY buttons"},
+        {"name": "GoalExplosion_EventHorizon","pos": V(-920, -200, 0),  "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: EVENT HORIZON, Driftium price, PREVIEW/BUY buttons"},
         {"name": "GoalExplosion_Tempest",     "pos": V(-920, -100, 0),  "scale": V(1, 0.5, 2.5),
          "note": "Goal explosion kiosk: TEMPEST, D 1700, PREVIEW/BUY buttons, lightning bolt VFX preview"},
-        {"name": "GoalExplosion_Jubilee",     "pos": V(-920, 0, 0),     "scale": V(1, 0.5, 2.5),
+        {"name": "GoalExplosion_Permafrost",  "pos": V(-920, 0, 0),     "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: PERMAFROST, Driftium price, PREVIEW/BUY buttons, ice crystal VFX preview"},
+        {"name": "GoalExplosion_Jubilee",     "pos": V(-920, 100, 0),   "scale": V(1, 0.5, 2.5),
          "note": "Goal explosion kiosk: JUBILEE, D 1400, PREVIEW/BUY buttons, golden fireworks VFX preview"},
-        {"name": "GoalExplosion_Mainframe",   "pos": V(-920, 100, 0),   "scale": V(1, 0.5, 2.5),
-         "note": "Goal explosion kiosk: MAINFRAME, D 2200, PREVIEW/BUY buttons, digital grid VFX preview"},
         {"name": "GoalExplosion_Firewhirl",   "pos": V(-920, 200, 0),   "scale": V(1, 0.5, 2.5),
          "note": "Goal explosion kiosk: FIREWHIRL, D 2150, PREVIEW/BUY buttons, fire tornado VFX preview"},
+        {"name": "GoalExplosion_Resistance",  "pos": V(-920, 300, 0),   "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: RESISTANCE, Driftium price, PREVIEW/BUY buttons"},
+        {"name": "GoalExplosion_Vengeful",    "pos": V(-920, 400, 0),   "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: VENGEFUL, D 2096, PREVIEW/BUY buttons, STEP CLOSER TO BUY prompt"},
+        {"name": "GoalExplosion_Mainframe",   "pos": V(-920, 500, 0),   "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: MAINFRAME, D 2200, PREVIEW/BUY buttons, digital grid VFX preview"},
         {"name": "GoalExplosion_SectionSign", "pos": V(-920, 0, 350),
          "note": "GOAL EXPLOSIONS section header sign above display stands, cyan text on dark panel"},
         {"name": "DailyRotation_Sign",        "pos": V(-920, -250, 150),
@@ -318,6 +331,16 @@ def build_ambience():
         {"name": "Amb_MusicZone",         "pos": V(0, 0, 0),       "note": "Background music audio component, station ambience loop"},
         {"name": "Amb_AnnouncerZone",     "pos": V(0, 0, 500),     "note": "Announcer audio zone for queue found, match ready callouts"},
         {"name": "Amb_WindowPanels",      "pos": V(0, 0, 600),     "note": "Transparent window panels showing space exterior"},
+        # NAVIGATION PROTOCOL panel (from in-game footage, key station interior element)
+        {"name": "Nav_ProtocolPanel",     "pos": V(-500, 800, 200),
+         "note": "NAVIGATION PROTOCOL display panel: Transit Window (bar charts), wireframe planet sphere, trajectory cone, STELLAR ALIGNMENT status, APPROACH VECTOR: CONFIRMED, JUMP POSITION: ACQUIRED, NAVIGATION MATRIX: LOCKED"},
+        {"name": "Nav_TransitWindow",     "pos": V(-500, 820, 250),
+         "note": "Transit Window sub-panel: bar chart visualization showing transit timing data"},
+        {"name": "Nav_PlanetHolo",        "pos": V(-450, 820, 180),
+         "note": "Wireframe planet hologram with cyan atmosphere ring, rotating slowly"},
+        # SLIDING AND BRAKING tutorial panel (from in-game footage, station wall)
+        {"name": "Tutorial_SlideBrake",   "pos": V(300, 800, 200),
+         "note": "SLIDING AND BRAKING tutorial panel, orange accent stripes, movement tutorial for new players"},
     ]
 
     for elem in ambience_elements:
