@@ -22,18 +22,10 @@ public class OrionRemake : ModuleRules
 			"OnlineSubsystemUtils",
 			"NavigationSystem",
 			"AIModule",
-			"GameplayAbilities",
-			"GameplayTags",
-			"GameplayTasks",
 			"NetCore",
 			"HTTP",
 			"Json",
 			"JsonUtilities"
-		});
-
-		PrivateDependencyModuleNames.AddRange(new string[] {
-			"OpenXRHMD",
-			"OpenXRInput"
 		});
 	}
 }

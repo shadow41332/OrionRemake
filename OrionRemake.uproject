@@ -18,14 +18,15 @@
 	"Plugins": [
 		{
 			"Name": "OpenXR",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "EnhancedInput",
 			"Enabled": true
 		},
 		{
-			"Name": "OpenXRHandTracking",
-			"Enabled": true
-		},
-		{
-			"Name": "MetaXR",
+			"Name": "Niagara",
 			"Enabled": true
 		},
 		{
@@ -34,22 +35,6 @@
 		},
 		{
 			"Name": "OnlineSubsystemUtils",
-			"Enabled": true
-		},
-		{
-			"Name": "Wwise",
-			"Enabled": true
-		},
-		{
-			"Name": "Vivox",
-			"Enabled": true
-		},
-		{
-			"Name": "EnhancedInput",
-			"Enabled": true
-		},
-		{
-			"Name": "Niagara",
 			"Enabled": true
 		}
 	],
