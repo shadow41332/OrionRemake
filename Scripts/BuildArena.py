@@ -842,234 +842,420 @@ def build_og_arena():
 
 
 # ================================================================
-#  SECTION 2: NEW ARENAS (Anvil + Community Designs)
-#  Separate area offset from OG arena
+#  SECTION 2: NEW ARENAS (Green/Purple Geo Arena + Anvil Framework)
+#  Based on OD's new arena design (fame's stream screenshots)
+#  Green/purple geometric floor patterns, metallic structural
+#  framework overhead, Spark & Crankshaft commentator booth
 # ================================================================
 
 NEW_ARENA_OFFSET = unreal.Vector(15000, 0, 0)
+
+# New arena colors (from screenshots: bright green + deep purple geo patterns)
+NA_GREEN = (0.15, 0.95, 0.25)
+NA_PURPLE = (0.55, 0.12, 0.75)
+NA_CHROME = (0.75, 0.78, 0.82)
+NA_GOLD = (0.85, 0.72, 0.15)
+NA_BLUE_ACCENT = (0.1, 0.4, 0.95)
 
 def build_new_arenas():
     unreal.log("")
     unreal.log("=" * 60)
     unreal.log("  SECTION 2: NEW ARENAS")
-    unreal.log("  Anvil Structure + Community Arena Designs")
+    unreal.log("  Green/Purple Geo Arena + Anvil Framework")
     unreal.log("=" * 60)
 
     ox = NEW_ARENA_OFFSET.x
     oy = NEW_ARENA_OFFSET.y
 
-    # --- 2A: The Anvil (massive structure above arena) ---
-    # Main anvil body (flat industrial slab hanging overhead)
+    # --- 2A: Arena Floor (Green/Purple Geometric Pattern) ---
+    # The floor from screenshots has angular green/purple/black patterns
+    # radiating outward from center in a starburst/chevron layout
+
+    # Base platform (dark, the black between patterns)
+    spawn_mesh("NA_FloorBase",
+        unreal.Vector(ox, oy, -10),
+        unreal.Vector(52, 32, 0.3),
+        "Cube", "NewArenaFloor")
+
+    # Center disc (bright green, the spawn area)
+    spawn_mesh("NA_CenterDisc",
+        unreal.Vector(ox, oy, 0),
+        unreal.Vector(4, 4, 0.12),
+        "Cylinder", "NewArenaFloor")
+
+    # Center ring (smaller inner ring with glow)
+    spawn_mesh("NA_CenterRing",
+        unreal.Vector(ox, oy, 2),
+        unreal.Vector(1.5, 1.5, 0.08),
+        "Cylinder", "NewArenaCenter")
+
+    # Radiating chevron/arrow pattern pieces (green)
+    # 8 large chevrons pointing outward from center
+    chevron_count = 0
+    for i in range(8):
+        angle = (2 * math.pi * i) / 8
+        for depth in range(1, 7):
+            cx = ox + math.cos(angle) * depth * 350
+            cy = oy + math.sin(angle) * depth * 350
+            w = 1.8 + depth * 0.4
+            h = 0.6 + depth * 0.15
+            rot = unreal.Rotator(0, math.degrees(angle), 0)
+            spawn_mesh(f"NA_Chevron_{i}_{depth}",
+                unreal.Vector(cx, cy, 1),
+                unreal.Vector(w, h, 0.1),
+                "Cube", "NewArenaGreen")
+            chevron_count += 1
+
+    # Purple accent triangles between chevrons
+    for i in range(8):
+        angle = (2 * math.pi * (i + 0.5)) / 8
+        for depth in range(2, 6):
+            px = ox + math.cos(angle) * depth * 380
+            py = oy + math.sin(angle) * depth * 380
+            rot = unreal.Rotator(0, math.degrees(angle) + 45, 0)
+            spawn_mesh(f"NA_PurpleTri_{i}_{depth}",
+                unreal.Vector(px, py, 1),
+                unreal.Vector(1.2 + depth * 0.3, 0.8, 0.1),
+                "Cube", "NewArenaPurple")
+
+    # Outer ring border (thick green ring at arena edge)
+    for i in range(24):
+        angle = (2 * math.pi * i) / 24
+        rx = ox + math.cos(angle) * 2400
+        ry = oy + math.sin(angle) * 1400
+        rot = unreal.Rotator(0, math.degrees(angle), 0)
+        spawn_mesh(f"NA_OuterRing_{i}",
+            unreal.Vector(rx, ry, 5),
+            unreal.Vector(3.5, 1.2, 0.15),
+            "Cube", "NewArenaRing")
+
+    # Corner wedge platforms (the raised corner sections visible in screenshots)
+    for label, (cx, cy) in [
+        ("FL", (-2200, -1200)), ("FR", (-2200, 1200)),
+        ("BL", (2200, -1200)), ("BR", (2200, 1200)),
+    ]:
+        spawn_mesh(f"NA_CornerWedge_{label}",
+            unreal.Vector(ox + cx, oy + cy, 15),
+            unreal.Vector(4, 4, 0.2),
+            "Cube", "NewArenaCorner")
+        # Corner accent detail
+        spawn_mesh(f"NA_CornerAccent_{label}",
+            unreal.Vector(ox + cx, oy + cy, 20),
+            unreal.Vector(2.5, 2.5, 0.08),
+            "Hex1m_01a", "NewArenaCornerAccent")
+
+    # Side platforms (the elongated green sections on each sideline)
+    for label, (sx, sy) in [("Left", (0, -1500)), ("Right", (0, 1500))]:
+        for seg in range(5):
+            spawn_mesh(f"NA_SidePlat_{label}_{seg}",
+                unreal.Vector(ox + sx + (seg - 2) * 900, oy + sy, 8),
+                unreal.Vector(8, 2, 0.12),
+                "Cube", "NewArenaSide")
+
+    unreal.log(f"  2A: Arena floor placed ({chevron_count} chevrons + purple accents + ring)")
+
+    # --- 2B: Metallic Structural Framework (overhead scaffolding) ---
+    # The massive angular metallic beam structure seen above the arena
+    # Silver/chrome beams forming a hexagonal cage overhead
+
+    frame_z = 700  # height of main framework ring
+    top_z = 1100   # peak of framework
+
+    # Main ring beams (the thick horizontal ring of beams around the arena)
+    ring_segments = 16
+    for i in range(ring_segments):
+        angle = (2 * math.pi * i) / ring_segments
+        next_angle = (2 * math.pi * (i + 1)) / ring_segments
+        x1 = ox + math.cos(angle) * 2800
+        y1 = oy + math.sin(angle) * 1700
+        x2 = ox + math.cos(next_angle) * 2800
+        y2 = oy + math.sin(next_angle) * 1700
+        mid_x = (x1 + x2) / 2
+        mid_y = (y1 + y2) / 2
+        seg_angle = math.degrees(math.atan2(y2 - y1, x2 - x1))
+        seg_len = ((x2-x1)**2 + (y2-y1)**2) ** 0.5 / 100.0
+        rot = unreal.Rotator(0, seg_angle, 0)
+        spawn_mesh(f"NA_FrameRing_{i}",
+            unreal.Vector(mid_x, mid_y, frame_z),
+            unreal.Vector(seg_len, 0.4, 0.4),
+            "Cube", "NewArenaFrame")
+
+    # Vertical support columns (8 main pillars from floor to framework)
+    for i in range(8):
+        angle = (2 * math.pi * i) / 8
+        col_x = ox + math.cos(angle) * 2800
+        col_y = oy + math.sin(angle) * 1700
+        spawn_mesh(f"NA_FrameColumn_{i}",
+            unreal.Vector(col_x, col_y, frame_z / 2),
+            unreal.Vector(0.5, 0.5, frame_z / 100),
+            "Cylinder", "NewArenaFrame")
+        # Column base plate
+        spawn_mesh(f"NA_FrameBase_{i}",
+            unreal.Vector(col_x, col_y, 10),
+            unreal.Vector(2, 2, 0.15),
+            "Hex1m", "NewArenaFrameBase")
+        # Column top bracket
+        spawn_mesh(f"NA_FrameTop_{i}",
+            unreal.Vector(col_x, col_y, frame_z),
+            unreal.Vector(1.5, 1.5, 0.3),
+            "Cube", "NewArenaFrameTop")
+
+    # Diagonal cross-beams (the angled struts visible in screenshots)
+    for i in range(8):
+        angle = (2 * math.pi * i) / 8
+        next_angle = (2 * math.pi * (i + 1)) / 8
+        x1 = ox + math.cos(angle) * 2800
+        y1 = oy + math.sin(angle) * 1700
+        x2 = ox + math.cos(next_angle) * 2800
+        y2 = oy + math.sin(next_angle) * 1700
+        # Cross from bottom of one column to top of next
+        mid_x = (x1 + x2) / 2
+        mid_y = (y1 + y2) / 2
+        spawn_mesh(f"NA_CrossBeam_{i}",
+            unreal.Vector(mid_x, mid_y, frame_z * 0.6),
+            unreal.Vector(0.3, 0.3, frame_z / 80),
+            "Cylinder", "NewArenaFrame")
+
+    # Upper framework (converging beams to center peak)
+    for i in range(8):
+        angle = (2 * math.pi * i) / 8
+        base_x = ox + math.cos(angle) * 2800
+        base_y = oy + math.sin(angle) * 1700
+        # Beam from ring to center peak
+        mid_x = (base_x + ox) / 2
+        mid_y = (base_y + oy) / 2
+        mid_z = (frame_z + top_z) / 2
+        beam_len = ((base_x - ox)**2 + (base_y - oy)**2) ** 0.5 / 100.0
+        spawn_mesh(f"NA_UpperBeam_{i}",
+            unreal.Vector(mid_x, mid_y, mid_z),
+            unreal.Vector(beam_len * 0.5, 0.3, 0.3),
+            "Cube", "NewArenaUpperFrame")
+
+    # Center peak node (where upper beams converge)
+    spawn_mesh("NA_PeakNode",
+        unreal.Vector(ox, oy, top_z),
+        unreal.Vector(3, 3, 1),
+        "Sphere", "NewArenaPeak")
+
+    # Secondary horizontal bracing (mid-height ring for rigidity)
+    mid_ring_z = frame_z * 0.5
+    for i in range(12):
+        angle = (2 * math.pi * i) / 12
+        next_angle = (2 * math.pi * (i + 1)) / 12
+        x1 = ox + math.cos(angle) * 2600
+        y1 = oy + math.sin(angle) * 1550
+        x2 = ox + math.cos(next_angle) * 2600
+        y2 = oy + math.sin(next_angle) * 1550
+        mid_x = (x1 + x2) / 2
+        mid_y = (y1 + y2) / 2
+        spawn_mesh(f"NA_MidBrace_{i}",
+            unreal.Vector(mid_x, mid_y, mid_ring_z),
+            unreal.Vector(2.5, 0.2, 0.2),
+            "Cube", "NewArenaFrame")
+
+    # Triangular gusset plates at column-to-ring joints
+    for i in range(8):
+        angle = (2 * math.pi * i) / 8
+        gx = ox + math.cos(angle) * 2700
+        gy = oy + math.sin(angle) * 1620
+        spawn_mesh(f"NA_Gusset_{i}",
+            unreal.Vector(gx, gy, frame_z - 60),
+            unreal.Vector(1.5, 1.5, 0.8),
+            "Cube", "NewArenaGusset")
+
+    unreal.log("  2B: Structural framework placed (columns + ring + cross-beams + upper)")
+
+    # --- 2C: The Anvil (massive structure integrated with framework) ---
     spawn_mesh("Anvil_Body",
         unreal.Vector(ox, oy, ANVIL_HEIGHT),
         unreal.Vector(60, 35, 3),
         "Cube", "Anvil")
 
-    # Anvil underside detail plates
     for i in range(-2, 3):
         spawn_mesh(f"Anvil_Plate_{i+2}",
             unreal.Vector(ox + i * 1000, oy, ANVIL_HEIGHT - 80),
             unreal.Vector(8, 30, 0.5),
             "Hex1m_01a", "Anvil")
 
-    # Anvil support pylons (4 corner mounts connecting to arena frame)
     for label, (px, py) in [
         ("FL", (-2500, -1500)), ("FR", (-2500, 1500)),
         ("BL", (2500, -1500)), ("BR", (2500, 1500)),
     ]:
         spawn_mesh(f"Anvil_Pylon_{label}",
-            unreal.Vector(ox + px, oy + py, ANVIL_HEIGHT / 2),
-            unreal.Vector(1.5, 1.5, ANVIL_HEIGHT / 100),
+            unreal.Vector(ox + px, oy + py, (ANVIL_HEIGHT + frame_z) / 2),
+            unreal.Vector(1.2, 1.2, (ANVIL_HEIGHT - frame_z) / 100),
             "Cylinder", "AnvilPylon")
-        # Pylon base bracket
-        spawn_mesh(f"Anvil_Bracket_{label}",
-            unreal.Vector(ox + px, oy + py, 50),
-            unreal.Vector(3, 3, 0.5),
-            "Cube", "AnvilBracket")
 
-    # Anvil hanging lights
+    # Anvil hanging lights (purple wash)
     for i, x_off in enumerate(range(-2000, 2001, 500)):
         spawn_light(f"Anvil_Light_{i}",
             unreal.Vector(ox + x_off, oy, ANVIL_HEIGHT - 100),
-            12000.0, 1500.0, NEBULA_PURPLE)
+            12000.0, 1500.0, NA_PURPLE)
 
-    # Anvil edge glow (purple accent strip)
-    for label, (gx, gy) in [
-        ("Front", (0, -1700)), ("Back", (0, 1700)),
-        ("Left", (-3000, 0)), ("Right", (3000, 0)),
+    unreal.log("  2C: Anvil structure placed")
+
+    # --- 2D: Arena Walls + Force Fields + Goals ---
+    # Perimeter walls (angled panels like in screenshots)
+    for i in range(16):
+        angle = (2 * math.pi * i) / 16
+        wx = ox + math.cos(angle) * 2500
+        wy = oy + math.sin(angle) * 1500
+        wall_angle = math.degrees(angle) + 90
+        rot = unreal.Rotator(0, wall_angle, 0)
+        spawn_mesh(f"NA_Wall_{i}",
+            unreal.Vector(wx, wy, WALL_HEIGHT / 2),
+            unreal.Vector(0.15, 4, WALL_HEIGHT / 100),
+            "Cube", "NewArenaWall")
+
+    # Force fields at top of walls (transparent energy barrier)
+    for side, (fx, fy, fw, fh) in [
+        ("Left", (0, -1500, 50, 30)),
+        ("Right", (0, 1500, 50, 30)),
+        ("Front", (-2500, 0, 0.5, 30)),
+        ("Back", (2500, 0, 0.5, 30)),
     ]:
-        spawn_mesh(f"Anvil_Glow_{label}",
-            unreal.Vector(ox + gx, oy + gy, ANVIL_HEIGHT - 10),
-            unreal.Vector(0.1 if gx == 0 else 60, 0.1 if gy == 0 else 35, 0.08),
-            "Cube", "AnvilGlow")
+        spawn_mesh(f"NA_ForceField_{side}",
+            unreal.Vector(ox + fx, oy + fy, WALL_HEIGHT + 100),
+            unreal.Vector(fw, fh, 2),
+            "ForceFieldC", "NewArenaForceField")
 
-    # Anvil signage (NM + COMP BUILD branding)
-    spawn_mesh("Anvil_Sign_NM",
-        unreal.Vector(ox, oy - 1700, ANVIL_HEIGHT - 50),
-        unreal.Vector(5, 0.1, 1.5),
-        "Cube", "AnvilSign")
+    # Goals (each end of the arena)
+    for side, x_pos in [("Home", ox - HALF_L + 50), ("Away", ox + HALF_L - 50)]:
+        spawn_bp(f"NA_Goal_{side}", "BP_Goal",
+            unreal.Vector(x_pos, oy, 200),
+            tag=f"NewGoal_{side}")
+        # Goal frame accent
+        spawn_mesh(f"NA_GoalFrame_{side}",
+            unreal.Vector(x_pos, oy, 200),
+            unreal.Vector(0.3, GOAL_WIDTH / 100, GOAL_HEIGHT / 100),
+            "Cube", "NewArenaGoalFrame")
 
-    unreal.log("  2A: Anvil structure placed (body + pylons + lights + glow)")
+    # Boost pads (6 large + 12 small, symmetrical layout)
+    boost_positions_large = [
+        (0, 0), (-1800, 0), (1800, 0),
+        (0, -1200), (0, 1200), (-900, -600),
+    ]
+    for i, (bx, by) in enumerate(boost_positions_large):
+        spawn_bp(f"NA_BoostLarge_{i}", "BP_BoostPad",
+            unreal.Vector(ox + bx, oy + by, 5),
+            tag="NewArenaBoost")
 
-    # --- 2B: New Arena Floor (under the Anvil) ---
-    new_floor_count = 0
-    for row in range(-15, 16):
-        for col in range(-25, 26):
-            x = col * 150
-            y = row * 150 * math.sqrt(3) / 2.0 + (75 if col % 2 else 0)
-            if abs(x) <= HALF_L and abs(y) <= HALF_W:
-                spawn_mesh(f"NewArena_Hex_{new_floor_count}",
-                    unreal.Vector(ox + x, oy + y, -5),
-                    unreal.Vector(1.5, 1.5, 0.08),
-                    "Hex1m" if new_floor_count % 2 == 0 else "Hex1m_01a",
-                    "NewArenaFloor")
-                new_floor_count += 1
+    boost_positions_small = [
+        (-600, -900), (-600, 900), (600, -900), (600, 900),
+        (-1200, -600), (-1200, 600), (1200, -600), (1200, 600),
+        (-1800, -900), (-1800, 900), (1800, -900), (1800, 900),
+    ]
+    for i, (bx, by) in enumerate(boost_positions_small):
+        spawn_bp(f"NA_BoostSmall_{i}", "BP_BoostPad",
+            unreal.Vector(ox + bx, oy + by, 5),
+            tag="NewArenaBoostSmall")
 
-    unreal.log(f"  2B: New arena floor placed ({new_floor_count} hex tiles)")
+    # Scoreboard (centered overhead)
+    spawn_bp("NA_Scoreboard", "BP_ScoreboardA",
+        unreal.Vector(ox, oy, frame_z + 50),
+        tag="NewArenaScoreboard")
 
-    # --- 2C: Yasaifex-Style Arena (Red vs Blue Split) ---
-    # Offset further for a separate arena slot
-    yas_x = ox
-    yas_y = oy
+    unreal.log("  2D: Walls + force fields + goals + boost pads + scoreboard placed")
 
-    # Red team half (negative X)
-    spawn_mesh("NewArena_RedHalf",
-        unreal.Vector(yas_x - 1200, yas_y, 20),
-        unreal.Vector(24, 30, 0.4),
-        "Cube", "NewArena_Red")
+    # --- 2E: Custom NM Geo (extra geometry and detail) ---
+    # Elevated spectator platforms on each side
+    for side, sy_off in [("Left", -1800), ("Right", 1800)]:
+        spawn_mesh(f"NA_SpecPlat_{side}",
+            unreal.Vector(ox, oy + sy_off, 250),
+            unreal.Vector(30, 4, 0.3),
+            "Cube", "NewArenaSpec")
+        # Railing
+        spawn_mesh(f"NA_SpecRail_{side}",
+            unreal.Vector(ox, oy + sy_off - (100 if sy_off < 0 else -100), 300),
+            unreal.Vector(30, 0.1, 0.5),
+            "Cube", "NewArenaSpecRail")
+        # Support brackets under platforms
+        for seg in range(-2, 3):
+            spawn_mesh(f"NA_SpecBracket_{side}_{seg}",
+                unreal.Vector(ox + seg * 600, oy + sy_off, 125),
+                unreal.Vector(0.3, 0.3, 2.5),
+                "Cylinder", "NewArenaSpecSupport")
 
-    # Blue team half (positive X)
-    spawn_mesh("NewArena_BlueHalf",
-        unreal.Vector(yas_x + 1200, yas_y, 20),
-        unreal.Vector(24, 30, 0.4),
-        "Cube", "NewArena_Blue")
+    # Center field energy column (blue beam from floor to ceiling)
+    spawn_mesh("NA_CenterBeam",
+        unreal.Vector(ox, oy, top_z / 2),
+        unreal.Vector(0.3, 0.3, top_z / 100),
+        "Cylinder", "NewArenaCenterBeam")
+    spawn_light("NA_CenterBeamGlow",
+        unreal.Vector(ox, oy, 200),
+        5000.0, 400.0, NA_BLUE_ACCENT)
 
-    # Center divider
-    spawn_mesh("NewArena_Divider",
-        unreal.Vector(yas_x, yas_y, 100),
-        unreal.Vector(0.3, 30, 2),
-        "Cube", "NewArena_Divider")
+    # NM branded panels on the framework columns
+    for i in range(4):
+        angle = (2 * math.pi * i) / 4
+        nx = ox + math.cos(angle) * 2750
+        ny = oy + math.sin(angle) * 1650
+        spawn_mesh(f"NA_BrandPanel_{i}",
+            unreal.Vector(nx, ny, frame_z * 0.7),
+            unreal.Vector(3, 0.1, 1.5),
+            "Cube", "NMBrandPanel")
 
-    # Elevated ramps (each side has multi-level platforms)
-    for side, x_sign, team in [("Red", -1, "Red"), ("Blue", 1, "Blue")]:
-        base_x = yas_x + x_sign * 800
-        for level in range(3):
-            spawn_mesh(f"NewArena_{side}_Platform_{level}",
-                unreal.Vector(base_x + x_sign * level * 300, yas_y, 50 + level * 80),
-                unreal.Vector(5, 8, 0.3),
-                "Hex1m_01a", f"NewArena_{team}")
-
-    # Dome enclosure (from Yasaifex's capsule shape)
+    # Floating hex accent pieces (decorative geo scattered around upper frame)
     for i in range(12):
         angle = (2 * math.pi * i) / 12
-        dx = 2800 * math.cos(angle)
-        dy = 1800 * math.sin(angle)
-        spawn_mesh(f"NewArena_Dome_{i}",
-            unreal.Vector(yas_x + dx, yas_y + dy, 300),
-            unreal.Vector(2, 2, 6),
-            "Cylinder", "NewArena_Dome")
+        hx = ox + math.cos(angle) * (1500 + (i % 3) * 400)
+        hy = oy + math.sin(angle) * (900 + (i % 3) * 250)
+        hz = frame_z - 50 + (i % 4) * 40
+        spawn_mesh(f"NA_FloatingHex_{i}",
+            unreal.Vector(hx, hy, hz),
+            unreal.Vector(1.2, 1.2, 0.08),
+            "Hex1m_01a", "NewArenaFloatingGeo")
 
-    # New arena goals
-    for side, x_pos in [("Red", yas_x - HALF_L + 50), ("Blue", yas_x + HALF_L - 50)]:
-        spawn_bp(f"NewGoal_{side}", "BP_Goal",
-            unreal.Vector(x_pos, yas_y, 200),
-            tag=f"NewGoal_{side}")
-
-    unreal.log("  2C: Yasaifex-style arena placed (red/blue split + dome)")
-
-    # --- 2D: Ender-Style Arena (Green/Purple) ---
-    end_x = ox
-    end_y = oy + 8000  # offset to side
-
-    # Sleek hull shape (elongated capsule)
-    spawn_mesh("EnderArena_Hull",
-        unreal.Vector(end_x, end_y, 100),
-        unreal.Vector(50, 25, 2),
-        "Cube", "EnderArena")
-
-    # Curved nose sections
-    for side, x_sign in [("Front", 1), ("Back", -1)]:
-        spawn_mesh(f"EnderArena_Nose_{side}",
-            unreal.Vector(end_x + x_sign * 2200, end_y, 100),
-            unreal.Vector(5, 15, 2),
-            "Sphere", "EnderArena")
-
-    # Internal terrain (asymmetric elevation)
-    spawn_mesh("EnderArena_GreenSide",
-        unreal.Vector(end_x - 800, end_y, 50),
-        unreal.Vector(16, 20, 0.5),
-        "Hex1m", "EnderArena_Green")
-    spawn_mesh("EnderArena_PurpleSide",
-        unreal.Vector(end_x + 800, end_y, 50),
-        unreal.Vector(16, 20, 0.5),
-        "Hex1m_01a", "EnderArena_Purple")
-
-    # Center ramp/mound
-    spawn_mesh("EnderArena_CenterMound",
-        unreal.Vector(end_x, end_y, 80),
-        unreal.Vector(4, 4, 0.8),
-        "Sphere", "EnderArena")
-
-    # Ender arena goals
-    for side, x_pos in [("Green", end_x - 2200), ("Purple", end_x + 2200)]:
-        spawn_bp(f"EnderGoal_{side}", "BP_Goal",
-            unreal.Vector(x_pos, end_y, 200),
-            tag=f"EnderGoal_{side}")
-
-    # Green/purple accent lighting
+    # Ground level detail strips (the thin metallic strips on the floor)
+    for i in range(-4, 5):
+        spawn_mesh(f"NA_FloorStrip_X_{i}",
+            unreal.Vector(ox + i * 500, oy, 3),
+            unreal.Vector(0.15, 28, 0.05),
+            "Cube", "NewArenaFloorDetail")
     for i in range(-3, 4):
-        spawn_light(f"EnderLight_G_{i}",
-            unreal.Vector(end_x + i * 500 - 500, end_y, 300),
-            8000.0, 1200.0, (0.2, 0.9, 0.3))
-        spawn_light(f"EnderLight_P_{i}",
-            unreal.Vector(end_x + i * 500 + 500, end_y, 300),
-            8000.0, 1200.0, (0.6, 0.2, 0.8))
+        spawn_mesh(f"NA_FloorStrip_Y_{i}",
+            unreal.Vector(ox, oy + i * 400, 3),
+            unreal.Vector(50, 0.15, 0.05),
+            "Cube", "NewArenaFloorDetail")
 
-    unreal.log("  2D: Ender-style arena placed (green/purple hull)")
+    # Edge trim pieces (the beveled trim around the outer ring)
+    for i in range(32):
+        angle = (2 * math.pi * i) / 32
+        tx = ox + math.cos(angle) * 2550
+        ty = oy + math.sin(angle) * 1530
+        spawn_mesh(f"NA_EdgeTrim_{i}",
+            unreal.Vector(tx, ty, 30),
+            unreal.Vector(1, 0.3, 0.3),
+            "Cube", "NewArenaEdge")
 
-    # --- 2E: Community Arena Slot (empty, for future designs) ---
-    comm_x = ox
-    comm_y = oy - 8000
+    unreal.log("  2E: Custom NM geo placed (spec platforms + center beam + branding + details)")
 
-    spawn_mesh("CommunityArena_Platform",
-        unreal.Vector(comm_x, comm_y, 0),
-        unreal.Vector(50, 30, 0.5),
-        "Hex1m_01a", "CommunitySlot")
-
-    # Z-Drift Lab style empty arena frame
-    spawn_mesh("CommunityArena_Frame",
-        unreal.Vector(comm_x, comm_y, 200),
-        unreal.Vector(50, 30, 0.1),
-        "Cube", "CommunityFrame")
-
-    # Corner markers
-    for label, (cx, cy) in [
-        ("TL", (-2400, -1400)), ("TR", (-2400, 1400)),
-        ("BL", (2400, -1400)), ("BR", (2400, 1400)),
-    ]:
-        spawn_mesh(f"CommSlot_Marker_{label}",
-            unreal.Vector(comm_x + cx, comm_y + cy, 100),
-            unreal.Vector(1, 1, 2),
-            "Cylinder", "CommunityMarker")
-
-    spawn_mesh("CommSlot_Sign",
-        unreal.Vector(comm_x, comm_y + 1500, 200),
-        unreal.Vector(5, 0.1, 1.5),
-        "Cube", "CommunitySign")
-
-    unreal.log("  2E: Community arena slot placed (Z-Drift Lab style)")
-
-    # --- 2F: New Arenas Shared Lighting + Skybox ---
-    # Same OG nebula skybox extends here
+    # --- 2F: Lighting ---
     spawn_bp("NewArenas_Skybox", "BP_Skybox",
         unreal.Vector(ox, oy, 0),
         tag="Skybox")
 
-    # Ambient lighting for the whole New Arenas area
-    spawn_light("NewArenas_Ambient",
-        unreal.Vector(ox, oy, 1000),
-        15000.0, 15000.0, NEBULA_PINK)
+    # Green under-floor wash
+    for i in range(-3, 4):
+        for j in range(-2, 3):
+            spawn_light(f"NA_FloorGlow_{i}_{j}",
+                unreal.Vector(ox + i * 700, oy + j * 600, -20),
+                6000.0, 800.0, NA_GREEN)
 
+    # Purple overhead wash
+    for i in range(-2, 3):
+        spawn_light(f"NA_OverheadPurple_{i}",
+            unreal.Vector(ox + i * 1000, oy, frame_z + 100),
+            10000.0, 1200.0, NA_PURPLE)
+
+    # Gold accent spots (on the metallic framework)
+    for i in range(8):
+        angle = (2 * math.pi * i) / 8
+        spawn_light(f"NA_GoldSpot_{i}",
+            unreal.Vector(ox + math.cos(angle) * 2600, oy + math.sin(angle) * 1560, frame_z - 20),
+            4000.0, 500.0, NA_GOLD)
+
+    # Main arena sun
     try:
         sun2 = editor.spawn_actor_from_class(unreal.DirectionalLight,
             unreal.Vector(ox, oy, 2000))
@@ -1082,125 +1268,133 @@ def build_new_arenas():
     except:
         pass
 
-    unreal.log("  2F: New arenas shared lighting placed")
+    unreal.log("  2F: Lighting placed (green floor + purple overhead + gold accents)")
 
-    # --- 2G: Commentator Box (Crankshaft & Spark booth) ---
-    # Elevated glass-front booth overlooking the new arena.
-    # Crankshaft and Spark sit here with mics, announcing the game
-    # and talking to each other between plays.
-    booth_x = ox + HALF_L + 400
+    # --- 2G: Commentator Box (Spark & Crankshaft booth) ---
+    # Elevated glass-front booth overlooking the new arena
+    booth_x = ox + HALF_L + 500
     booth_y = oy
     booth_z = 600
 
-    # Booth structure (elevated box with glass front)
-    spawn_mesh("CommentatorBox_Floor",
+    # Booth structure
+    spawn_mesh("CB_Floor",
         unreal.Vector(booth_x, booth_y, booth_z),
-        unreal.Vector(5, 8, 0.3),
+        unreal.Vector(6, 10, 0.3),
         "Cube", "CommentatorBooth")
-    spawn_mesh("CommentatorBox_BackWall",
-        unreal.Vector(booth_x + 200, booth_y, booth_z + 150),
-        unreal.Vector(0.2, 8, 3),
+    spawn_mesh("CB_BackWall",
+        unreal.Vector(booth_x + 250, booth_y, booth_z + 150),
+        unreal.Vector(0.2, 10, 3),
         "Cube", "CommentatorBooth")
-    spawn_mesh("CommentatorBox_LeftWall",
-        unreal.Vector(booth_x, booth_y - 400, booth_z + 150),
-        unreal.Vector(5, 0.2, 3),
+    spawn_mesh("CB_LeftWall",
+        unreal.Vector(booth_x, booth_y - 500, booth_z + 150),
+        unreal.Vector(6, 0.2, 3),
         "Cube", "CommentatorBooth")
-    spawn_mesh("CommentatorBox_RightWall",
-        unreal.Vector(booth_x, booth_y + 400, booth_z + 150),
-        unreal.Vector(5, 0.2, 3),
+    spawn_mesh("CB_RightWall",
+        unreal.Vector(booth_x, booth_y + 500, booth_z + 150),
+        unreal.Vector(6, 0.2, 3),
         "Cube", "CommentatorBooth")
-    # Glass front panel (transparent, overlooks arena)
-    spawn_mesh("CommentatorBox_GlassFront",
-        unreal.Vector(booth_x - 220, booth_y, booth_z + 150),
-        unreal.Vector(0.05, 8, 3),
+    spawn_mesh("CB_GlassFront",
+        unreal.Vector(booth_x - 280, booth_y, booth_z + 150),
+        unreal.Vector(0.05, 10, 3),
         "Cube", "CommentatorGlass")
-    # Roof
-    spawn_mesh("CommentatorBox_Roof",
+    spawn_mesh("CB_Roof",
         unreal.Vector(booth_x, booth_y, booth_z + 300),
-        unreal.Vector(5.5, 8.5, 0.2),
+        unreal.Vector(6.5, 10.5, 0.2),
         "Cube", "CommentatorBooth")
 
-    # Desk/console (where the mics sit)
-    spawn_mesh("CommentatorBox_Desk",
-        unreal.Vector(booth_x - 100, booth_y, booth_z + 80),
-        unreal.Vector(3, 7, 0.5),
+    # Desk/console
+    spawn_mesh("CB_Desk",
+        unreal.Vector(booth_x - 120, booth_y, booth_z + 80),
+        unreal.Vector(3.5, 8, 0.5),
         "Cube", "CommentatorDesk")
 
-    # --- Spark (left seat, hype commentator) ---
-    # A2RobotD body, orange/rust color, mic on desk
-    spawn_mesh("CommentatorBox_Spark_Body",
-        unreal.Vector(booth_x + 50, booth_y - 150, booth_z + 80),
+    # Monitor screens on desk (3 screens showing the match)
+    for idx, m_y in enumerate([-200, 0, 200]):
+        spawn_mesh(f"CB_Monitor_{idx}",
+            unreal.Vector(booth_x - 160, booth_y + m_y, booth_z + 120),
+            unreal.Vector(0.05, 1.5, 0.8),
+            "Cube", "CommentatorMonitor")
+
+    # --- Spark (left seat) ---
+    spawn_mesh("CB_Spark_Body",
+        unreal.Vector(booth_x + 50, booth_y - 180, booth_z + 80),
         unreal.Vector(0.6, 0.4, 1.0),
         "Cube", "SparkNPC")
-    spawn_mesh("CommentatorBox_Spark_Head",
-        unreal.Vector(booth_x + 50, booth_y - 150, booth_z + 170),
+    spawn_mesh("CB_Spark_Head",
+        unreal.Vector(booth_x + 50, booth_y - 180, booth_z + 170),
         unreal.Vector(0.4, 0.4, 0.35),
         "Cube", "SparkNPC")
-    # Spark's mic
-    spawn_mesh("CommentatorBox_Spark_Mic",
-        unreal.Vector(booth_x - 60, booth_y - 150, booth_z + 110),
+    spawn_mesh("CB_Spark_Mic",
+        unreal.Vector(booth_x - 70, booth_y - 180, booth_z + 110),
         unreal.Vector(0.05, 0.05, 0.6),
         "Cylinder", "SparkMic")
-    spawn_mesh("CommentatorBox_Spark_MicHead",
-        unreal.Vector(booth_x - 60, booth_y - 150, booth_z + 140),
+    spawn_mesh("CB_Spark_MicHead",
+        unreal.Vector(booth_x - 70, booth_y - 180, booth_z + 140),
         unreal.Vector(0.12, 0.12, 0.12),
         "Sphere", "SparkMic")
-    # Spark orange glow
-    spawn_light("CommentatorBox_Spark_Glow",
-        unreal.Vector(booth_x + 50, booth_y - 150, booth_z + 120),
+    spawn_light("CB_Spark_Glow",
+        unreal.Vector(booth_x + 50, booth_y - 180, booth_z + 120),
         2000.0, 300.0, NEBULA_ORANGE)
 
-    # --- Crankshaft (right seat, analyst commentator) ---
-    # A2RobotC body, chrome/blue color, clipboard + mic
-    spawn_mesh("CommentatorBox_Crankshaft_Body",
-        unreal.Vector(booth_x + 50, booth_y + 150, booth_z + 80),
+    # --- Crankshaft (right seat) ---
+    spawn_mesh("CB_Crankshaft_Body",
+        unreal.Vector(booth_x + 50, booth_y + 180, booth_z + 80),
         unreal.Vector(0.7, 0.5, 1.1),
         "Cube", "CrankshaftNPC")
-    spawn_mesh("CommentatorBox_Crankshaft_Head",
-        unreal.Vector(booth_x + 50, booth_y + 150, booth_z + 175),
+    spawn_mesh("CB_Crankshaft_Head",
+        unreal.Vector(booth_x + 50, booth_y + 180, booth_z + 175),
         unreal.Vector(0.45, 0.45, 0.4),
         "Cube", "CrankshaftNPC")
-    # Crankshaft's mic
-    spawn_mesh("CommentatorBox_Crankshaft_Mic",
-        unreal.Vector(booth_x - 60, booth_y + 150, booth_z + 110),
+    spawn_mesh("CB_Crankshaft_Mic",
+        unreal.Vector(booth_x - 70, booth_y + 180, booth_z + 110),
         unreal.Vector(0.05, 0.05, 0.6),
         "Cylinder", "CrankshaftMic")
-    spawn_mesh("CommentatorBox_Crankshaft_MicHead",
-        unreal.Vector(booth_x - 60, booth_y + 150, booth_z + 140),
+    spawn_mesh("CB_Crankshaft_MicHead",
+        unreal.Vector(booth_x - 70, booth_y + 180, booth_z + 140),
         unreal.Vector(0.12, 0.12, 0.12),
         "Sphere", "CrankshaftMic")
-    # Crankshaft's clipboard (on desk)
-    spawn_mesh("CommentatorBox_Crankshaft_Clipboard",
-        unreal.Vector(booth_x - 30, booth_y + 200, booth_z + 90),
+    spawn_mesh("CB_Crankshaft_Clipboard",
+        unreal.Vector(booth_x - 30, booth_y + 230, booth_z + 90),
         unreal.Vector(0.25, 0.4, 0.02),
         "Cube", "CrankshaftClipboard")
-    # Crankshaft blue glow
-    spawn_light("CommentatorBox_Crankshaft_Glow",
-        unreal.Vector(booth_x + 50, booth_y + 150, booth_z + 120),
+    spawn_light("CB_Crankshaft_Glow",
+        unreal.Vector(booth_x + 50, booth_y + 180, booth_z + 120),
         2000.0, 300.0, PLANET_ATMO)
 
-    # Booth interior lighting
-    spawn_light("CommentatorBox_Interior",
+    # Booth interior + exterior lighting
+    spawn_light("CB_Interior",
         unreal.Vector(booth_x, booth_y, booth_z + 250),
         3000.0, 600.0, (1.0, 0.95, 0.9))
 
-    # Support pillars (booth is elevated, needs legs)
-    for py_off in [-350, 350]:
-        spawn_mesh(f"CommentatorBox_Leg_{py_off}",
+    # Support pillars
+    for py_off in [-450, 450]:
+        spawn_mesh(f"CB_Leg_{py_off}",
             unreal.Vector(booth_x + 150, booth_y + py_off, booth_z / 2),
-            unreal.Vector(0.4, 0.4, booth_z / 100),
+            unreal.Vector(0.5, 0.5, booth_z / 100),
             "Cylinder", "BoothSupport")
 
-    # "LIVE" sign on booth exterior
-    spawn_mesh("CommentatorBox_LiveSign",
-        unreal.Vector(booth_x - 230, booth_y, booth_z + 280),
+    # Walkway connecting booth to framework
+    spawn_mesh("CB_Walkway",
+        unreal.Vector(ox + HALF_L + 200, booth_y, booth_z - 10),
+        unreal.Vector(3, 3, 0.15),
+        "Cube", "BoothWalkway")
+
+    # LIVE sign
+    spawn_mesh("CB_LiveSign",
+        unreal.Vector(booth_x - 290, booth_y, booth_z + 280),
         unreal.Vector(1.5, 0.5, 0.3),
         "Cube", "LiveSign")
-    spawn_light("CommentatorBox_LiveGlow",
-        unreal.Vector(booth_x - 230, booth_y, booth_z + 290),
+    spawn_light("CB_LiveGlow",
+        unreal.Vector(booth_x - 290, booth_y, booth_z + 290),
         5000.0, 200.0, (1.0, 0.1, 0.1))
 
-    unreal.log("  2G: Commentator box placed (Spark + Crankshaft with mics)")
+    # NM logo on booth exterior wall
+    spawn_mesh("CB_NMLogo",
+        unreal.Vector(booth_x + 260, booth_y, booth_z + 200),
+        unreal.Vector(0.1, 2, 1),
+        "Cube", "NMBrandBooth")
+
+    unreal.log("  2G: Commentator box placed (Spark + Crankshaft + monitors + walkway)")
 
     unreal.log("")
     unreal.log("  NEW ARENAS COMPLETE (7 sub-sections)")
