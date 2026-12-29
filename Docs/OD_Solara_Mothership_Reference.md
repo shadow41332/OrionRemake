@@ -439,10 +439,34 @@ Fixed kiosk display index to item mappings:
 - Max 32 spin-up args, each validated against `^-[A-Za-z][A-Za-z0-9_]*(=[A-Za-z0-9_./:,+-]*)?$`
 - Prevents command injection via Unreal flags (original passed raw args to game command line)
 
+## EOS Matchmaking & Lobby System
+
+### Session Model (Game Servers)
+- Sessions registered via POST /register_server -> EosGatewayServer.UpsertSession()
+- matchmaking.json seed file MUST stay empty in production
+- Session attributes: SERVERNAME_s, ADDRESS_s, PUBLICPORT_s, BUILDUNIQUEID_l, BANTICHEATPROTECTED_b, BISDEDICATED_b, IMGUIPORT_s
+- Filter criteria: key/op/value with maxResults (default 100)
+- Player tracking: publicPlayers[], privatePlayers[], totalPlayers, openPublicPlayers
+
+### Lobby Model (Player Lobbies)
+- Bucket: "main" (default)
+- Max public players: 10 (default)
+- Platform ID: 4000 = "other" (default)
+- Per-member data: platformId, platform string, custom data Dict
+- Lock token: issued at create, echoed on every mutating frame
+- Owner migration supported (allowMigration: true default)
+- Settings: allowJoinInProgress, shouldAdvertise, allowReadById, allowJoinViaPresence, allowConferenceRoom, checkSanctions, rejoinAfterKick="open"
+- Platforms filter: allowType ("any" default), allowedPlatformIds[]
+
+### WebSocket Protocol
+- Lobby WS: bearer auth extracts PUID, path detected by IsLobbyPath
+- STOMP WS: /notifications/v1/{id}/connect, STOMP 1.2 protocol
+- RTC voice: LiveKit HS256 JWT, room "lobby-{lobbyId}", 6hr expiry
+
 ## Internal Packages
 - **ares/** (~50 files): Dashboard server (34KB), handlers (25KB), scoped tokens (20KB), spec levels (14KB), sandbox proxy (9KB), auth (8KB), netvar overrides (8KB), gaia (8KB), DTOs (7KB), notify (7KB), match results (7KB), users admin (6KB), fuzzysharp search (11KB), hardening (5KB), drafter perms (5KB), util (5KB), audit (4KB), titledata (4KB), boards (3KB), mutes (3KB), district pops (3KB), drafters (3KB), grants (2KB), station ACL (2KB), fleet (2KB), server tokens (2KB), gamebans (2KB), questrewards (1.9KB), program (361B), plus models/, assets/, testdata/
 - **halcyonsocket/** (7 files + tests): watchdog (24KB), agenthub (14KB), server (12KB), agenthub_security (8KB), security (6KB), netcompat (7KB), models (3KB)
-- **eos/** (6 files + subfolders): websocket (7.5KB), observability (6.7KB), stomp (5.2KB), netcompat (4.8KB), wsserver (2.3KB), rtc (1.3KB), plus responses/, models/, testdata/
+- **eos/** (6 files + subfolders): websocket (7.5KB), observability (6.7KB), stomp (5.2KB), netcompat (4.8KB), wsserver (2.3KB), rtc (1.3KB); models/: matchmaking (5.5KB), lobby (6.3KB), dict (4.4KB), misc (4KB); responses/: matchmaking.json (seed, empty), default_endpoints.json (26KB), custom_endpoints.json (26KB)
 - **docdb/**: LiteDB Go port (codec 11KB, database 8KB, collection 7.5KB, snapshot 6.5KB, bytedata 4.7KB, import 3KB)
 - **serverid/**: Per-server identity token system (issue, revoke, validate)
 - Other: host, pak, secrets, logging, snapshot, stj (System.Text.Json mutable tree port 7.4KB), di, dotnet (DateTime/GUID/C# compat), hosting (HTTP server framework)
