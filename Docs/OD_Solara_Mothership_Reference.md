@@ -212,10 +212,126 @@ Fixed kiosk display index to item mappings:
 - **bundle:** Klaus Breaker set (Helmet/Shoulder/Arms/Chest/Color/Badge)
 - **christmas-rotation:** Circuit Spryte set + PepperMatrix (free at CLB kiosk 42 only)
 
-## Internal Packages (not fully read, infrastructure)
-- **ares/** (~50 files): Dashboard server, station DB, spec levels, game server fleet, match results, drafters, notifications, sandbox proxy, netvar overrides, audit logging, dashboard auth/hardening/grants/gamebans/users
-- **halcyonsocket/** (~10 files): WebSocket server, STOMP protocol, RTC, observability, netcompat, models, security, watchdog (24KB)
-- **docdb/**: LiteDB Go port (collection, database, codec, bytedata, import, snapshot_support)
+## Dashboard Server (Ares, port 8080)
+- Ports AUnrealFeatures.Ares/Servers/DashboardServer.cs
+- Meta SSO via auth.oculus.com (Meta Org ID: 1458804674917108)
+- API key signing: HMAC-SHA256 with literal key "astra-api-key-secret"
+- Global admin role: `__global_admin__`
+- Station config broadcast: fleet-wide via `?fleet=1`
+
+### Dashboard Routes (all /api/* gated by DashboardAuthPreprocessor)
+- `GET /` - Dashboard HTML (embedded)
+- `GET /auth/login` - Meta SSO redirect
+- `GET /auth/meta` - SSO callback capture
+- `GET/POST/DELETE /api/stations/*` - Station CRUD, config, whitelist, board upload
+- `GET/POST/DELETE /api/stations/{id}/deployments` - Deployment management
+- `POST /api/stations/{id}/spinup` - Spin up game server on agent box
+- `GET/POST/DELETE /api/stations/{id}/events` - Station events
+- `GET/POST/DELETE /api/stations/{id}/roles/*` - Role management
+- `POST/DELETE /api/stations/{id}/users/{id}/roles/{id}` - Role assignment
+- `POST/PATCH /api/users/{id}/ban|unban` - Ban/unban
+- `GET /api/users` - 50 most recent users
+- `GET /api/users/search` - Paged user search (Solara)
+- `POST/DELETE /api/users/{id}/grant_admin` - Grant/revoke admin
+- `GET/PUT /api/users/{id}/global_permissions` - User global perms (Solara)
+- `GET/PUT /api/users/{id}/inventory` - View/grant/revoke items (Solara)
+- `GET /api/netvars/dumps|dump` - Netvar dump viewer
+- `GET/PATCH/DELETE /api/spec/levels/*` - Spec editor saved levels
+- `GET/POST /api/stations/{id}/gaia/play` - GAIA announcer system (Solara)
+- `GET/POST /api/stations/{id}/notify` - In-game notifications (Solara)
+- `GET/POST/DELETE /api/mutes/*` - Voice mute management (Solara)
+- `GET/PUT/DELETE /api/titledata/*` - Title data admin (Solara)
+- `GET/POST/DELETE /api/scoped-tokens/*` - Scoped access tokens (Solara)
+- `GET/PUT/DELETE /api/anonymous-names` - Anonymous name generator (Solara)
+- `GET /api/sandbox/objects` - Sandbox content viewer (Solara)
+- `GET/POST /api/audit` - Dashboard audit log (Solara)
+- `GET/POST/DELETE /api/server-tokens/*` - Per-server tokens (Solara)
+- `GET/POST /api/game_bans/*` - Game bans (Solara)
+- `GET /api/sessions` - EOS sessions
+- `GET /api/telemetry` - Telemetry events
+- `GET /api/ws-clients` - WebSocket client monitor
+- `GET /api/agents` - Connected allocator agents
+- `GET /api/stats` - Dashboard stats
+
+### Board Upload System
+- `POST /api/stations/{id}/board?key=<slot>` - Upload image (8MB max, png/jpg/gif/webp)
+- Board config keys: BoardTextureUrl1/2/11, ShuttlePosterUrl, ShuttleUrl4-6
+- Served from BOARD_PUBLIC_BASE env var (default: http://209.126.2.136:78)
+- Station whitelist: `acl.whitelist` key, comma-separated usernames
+
+## Game Server Allocator (HalcyonSocket)
+
+### Ports
+- **HTTP control:** 9095 (admin-gated)
+- **TCP agent hub:** 9100 (raw TCP, newline-delimited JSON)
+
+### HalcyonAllocatorAgent Protocol
+- Agents connect to TCP port 9100 (the "Agent Hub")
+- Each agent represents a physical/virtual "box" that runs game server processes
+- Agents report: box name, capacity, running count
+- Agents send: hello, spunup, exited, probe_result messages
+- Server sends: spinup, probe, kill messages
+
+### Spin-Up Flow
+1. Dashboard POST /api/stations/{id}/spinup (or POST /spinup direct)
+2. Server picks agent (least-loaded box, or named box)
+3. Mints unique deployment ID + per-server identity token (SEC-SID)
+4. Sends JSON spinup command to agent over TCP
+5. Agent launches game server with injected DLL
+6. Game server self-registers via /register_server
+7. PendingNames/PendingStations map deployment ID to station
+
+### Server Token Security (SEC-SID)
+- Each game server gets unique token at spin-up: `-ServerApiKey=<token> -DashboardApiKey=<token>`
+- Token bound to: deployment ID, station ID, box name
+- Revoked on: server exit, watchdog restart, server stop, give-up
+- Replaces static API key (deprecated SOLARA_STATIC_SERVER_KEY)
+
+## Server Watchdog
+
+### Decision Engine
+- Evaluates every 10s (HALCYON_WD_TICK_MS)
+- Three certain verdicts trigger restart:
+  1. **process-exited** - Agent confirms process terminated
+  2. **engine-frozen** - Heartbeats arrive but no UFunction dispatch for 90s
+  3. **silent** - Agent confirms alive, box online, but no heartbeat for 180s
+
+### Timing Constants (env-overridable)
+- Heartbeat grace: 60s (HALCYON_WD_HB_GRACE_MS)
+- Freeze dispatch: 90s (HALCYON_WD_FREEZE_MS)
+- Silent timeout: 180s (HALCYON_WD_SILENT_MS)
+- Startup grace: 300s / 5min (HALCYON_WD_STARTUP_MS)
+- Cooldown after action: 180s (HALCYON_WD_COOLDOWN_MS)
+- Max restarts: 3 (HALCYON_WD_MAX_RESTARTS)
+- Restart window: 30min (HALCYON_WD_WINDOW_MS)
+- Game heartbeat interval: 5s (from DLL kHeartbeatMs)
+
+### Restart Behavior
+- Reuses SAME deployment ID (register_server upserts)
+- Circuit breaker: 3 restarts in 30min = "GIVING UP" (retired)
+- Kill first, ALWAYS (frozen server still owns game port)
+- TakeDeploymentOffline hook drops EOS session + marks DB offline
+- Probe handshake: asks agent "is this pid alive?" before silent verdict
+
+### Adoption
+- Servers the watchdog didn't launch can be adopted via heartbeat
+- Asks all connected boxes "which one runs this pid?"
+- Adopts only on a single claim (refuses if multiple boxes claim same pid)
+
+## GAIA Announcer System (Solara)
+- Game server DLL reports Wwise events loaded (POST /v1/deployments/{id}/gaia/events)
+- Dashboard can queue events for play (POST /api/stations/{id}/gaia/play)
+- Game server polls GET /v1/deployments/{id}/gaia/next (FIFO queue, max 20)
+- Plays through UA2AnnouncementManagerComponent::Broadcast_PlayAnnouncementEvent (reliable NetMulticast)
+- Event lists persisted in DB; dead deployment lists pruned
+- "!report" signal asks DLL to re-report if backend lost the list
+- Players who turned off "Play GAIA" in settings won't hear it
+
+## Internal Packages
+- **ares/** (~50 files): Dashboard server (34KB), handlers (25KB), scoped tokens (20KB), spec levels (14KB), sandbox proxy (9KB), auth (8KB), netvar overrides (8KB), gaia (8KB), DTOs (7KB), notify (7KB), match results (7KB), users admin (6KB), fuzzysharp search (11KB), hardening (5KB), drafter perms (5KB), util (5KB), audit (4KB), titledata (4KB), boards (3KB), mutes (3KB), district pops (3KB), drafters (3KB), grants (2KB), station ACL (2KB), fleet (2KB), server tokens (2KB), gamebans (2KB), questrewards (1.9KB), program (361B), plus models/, assets/, testdata/
+- **halcyonsocket/** (~13 files): watchdog (24KB), agenthub (14KB), server (12KB), agenthub_security (8KB), websocket (7KB), security (6KB), netcompat (6KB), observability (6KB), stomp (5KB), models (3KB), rtc (1.3KB), plus test files and models/, responses/, testdata/
+- **docdb/**: LiteDB Go port (codec 11KB, database 8KB, collection 7.5KB, snapshot 6.5KB, bytedata 4.7KB, import 3KB)
 - **eos/**: EOS Gateway (responses, models, testdata)
 - **hosting/**: HTTP server framework
-- Other: host, pak, secrets, serverid, logging, snapshot, stj (System.Text.Json), di, dotnet
+- **serverid/**: Per-server identity token system (issue, revoke, validate)
+- Other: host, pak, secrets, logging, snapshot, stj (System.Text.Json mutable tree port 7.4KB), di, dotnet (DateTime/GUID/C# compat)
