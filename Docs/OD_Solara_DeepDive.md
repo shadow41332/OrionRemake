@@ -1,7 +1,8 @@
 # OD Solara Backend Deep Dive
-## EOS Gateway, HalcyonSocket, Ares Dashboard
+## Complete Server Architecture Reference
 
 Extracted from rianfuller3's Go port of the OD backend (Halcyon/Solara).
+All game-relevant source files read. See also: OD_DllMain50451_Reference.md for the C++ game server DLL.
 
 ---
 
