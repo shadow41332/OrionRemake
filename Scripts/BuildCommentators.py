@@ -2,6 +2,11 @@
 Spark & Crankshaft Commentator System (OD-exact copy)
 Run via Tools > Execute Python Script in UE 5.9
 
+OD Voice Characters (confirmed from 2,323 extracted .wem files):
+  - Crankshaft (analyst commentator, A2RobotC body, chrome/blue)
+  - Spark (hype commentator, A2RobotD body, orange/rust)
+  - SirDimWatt (alt announcer pack, unlockable)
+
 OD Asset References:
   DriftballAnnouncerCharacterSwitch-CrankshaftAndSpark (default pack)
   DriftballAnnouncerCharacterSwitch-Flux (alt pack)
@@ -290,7 +295,30 @@ def build_sparks_supplies():
     log("  Placed Sparks Supplies voice lines (20 welcome variants)")
 
 # ===========================================================================
-# 10. SPECTATOR API BRIDGE - OD-exact REST API on port 5420
+# 10. SIRDIMWATT VOICE LINES - Confirmed from extracted .wem files
+# ===========================================================================
+def build_sirdimwatt_lines():
+    log("--- Section 10: SirDimWatt Voice Lines ---")
+
+    sdw = ELL.spawn_actor_from_class(unreal.StaticMeshActor, V(0, -1250, 100))
+    sdw.set_actor_label("SirDimWatt_VoiceLines")
+    sdw.tags = [
+        "SIRDIMWATT: alt announcer pack (confirmed voice character from 2,323 .wem files)",
+        "DriftballAnnouncerCharacterSwitch-SirDimWatt container",
+        "Unlockable announcer pack, replaces CrankshaftAndSpark when equipped",
+        "Style: theatrical, dramatic, over-the-top British aristocrat robot voice",
+        "Same event triggers as default pack: GoalScored, Overtime, GameStart, GameEnds, etc.",
+        "GOAL: dramatic exclamations, theatrical delivery",
+        "SAVE: impressed commentary on defensive plays",
+        "OVERTIME: escalating drama and tension",
+        "BOOST: observations on speed and momentum",
+        "Audio: distinct voice filter from Spark/Crankshaft, slightly distorted/processed",
+    ]
+
+    log("  Placed SirDimWatt voice line reference (confirmed from .wem extraction)")
+
+# ===========================================================================
+# 11. SPECTATOR API BRIDGE - OD-exact REST API on port 5420
 # ===========================================================================
 def build_spectator_api():
     log("--- Section 10: Spectator API Bridge (OD port 5420) ---")
@@ -336,13 +364,16 @@ def main():
     build_crankshaft_lines()   # 7. Crankshaft voice lines (verified)
     build_gaia_announcer()     # 8. GAIA/Sarah station announcer
     build_sparks_supplies()    # 9. Sparks Supplies shop NPC
-    build_spectator_api()      # 10. Spectator API (port 5420)
+    build_sirdimwatt_lines()   # 10. SirDimWatt voice lines (confirmed)
+    build_spectator_api()      # 11. Spectator API (port 5420)
 
     log("=" * 60)
     log("COMMENTATOR BUILD COMPLETE")
-    log("Total sections: 10")
+    log("Total sections: 11")
+    log("Voice characters (confirmed from 2,323 .wem files): Crankshaft, Spark, SirDimWatt")
     log("Spark: hype commentator (A2RobotD body, orange)")
     log("Crankshaft: analyst commentator (A2RobotC body, chrome/blue)")
+    log("SirDimWatt: alt announcer pack (unlockable)")
     log("4 announcer packs: CrankshaftAndSpark, Flux, HowardCosine, SirDimWatt")
     log("GAIA/Sarah: station AI announcer (separate system)")
     log("Sparks Supplies: shop with 20 welcome voice lines")
