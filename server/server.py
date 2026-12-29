@@ -421,8 +421,19 @@ def log_audit(action, admin="system", target="", details=""):
     })
 
 
+FACE_FACE_ITEMS = [
+    "BadgeFaceFace", "WearableAntennaFaceFace", "WearableAntennaJackOFaceFace",
+    "EyesBlinkFaceFace", "WearableHelmetFaceFace", "PatternFaceFaceHearts",
+    "ColorPresetFaceFaceHearts",
+]
+
+
 def default_cosmetics():
-    return [c["item_id"] for c in ALL_COSMETICS if c.get("is_default")]
+    defaults = [c["item_id"] for c in ALL_COSMETICS if c.get("is_default")]
+    for ff in FACE_FACE_ITEMS:
+        if ff not in defaults:
+            defaults.append(ff)
+    return defaults
 
 
 def all_cosmetics():
