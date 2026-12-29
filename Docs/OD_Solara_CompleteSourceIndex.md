@@ -1,7 +1,7 @@
 # OD Solara Complete Source Index
 
-**Total files read: 85 Go source files + specedit.h (9324 lines) + 3 Server/ C++ headers**
-**All mothership (32), ares (30), eos (6), halcyonsocket (5), docdb (6), and hosting (6) source files fully read.**
+**Total files read: 104 Go source files + specedit.h (9324 lines) + 3 Server/ C++ headers**
+**All internal packages fully read: mothership (32), ares (30), eos (6), halcyonsocket (5), docdb (6), hosting (6), secrets (1), serverid (2), logging (1), stj (3), dotnet (2), di (1), snapshot (4), host (5), pak (6).**
 
 ## Package: mothership (Halcyon API port, :90)
 
@@ -222,9 +222,78 @@ Collections: players, sessions, bans, mutes, reports, shared_groups, titles, env
 | storage_container.go | 249 | StorageContainerProcessor: file storage with metadata.json, container CRUD endpoints, download/upload/delete (note: upload/delete broken in original due to JsonElement cast bug, preserved verbatim) |
 | static_files.go | 115 | StaticFilesProcessor: file serving with extension lookup, index file fallback, MimeType map (40+ MIME types) |
 
+## Package: secrets (Credential Management)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| secrets.go | 76 | Env-first credential loader. Lookup: SOLARA_<NAME> env var, then config/legacy-secrets.env (KEY=VALUE). 10 known secrets: JWT_SECRET, META_APP_SECRET, AUTOMATION_KEY, SERVER_API_KEY, ServerMasterKey, QUEST_APP_SECRET, TURN_SECRET, RTC_API_KEY, RTC_API_SECRET, PRODUCTION_DB_PASSWORD. Missing() reports unconfigured. |
+
+## Package: serverid (Per-Server Identity Tokens, SEC-SID)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| serverid.go | 460 | Token store: sst1_ prefix + 32 random bytes (base64url), only SHA-256 hash stored. Two kinds: "server" (bound to deployment ID) and "agent" (bound to box name). Sliding idle expiry + absolute expiry. Issue/Validate/Revoke/RevokeDeployment/Prune/List. Default TTLs: server 24h idle/30d max, agent 30d idle/365d max. Env-tunable via SOLARA_SERVER_TOKEN_IDLE_HOURS/MAX_DAYS. |
+| policy.go | 92 | Strict mode (SOLARA_REQUIRE_SERVER_TOKENS=1): rejects static shared keys, requires per-server tokens. StaticKeyAllowed: deprecation warnings rate-limited 1/hr/route. TokenFromHeaders: checks x-server-api-key then x-api-key headers. |
+
+## Package: logging (Serilog Port)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| logging.go | 143 | Serilog reproduction: console + daily rolling file sinks. Per-bucket Logger (Debug/Information/Warning/Error/Fatal). Serilog message template rendering with :lj semantics. Rolling file with sequence numbering. Main = global "Main" bucket. |
+
+## Package: stj (System.Text.Json Port)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| element.go | 574 | JsonElement/JsonDocument reproduction: ValueKind enum (Undefined/Object/Array/String/Number/True/False/Null), case-sensitive GetProperty, TryGetProperty (last-wins), GetString/GetBoolean/GetInt32/GetInt64/GetDouble, EnumerateObject/Array, GetRawText. Full JSON parser with UTF-16 surrogate support. |
+| encode.go | 413 | Marshal/MustMarshal/MarshalString: struct -> JSON with PascalCase field names, Marshaler interface, Raw type for pre-encoded JSON, Obj (ordered object via KV pairs), O() builder. Field cache with JsonPropertyName/JsonIgnore tags. WriteString with \uXXXX escaping. |
+| decode.go | 309 | Unmarshal/FromElement/MustUnmarshal: JSON -> struct, case-sensitive by default (CaseInsensitive option), AllowReadingFromString for numbers. DateTime deserialization via dotnet.ParseSTJ. Unknown properties ignored. |
+
+## Package: dotnet (.NET Compatibility Layer)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| datetime.go | 293 | System.DateTime reproduction: 100ns ticks since 0001-01-01, Kind (Unspecified/Utc/Local), FromTicks/FromTime/UtcNow/Now, Add/Sub/Compare, ToString() with format strings, ParseSTJ for System.Text.Json round-trip format. Ticks constants: TicksPerMillisecond=10000, unixEpochTicks=621355968000000000. |
+| misc.go | 164 | .NET primitives: Exception type (Type+Message), Throw (panic), NewGuid/NewGuidN/FormatGuid/TryParseGuid, CreateRandomString, RandomNext, ObjectId (LiteDB 12-byte: timestamp+machine+pid+increment), FormatDouble/FormatSingle (.NET shortest round-trip), FormatBool ("True"/"False"). |
+
+## Package: di (Dependency Injection)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| di.go | 153 | DependencyInjection port: singletons only, first-registration-wins, eager init in registration order. Builder/CompositeProvider/ServiceHost. Known quirk: HasCtorParams + pre-built impl = Instance stays nil (affects AstraDatabaseManager, servers use static Program.Database instead). |
+
+## Package: snapshot (Point-in-Time Database Backup)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| snapshot.go | 343 | Create/CreateOffline: SHA-256 hashed files, manifest.json (solara-snapshot/1 format), .meta sidecar copy, optional EOS sessions.json/lobbies.json capture. Labels: "keep" and "pre-restore" are prune-protected. |
+| verify.go | 267 | Verify: file hashes against manifest, bbolt structural check, document count comparison, password validation. VerifyResult cached in verify.json. List/Resolve/Prune helpers. |
+| scheduler.go | 146 | Automatic snapshots: startup + periodic (default 6h via SOLARA_SNAPSHOT_INTERVAL_HOURS), prune to keep (default 28 via SOLARA_SNAPSHOT_KEEP). Each snapshot is verified immediately. Errors logged, never fatal. |
+| restore.go | 230 | Restore: safety snapshot of live DB first (pre-restore label), then copy-and-verify from snapshot dir. Checks DB not in use (ErrInUse). Replaces .solara.db + .meta + optional EOS files. |
+
+## Package: host (Process Host / Main Entry)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| host.go | 280 | Main entry point port (Program.Main + HostApplication). Build(): ModuleInitialize, open database (production.solara.db), register 18 CLR type names for collection compatibility, wire DI (di.ServiceHost), hook TakeDeploymentOffline -> serverid.RevokeDeployment + ares.TakeDeploymentOffline. Run/Shutdown lifecycle. |
+| snapshots.go | 55 | StartSnapshotScheduler: wires snapshot.Scheduler to database + EOS directory. DatabasePath/DatabasePasswordFor helpers. |
+| module_initialization.go | 28 | ModuleInitialize: optional self-elevation (MOTHERSHIP_SELF_ELEVATE=1), init Main logger. |
+| elevate_windows.go | 25 | Windows: ShellExecute "runas" verb for privilege escalation. |
+| elevate_unix.go | 29 | Unix: sudo re-exec for privilege escalation. |
+
+## Package: pak (UE4/5 PAK File Reader/Writer)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| v11.go | 722 | PAK v10/v11 (UE 4.26+/UE5) index parser: primary index, path hash index (FNV64), full directory index. Encoded entries with compression method (6-bit), block count, encryption flag. Round-trip faithful (re-serializing reproduces original bytes). |
+| save.go | 503 | Safe replace pipeline: write tmp, verify SHA-256, backup original (.original + timestamped .bak-*), atomic swap. DefaultKeepBackups=10. Restore from backup. ErrFileInUse detection. |
+| rebuild.go | 395 | Stream-copy rebuild: replace entry data while preserving pak structure. Oodle recompression support (Kraken codec). v11 index rewrite with new offsets. Physical order preservation. |
+| verify.go | 273 | Full pak verification: footer sanity, index hash, per-entry SHA-1 (skips encrypted), optional source comparison (unchanged entries must be byte-identical). |
+| writer.go | 128 | WriteNew: creates v8 paks (legacy index, 5 compression slots) for testing. |
+| writer11.go | 187 | writeNewV11: creates v11 paks with primary + path hash + full directory indexes for testing. |
+
 ### Remaining Unread Files
-- **Test files** (~20 _test.go files): Lower priority, test coverage for all above systems
-- **Internal packages:** host (process host), pak (PAK reader), secrets (env/file secrets), serverid (token identity), logging, snapshot, stj (JSON), di (dependency injection), dotnet (.NET compat)
+- **Test files** (~20 _test.go files across all packages)
 - **EOS sub-packages:** responses/, models/ (EOS SDK type definitions)
 - **web/ folder:** Next.js dashboard frontend
 - **cmd/ folder:** CLI entry points
