@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comp Build Ranked Badges</title>
+<meta name="claude:search" content="Orion Drift comp build ranked tier badge icons. Seven tiers: Dirt, Stone, Shine, Elite, Legend, All Star, Top 50. Each tier has three divisions. Game rank emblems for competitive Driftball.">
+<style>
+:root {
+  --bg: #1a1a2e;
+  --bg2: #16213e;
+  --text: #e0e0e0;
+  --text-dim: #888;
+  --dirt: #C4956A;
+  --dirt-dark: #8B6440;
+  --stone: #B0B8C4;
+  --stone-dark: #7A8494;
+  --shine: #E8C840;
+  --shine-dark: #B89A20;
+  --elite: #6ECFCF;
+  --elite-dark: #3A9999;
+  --legend: #9B6DBF;
+  --legend-dark: #6B3D8F;
+  --allstar: #E0607E;
+  --allstar-dark: #B03050;
+  --top50: #D4C06A;
+  --top50-dark: #A09040;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 32px 16px; }
+h1 { text-align: center; font-size: 28px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; margin-bottom: 8px; }
+.subtitle { text-align: center; color: var(--text-dim); font-size: 14px; margin-bottom: 40px; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 16px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+@media (max-width: 800px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 500px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+.tier-header {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  padding-bottom: 8px;
+}
+.badge-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 4px;
+  border-radius: 12px;
+  background: var(--bg2);
+  transition: transform 0.15s;
+}
+.badge-cell:hover { transform: scale(1.06); }
+.badge-cell svg { width: 100px; height: 100px; }
+.div-label { font-size: 11px; color: var(--text-dim); letter-spacing: 1px; }
+.section-label {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-dim);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-top: 16px;
+  border-top: 1px solid #ffffff10;
+  padding-top: 16px;
+}
+</style>
+</head>
+<body>
+<h1>Comp Build Ranks</h1>
+<p class="subtitle">Null Meridian Interactive</p>
+
+<div class="grid">
+  <div class="tier-header" style="color:var(--dirt)">Dirt</div>
+  <div class="tier-header" style="color:var(--stone)">Stone</div>
+  <div class="tier-header" style="color:var(--shine)">Shine</div>
+  <div class="tier-header" style="color:var(--elite)">Elite</div>
+  <div class="tier-header" style="color:var(--legend)">Legend</div>
+  <div class="tier-header" style="color:var(--allstar)">All Star</div>
+  <div class="tier-header" style="color:var(--top50)">Top #50</div>
+
+  <div class="section-label">Division III</div>
+
+  <!-- DIRT Div 3 - small rock -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id="dirtG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#D4A878"/><stop offset="100%" stop-color="#8B6440"/></linearGradient>
+      </defs>
+      <polygon points="50,25 72,38 68,65 50,75 32,65 28,38" fill="url(#dirtG)" stroke="#6B4420" stroke-width="1.5"/>
+      <polygon points="50,25 72,38 50,48 28,38" fill="#D4A878" opacity="0.4"/>
+      <line x1="50" y1="48" x2="50" y2="75" stroke="#6B4420" stroke-width="0.8" opacity="0.4"/>
+      <line x1="50" y1="48" x2="68" y2="65" stroke="#6B4420" stroke-width="0.5" opacity="0.3"/>
+      <line x1="50" y1="48" x2="32" y2="65" stroke="#6B4420" stroke-width="0.5" opacity="0.3"/>
+    </svg>
+    <span class="div-label">DIV III</span>
+  </div>
+
+  <!-- STONE Div 3 - small cube -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id="stoneG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#C8D0DC"/><stop offset="100%" stop-color="#7A8494"/></linearGradient>
+      </defs>
+      <polygon points="50,28 72,40 72,64 50,76 28,64 28,40" fill="url(#stoneG)" stroke="#5A6474" stroke-width="1.5"/>
+      <polygon points="50,28 72,40 50,52 28,40" fill="#D8E0EC" opacity="0.35"/>
+      <polygon points="50,52 72,40 72,64 50,76" fill="#7A8494" opacity="0.3"/>
+      <line x1="50" y1="52" x2="50" y2="76" stroke="#5A6474" stroke-width="1" opacity="0.5"/>
+    </svg>
+    <span class="div-label">DIV III</span>
+  </div>
+
+  <!-- SHINE Div 3 - small star -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id="shineG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F0D860"/><stop offset="100%" stop-color="#B89A20"/></linearGradient>
+      </defs>
+      <polygon points="50,20 56,40 78,40 60,54 68,74 50,62 32,74 40,54 22,40 44,40" fill="url(#shineG)" stroke="#A08810" stroke-width="1.5"/>
+      <polygon points="50,20 56,40 44,40" fill="#FFF8C0" opacity="0.3"/>
+    </svg>
+    <span class="div-label">DIV III</span>
+  </div>
+
+  <!-- ELITE Div 3 - small shield -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id="eliteG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8EEFEF"/><stop offset="100%" stop-color="#3A9999"/></linearGradient>
+      </defs>
+      <path d="M50,22 L74,34 L74,56 L50,78 L26,56 L26,34 Z" fill="url(#eliteG)" stroke="#2A7979" stroke-width="1.5"/>
+      <path d="M50,22 L74,34 L50,46 L26,34 Z" fill="#B0FFFF" opacity="0.25"/>
+      <line x1="50" y1="46" x2="50" y2="78" stroke="#2A7979" stroke-width="0.8" opacity="0.4"/>
+    </svg>
+    <span class="div-label">DIV III</span>
+  </div>
+
+  <!-- LEGEND Div 3 - small crown -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id="legendG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#BB8DDF"/><stop offset="100%" stop-color="#6B3D8F"/></linearGradient>
+      </defs>
+      <path d="M25,65 L30,35 L40,50 L50,28 L60,50 L70,35 L75,65 Z" fill="url(#legendG)" stroke="#4B1D6F" stroke-width="1.5"/>
+      <rect x="25" y="65" width="50" height="8" rx="2" fill="url(#legendG)" stroke="#4B1D6F" stroke-width="1"/>
+      <circle cx="40" cy="42" r="2" fill="#E0C0FF" opacity="0.5"/>
+      <circle cx="50" cy="30" r="2.5" fill="#E0C0FF" opacity="0.6"/>
+      <circle cx="60" cy="42" r="2" fill="#E0C0FF" opacity="0.5"/>
+    </svg>
+    <span class="div-label">DIV III</span>
+  </div>
+
+  <!-- ALL STAR Div 3 - small star -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id="allstarG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F0809E"/><stop offset="100%" stop-color="#B03050"/></linearGradient>
+      </defs>
+      <polygon points="50,18 57,38 78,38 62,52 68,72 50,60 32,72 38,52 22,38 43,38" fill="url(#allstarG)" stroke="#901030" stroke-width="1.5"/>
+      <polygon points="50,18 57,38 43,38" fill="#FFB0C0" opacity="0.3"/>
+    </svg>
+    <span class="div-label">DIV III</span>
+  </div>
+
+  <!-- TOP 50 Div 3 -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id="top50G" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E8D880"/><stop offset="100%" stop-color="#A09040"/></linearGradient>
+      </defs>
+      <polygon points="50,18 68,26 78,44 78,60 68,78 50,86 32,78 22,60 22,44 32,26" fill="url(#top50G)" stroke="#807020" stroke-width="1.5"/>
+      <polygon points="50,18 68,26 78,44 50,52 22,44 32,26" fill="#F8F0C0" opacity="0.2"/>
+      <text x="50" y="58" text-anchor="middle" font-size="22" font-weight="800" fill="#1a1a2e" font-family="system-ui">50</text>
+    </svg>
+    <span class="div-label">DIV III</span>
+  </div>
+
+  <div class="section-label">Division II</div>
+
+  <!-- DIRT Div 2 - medium rock with side stones -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,20 75,35 72,65 50,78 28,65 25,35" fill="url(#dirtG)" stroke="#6B4420" stroke-width="1.5"/>
+      <polygon points="50,20 75,35 50,48 25,35" fill="#D4A878" opacity="0.4"/>
+      <line x1="50" y1="48" x2="50" y2="78" stroke="#6B4420" stroke-width="0.8" opacity="0.4"/>
+      <ellipse cx="22" cy="68" rx="8" ry="6" fill="url(#dirtG)" stroke="#6B4420" stroke-width="1"/>
+      <ellipse cx="78" cy="68" rx="8" ry="6" fill="url(#dirtG)" stroke="#6B4420" stroke-width="1"/>
+    </svg>
+    <span class="div-label">DIV II</span>
+  </div>
+
+  <!-- STONE Div 2 - cube with side cubes -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,24 75,38 75,62 50,76 25,62 25,38" fill="url(#stoneG)" stroke="#5A6474" stroke-width="1.5"/>
+      <polygon points="50,24 75,38 50,52 25,38" fill="#D8E0EC" opacity="0.35"/>
+      <polygon points="50,52 75,38 75,62 50,76" fill="#7A8494" opacity="0.3"/>
+      <rect x="12" y="62" width="12" height="12" rx="2" fill="url(#stoneG)" stroke="#5A6474" stroke-width="1" transform="rotate(-10 18 68)"/>
+      <rect x="76" y="62" width="12" height="12" rx="2" fill="url(#stoneG)" stroke="#5A6474" stroke-width="1" transform="rotate(10 82 68)"/>
+    </svg>
+    <span class="div-label">DIV II</span>
+  </div>
+
+  <!-- SHINE Div 2 - bigger star with sparkles -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,15 58,38 82,38 63,54 70,76 50,62 30,76 37,54 18,38 42,38" fill="url(#shineG)" stroke="#A08810" stroke-width="1.5"/>
+      <polygon points="50,15 58,38 42,38" fill="#FFF8C0" opacity="0.3"/>
+      <polygon points="20,22 23,28 26,22 23,16" fill="#F0D860" opacity="0.6"/>
+      <polygon points="80,22 83,28 86,22 83,16" fill="#F0D860" opacity="0.6"/>
+    </svg>
+    <span class="div-label">DIV II</span>
+  </div>
+
+  <!-- ELITE Div 2 - shield with tabs -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <path d="M50,18 L78,32 L78,58 L50,82 L22,58 L22,32 Z" fill="url(#eliteG)" stroke="#2A7979" stroke-width="1.5"/>
+      <path d="M50,18 L78,32 L50,46 L22,32 Z" fill="#B0FFFF" opacity="0.25"/>
+      <line x1="50" y1="46" x2="50" y2="82" stroke="#2A7979" stroke-width="0.8" opacity="0.4"/>
+      <rect x="14" y="40" width="8" height="14" rx="3" fill="url(#eliteG)" stroke="#2A7979" stroke-width="1"/>
+      <rect x="78" y="40" width="8" height="14" rx="3" fill="url(#eliteG)" stroke="#2A7979" stroke-width="1"/>
+    </svg>
+    <span class="div-label">DIV II</span>
+  </div>
+
+  <!-- LEGEND Div 2 - bigger crown with platform -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <path d="M22,62 L28,30 L40,48 L50,22 L60,48 L72,30 L78,62 Z" fill="url(#legendG)" stroke="#4B1D6F" stroke-width="1.5"/>
+      <rect x="20" y="62" width="60" height="10" rx="3" fill="url(#legendG)" stroke="#4B1D6F" stroke-width="1"/>
+      <rect x="30" y="72" width="40" height="6" rx="2" fill="#6B3D8F" stroke="#4B1D6F" stroke-width="0.8"/>
+      <circle cx="40" cy="40" r="2.5" fill="#E0C0FF" opacity="0.6"/>
+      <circle cx="50" cy="24" r="3" fill="#E0C0FF" opacity="0.7"/>
+      <circle cx="60" cy="40" r="2.5" fill="#E0C0FF" opacity="0.6"/>
+    </svg>
+    <span class="div-label">DIV II</span>
+  </div>
+
+  <!-- ALL STAR Div 2 - star with side stars -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,15 58,36 80,36 63,50 70,72 50,58 30,72 37,50 20,36 42,36" fill="url(#allstarG)" stroke="#901030" stroke-width="1.5"/>
+      <polygon points="50,15 58,36 42,36" fill="#FFB0C0" opacity="0.3"/>
+      <polygon points="18,60 21,66 24,60 21,54" fill="#E0607E" opacity="0.7"/>
+      <polygon points="82,60 85,66 88,60 85,54" fill="#E0607E" opacity="0.7"/>
+    </svg>
+    <span class="div-label">DIV II</span>
+  </div>
+
+  <!-- TOP 50 Div 2 - with side wings -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,15 70,24 80,42 80,60 70,78 50,86 30,78 20,60 20,42 30,24" fill="url(#top50G)" stroke="#807020" stroke-width="1.5"/>
+      <polygon points="50,15 70,24 80,42 50,50 20,42 30,24" fill="#F8F0C0" opacity="0.2"/>
+      <rect x="8" y="46" width="10" height="14" rx="3" fill="url(#top50G)" stroke="#807020" stroke-width="1"/>
+      <rect x="82" y="46" width="10" height="14" rx="3" fill="url(#top50G)" stroke="#807020" stroke-width="1"/>
+      <text x="50" y="58" text-anchor="middle" font-size="22" font-weight="800" fill="#1a1a2e" font-family="system-ui">50</text>
+    </svg>
+    <span class="div-label">DIV II</span>
+  </div>
+
+  <div class="section-label">Division I</div>
+
+  <!-- DIRT Div 1 - large rock cluster -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,15 78,30 76,65 50,80 24,65 22,30" fill="url(#dirtG)" stroke="#6B4420" stroke-width="2"/>
+      <polygon points="50,15 78,30 50,46 22,30" fill="#D4A878" opacity="0.5"/>
+      <line x1="50" y1="46" x2="50" y2="80" stroke="#6B4420" stroke-width="1" opacity="0.5"/>
+      <line x1="50" y1="46" x2="76" y2="65" stroke="#6B4420" stroke-width="0.6" opacity="0.3"/>
+      <line x1="50" y1="46" x2="24" y2="65" stroke="#6B4420" stroke-width="0.6" opacity="0.3"/>
+      <ellipse cx="16" cy="62" rx="10" ry="8" fill="url(#dirtG)" stroke="#6B4420" stroke-width="1"/>
+      <ellipse cx="84" cy="62" rx="10" ry="8" fill="url(#dirtG)" stroke="#6B4420" stroke-width="1"/>
+      <ellipse cx="50" cy="86" rx="9" ry="6" fill="url(#dirtG)" stroke="#6B4420" stroke-width="1"/>
+    </svg>
+    <span class="div-label">DIV I</span>
+  </div>
+
+  <!-- STONE Div 1 - large cube cluster -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,18 78,34 78,62 50,78 22,62 22,34" fill="url(#stoneG)" stroke="#5A6474" stroke-width="2"/>
+      <polygon points="50,18 78,34 50,50 22,34" fill="#D8E0EC" opacity="0.4"/>
+      <polygon points="50,50 78,34 78,62 50,78" fill="#7A8494" opacity="0.35"/>
+      <line x1="50" y1="50" x2="50" y2="78" stroke="#5A6474" stroke-width="1" opacity="0.5"/>
+      <rect x="8" y="58" width="14" height="14" rx="2" fill="url(#stoneG)" stroke="#5A6474" stroke-width="1" transform="rotate(-8 15 65)"/>
+      <rect x="78" y="58" width="14" height="14" rx="2" fill="url(#stoneG)" stroke="#5A6474" stroke-width="1" transform="rotate(8 85 65)"/>
+      <rect x="40" y="78" width="10" height="10" rx="2" fill="url(#stoneG)" stroke="#5A6474" stroke-width="0.8"/>
+      <rect x="52" y="80" width="8" height="8" rx="2" fill="url(#stoneG)" stroke="#5A6474" stroke-width="0.8"/>
+    </svg>
+    <span class="div-label">DIV I</span>
+  </div>
+
+  <!-- SHINE Div 1 - large star with orbiting sparkles -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,10 60,36 86,36 65,54 74,80 50,64 26,80 35,54 14,36 40,36" fill="url(#shineG)" stroke="#A08810" stroke-width="2"/>
+      <polygon points="50,10 60,36 40,36" fill="#FFF8C0" opacity="0.35"/>
+      <polygon points="16,18 19,24 22,18 19,12" fill="#F0D860" opacity="0.7"/>
+      <polygon points="84,18 87,24 90,18 87,12" fill="#F0D860" opacity="0.7"/>
+      <polygon points="50,86 53,92 56,86 53,80" fill="#F0D860" opacity="0.6"/>
+      <polygon points="10,55 13,61 16,55 13,49" fill="#F0D860" opacity="0.5"/>
+      <polygon points="90,55 87,61 84,55 87,49" fill="#F0D860" opacity="0.5"/>
+    </svg>
+    <span class="div-label">DIV I</span>
+  </div>
+
+  <!-- ELITE Div 1 - large shield with wings -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <path d="M50,14 L80,30 L80,58 L50,84 L20,58 L20,30 Z" fill="url(#eliteG)" stroke="#2A7979" stroke-width="2"/>
+      <path d="M50,14 L80,30 L50,46 L20,30 Z" fill="#B0FFFF" opacity="0.3"/>
+      <line x1="50" y1="46" x2="50" y2="84" stroke="#2A7979" stroke-width="1" opacity="0.5"/>
+      <path d="M20,30 L6,36 L10,52 L20,48" fill="url(#eliteG)" stroke="#2A7979" stroke-width="1" opacity="0.7"/>
+      <path d="M80,30 L94,36 L90,52 L80,48" fill="url(#eliteG)" stroke="#2A7979" stroke-width="1" opacity="0.7"/>
+    </svg>
+    <span class="div-label">DIV I</span>
+  </div>
+
+  <!-- LEGEND Div 1 - full crown with gems -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <path d="M18,58 L24,24 L38,44 L50,16 L62,44 L76,24 L82,58 Z" fill="url(#legendG)" stroke="#4B1D6F" stroke-width="2"/>
+      <rect x="16" y="58" width="68" height="10" rx="3" fill="url(#legendG)" stroke="#4B1D6F" stroke-width="1.5"/>
+      <rect x="24" y="68" width="52" height="8" rx="2" fill="#6B3D8F" stroke="#4B1D6F" stroke-width="1"/>
+      <rect x="32" y="76" width="36" height="6" rx="2" fill="#5B2D7F" stroke="#4B1D6F" stroke-width="0.8"/>
+      <circle cx="38" cy="36" r="3" fill="#E0C0FF" opacity="0.7"/>
+      <circle cx="50" cy="18" r="3.5" fill="#F0D0FF" opacity="0.8"/>
+      <circle cx="62" cy="36" r="3" fill="#E0C0FF" opacity="0.7"/>
+    </svg>
+    <span class="div-label">DIV I</span>
+  </div>
+
+  <!-- ALL STAR Div 1 - star with orbitals -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,10 60,34 86,34 65,50 74,76 50,62 26,76 35,50 14,34 40,34" fill="url(#allstarG)" stroke="#901030" stroke-width="2"/>
+      <polygon points="50,10 60,34 40,34" fill="#FFB0C0" opacity="0.35"/>
+      <polygon points="18,14 22,22 26,14 22,6" fill="#E0607E" opacity="0.8"/>
+      <polygon points="82,14 86,22 90,14 86,6" fill="#E0607E" opacity="0.8"/>
+      <polygon points="8,56 12,64 16,56 12,48" fill="#E0607E" opacity="0.6"/>
+      <polygon points="88,56 92,64 96,56 92,48" fill="#E0607E" opacity="0.6"/>
+      <polygon points="50,84 54,92 58,84 54,76" fill="#E0607E" opacity="0.5"/>
+    </svg>
+    <span class="div-label">DIV I</span>
+  </div>
+
+  <!-- TOP 50 Div 1 - full octagon with platform -->
+  <div class="badge-cell">
+    <svg viewBox="0 0 100 100">
+      <polygon points="50,10 72,18 84,38 84,58 72,78 50,86 28,78 16,58 16,38 28,18" fill="url(#top50G)" stroke="#807020" stroke-width="2"/>
+      <polygon points="50,10 72,18 84,38 50,48 16,38 28,18" fill="#F8F0C0" opacity="0.25"/>
+      <path d="M16,38 L4,42 L8,58 L16,54" fill="url(#top50G)" stroke="#807020" stroke-width="1" opacity="0.7"/>
+      <path d="M84,38 L96,42 L92,58 L84,54" fill="url(#top50G)" stroke="#807020" stroke-width="1" opacity="0.7"/>
+      <rect x="30" y="82" width="40" height="8" rx="3" fill="url(#top50G)" stroke="#807020" stroke-width="1"/>
+      <text x="50" y="56" text-anchor="middle" font-size="24" font-weight="900" fill="#1a1a2e" font-family="system-ui">50</text>
+    </svg>
+    <span class="div-label">DIV I</span>
+  </div>
+</div>
+
+</body>
+</html>
