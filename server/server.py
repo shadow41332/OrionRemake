@@ -43,37 +43,14 @@ SEASONS = {
 }
 
 NAME_COLORS = {
-    "default": {"hex": "#FFFFFF", "name": "White"},
-    "red": {"hex": "#EF4444", "name": "Red"},
-    "blue": {"hex": "#3B82F6", "name": "Blue"},
-    "green": {"hex": "#10B981", "name": "Green"},
-    "purple": {"hex": "#8B5CF6", "name": "Purple"},
-    "cyan": {"hex": "#06B6D4", "name": "Cyan"},
-    "pink": {"hex": "#EC4899", "name": "Pink"},
-    "orange": {"hex": "#F59E0B", "name": "Orange"},
-    "gold": {"hex": "#FFD700", "name": "Gold"},
-    "rainbow": {"hex": "rainbow", "name": "Rainbow"},
-    "fire": {"hex": "gradient:#EF4444,#F59E0B", "name": "Fire"},
-    "ice": {"hex": "gradient:#06B6D4,#FFFFFF", "name": "Ice"},
-    "vela": {"hex": "gradient:#8B5CF6,#EC4899", "name": "Vela"},
-    "nm": {"hex": "gradient:#06B6D4,#8B5CF6", "name": "NM Special"},
-    "admin": {"hex": "#EF4444", "name": "Admin Red"},
-    "dev": {"hex": "#EF4444", "name": "Developer Red"},
-    "dev_yellow": {"hex": "#FBBF24", "name": "Developer Yellow"},
-    "dev_green": {"hex": "#10B981", "name": "Developer Green"},
-    "mod": {"hex": "#10B981", "name": "Moderator Green"},
-    "streamer": {"hex": "#8B5CF6", "name": "Streamer Purple"},
-    "og": {"hex": "gradient:#FFD700,#EF4444", "name": "OG"},
-    "champion": {"hex": "gradient:#FFD700,#FFFFFF,#FFD700", "name": "Champion"},
+    "default": {"hex": "#FFFFFF", "name": "White", "role": "player"},
+    "green": {"hex": "#10B981", "name": "Event Staff Green", "role": "event_staff"},
+    "yellow": {"hex": "#FBBF24", "name": "Mod Yellow", "role": "mod"},
+    "red": {"hex": "#EF4444", "name": "Dev Red", "role": "dev"},
+    "blue": {"hex": "#3B82F6", "name": "Owner Blue", "role": "admin"},
 }
 
-NAME_TAG_PRICES = {
-    "default": 0, "red": 500, "blue": 500, "green": 500,
-    "purple": 750, "cyan": 750, "pink": 750, "orange": 500,
-    "gold": 2000, "rainbow": 5000, "fire": 3000, "ice": 3000,
-    "vela": 0, "nm": 0, "admin": 0, "dev": 0, "dev_yellow": 0, "dev_green": 0, "mod": 0,
-    "streamer": 0, "og": 0, "champion": 0,
-}
+NAME_TAG_PRICES = {}
 
 RANDOM_MOD_NAMES = [
     "Drifter", "Phantom", "Shadow", "Ghost", "Nomad", "Specter", "Cipher",
@@ -84,17 +61,18 @@ RANDOM_MOD_NAMES = [
 
 PLAYER_ROLES = {
     "player": {"name_color": "default", "can_hide_name": False, "goal_explosions": []},
-    "mod": {"name_color": "mod", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
+    "event_staff": {"name_color": "green", "can_hide_name": True, "can_grant": False, "free_cosmetics": False, "goal_explosions": []},
+    "mod": {"name_color": "yellow", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
         "GoalFX_Nova", "GoalFX_Supernova", "GoalFX_Blackhole", "GoalFX_Lightning",
         "GoalFX_Inferno", "GoalFX_Aurora", "GoalFX_Shockwave", "GoalFX_Vortex",
         "GoalFX_Plasma", "GoalFX_Stardust", "GoalFX_NullMeridian",
     ]},
-    "dev": {"name_color": "dev", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
+    "dev": {"name_color": "red", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
         "GoalFX_Nova", "GoalFX_Supernova", "GoalFX_Blackhole", "GoalFX_Lightning",
         "GoalFX_Inferno", "GoalFX_Aurora", "GoalFX_Shockwave", "GoalFX_Vortex",
         "GoalFX_Plasma", "GoalFX_Stardust", "GoalFX_NullMeridian",
     ]},
-    "admin": {"name_color": "admin", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
+    "admin": {"name_color": "blue", "can_hide_name": True, "can_grant": True, "free_cosmetics": True, "goal_explosions": [
         "GoalFX_Nova", "GoalFX_Supernova", "GoalFX_Blackhole", "GoalFX_Lightning",
         "GoalFX_Inferno", "GoalFX_Aurora", "GoalFX_Shockwave", "GoalFX_Vortex",
         "GoalFX_Plasma", "GoalFX_Stardust", "GoalFX_NullMeridian",
@@ -736,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"players": player_list})
 
         elif route == "/nametags/catalog":
-            self._send(200, {"colors": NAME_COLORS, "prices": NAME_TAG_PRICES})
+            self._send(200, {"colors": NAME_COLORS, "note": "Name colors are role-based staff only. Players get white."})
 
         elif route == "/player/nametag":
             pid = self._auth()
@@ -744,11 +722,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(401, {"error": "unauthorized"})
                 return
             p = players.get(pid, {})
+            role = p.get("role", "player")
+            role_color = PLAYER_ROLES.get(role, {}).get("name_color", "default")
             self._send(200, {
-                "current": p.get("name_color", "default"),
-                "owned": p.get("owned_name_colors", ["default"]),
-                "available": NAME_COLORS,
-                "prices": NAME_TAG_PRICES,
+                "current": role_color,
+                "hex": NAME_COLORS.get(role_color, {}).get("hex", "#FFFFFF"),
+                "role": role,
+                "staff_only": True,
             })
 
         elif route == "/matchmaking/status":
@@ -1112,46 +1092,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"success": True, "new_balance": p["currency"], "items_granted": new_items, "bundle": bundle["name"]})
 
         elif path == "/nametag/purchase":
-            pid = self._auth()
-            if not pid:
-                self._send(401, {"error": "unauthorized"})
-                return
-            color_id = body.get("color", "")
-            if color_id not in NAME_COLORS:
-                self._send(404, {"error": "color not found"})
-                return
-            p = players.get(pid)
-            if not p:
-                self._send(404, {"error": "player not found"})
-                return
-            if color_id in p.get("owned_name_colors", ["default"]):
-                self._send(409, {"error": "already owned"})
-                return
-            price = NAME_TAG_PRICES.get(color_id, 999999)
-            if p.get("currency", 0) < price:
-                self._send(402, {"error": "insufficient currency"})
-                return
-            with lock:
-                p["currency"] -= price
-                p.setdefault("owned_name_colors", ["default"]).append(color_id)
-            log_audit("nametag_purchase", p["display_name"], color_id, f"Price: {price}")
-            self._send(200, {"success": True, "new_balance": p["currency"]})
+            self._send(403, {"error": "name colors are staff-only, not purchasable"})
 
         elif path == "/nametag/equip":
-            pid = self._auth()
-            if not pid:
-                self._send(401, {"error": "unauthorized"})
-                return
-            color_id = body.get("color", "default")
-            p = players.get(pid)
-            if not p:
-                self._send(404, {"error": "player not found"})
-                return
-            if color_id not in p.get("owned_name_colors", ["default"]):
-                self._send(403, {"error": "not owned"})
-                return
-            p["name_color"] = color_id
-            self._send(200, {"success": True, "color": color_id, "hex": NAME_COLORS[color_id]["hex"]})
+            self._send(403, {"error": "name colors are role-based, assigned by staff role"})
 
         elif path == "/admin/set_nametag":
             admin = self._admin_auth()
