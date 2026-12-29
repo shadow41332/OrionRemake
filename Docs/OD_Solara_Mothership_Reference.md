@@ -5,12 +5,29 @@
 
 ## Architecture Overview
 Solara is a Go port of OD's original .NET 6 Halcyon Mothership backend.
-- **Port:** 90
+
+### 6-Server Architecture (Boot Order)
+1. **A2StationDb** :78 (station database, game server registration, player counts)
+2. **AresDashboard** :8080 (admin dashboard, Meta SSO, station/fleet management)
+3. **Mothership** :90 (main API: auth, inventory, commerce, matchmaking)
+4. **EosGateway** :50 (EOS SDK relay)
+5. **EosWs** :80 (EOS WebSocket: STOMP notifications + lobby matchmaking)
+6. **HalcyonSocket** :9095 HTTP + :9100 TCP (game server allocator + agent hub)
+
+### Key Constants
 - **Environment ID:** 7f3a99dd-5598-4725-98cf-6538d28feb9f
 - **Tenant ID:** f3e9fb19
 - **Meta App ID:** 2236834297114138 (Halcyon's, not ours)
 - **Expected Package:** com.AnotherSaxaphone.GayTwo
 - **Expected Cert SHA:** db0b8c3dffbe2aa9ce36b5bdd83884052d26e685c2d372befabffbb2d88a846a
+
+### Azure Infrastructure (OD's deployment)
+- Hub `halcyon-hub` (Ubuntu): Solara backend + dashboard + file dist server
+- Game box 1 `halcyon-game1` (Windows): agent `win-gamebox-1`
+- Game box 2 `halcyon-game2` (Windows): agent `win-gamebox-2`
+- DLL: `C:\Halcyon\HalcyonA2.dll` (injected by agent ~60s after process start)
+- All servers run: `-SpecEdit -SpecEditSandbox -ServerName=Halcyon`
+- Build: `MSBuild.exe HalcyonA2.vcxproj -p:GameBuild=50451 -p:Configuration=Release -p:Platform=x64`
 
 ## Authentication
 
