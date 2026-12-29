@@ -439,6 +439,28 @@ Fixed kiosk display index to item mappings:
 - Max 32 spin-up args, each validated against `^-[A-Za-z][A-Za-z0-9_]*(=[A-Za-z0-9_./:,+-]*)?$`
 - Prevents command injection via Unreal flags (original passed raw args to game command line)
 
+### Dashboard Auth (dashboard_auth.go)
+- Gates /api/* routes on :8080 only
+- Two auth methods: session cookie (a2dash_session, JWT HMAC-SHA256) OR admin key header (x-dashboard-key / x-api-key)
+- Scoped tokens checked after admin/session: permission + station/fleet scope gates
+- Rate limiting: lockout on too many failed attempts (429)
+- Env vars: DASHBOARD_SESSION_SECRET, DASHBOARD_ADMIN_KEY (auto-generated if missing, written to 0600 file)
+- DASHBOARD_AUTH_ENFORCE (default "1"): "0" = log-only mode (no blocking)
+- JWT format: base64url(header).base64url(payload{sub,exp}).base64url(HMAC-SHA256(header.payload, secret))
+- Constant-time comparison for all secret checks
+
+### StationDb Auth (a2station_auth.go)
+- Three-tier authorization for :78 API:
+  - **a2Open**: logins, reads, game server ingest (register_server, update_player_count, server_heartbeat), spec levels, drafters, board images
+  - **a2Writer**: deployment/station CRUD, events, config, challenge records, quest rewards, match results
+  - **a2Admin**: user CRUD, role management, bans, permissions, API key minting
+- Credential priority: server token > dashboard admin key > static master key > static server key > user API key > deployment API key
+- Per-server token binding: request's deployment_id/station_id must match token's (case-insensitive)
+- Strict mode (SOLARA_REQUIRE_SERVER_TOKENS=1): ingest routes require valid server token
+- Compat mode: static keys accepted with deprecation warning (once per hour per route)
+- Maintenance routes (purge/prune): dashboard admin or static master key ONLY, never server tokens
+- Admin with server token: restricted to own station only, station-less admin routes rejected
+
 ## EOS Matchmaking & Lobby System
 
 ### Session Model (Game Servers)
@@ -470,6 +492,4 @@ Fixed kiosk display index to item mappings:
 - **docdb/**: LiteDB Go port (codec 11KB, database 8KB, collection 7.5KB, snapshot 6.5KB, bytedata 4.7KB, import 3KB)
 - **serverid/**: Per-server identity token system (issue, revoke, validate)
 - Other: host, pak, secrets, logging, snapshot, stj (System.Text.Json mutable tree port 7.4KB), di, dotnet (DateTime/GUID/C# compat), hosting (HTTP server framework)
-- **hosting/**: HTTP server framework
-- **serverid/**: Per-server identity token system (issue, revoke, validate)
-- Other: host, pak, secrets, logging, snapshot, stj (System.Text.Json mutable tree port 7.4KB), di, dotnet (DateTime/GUID/C# compat)
+- **hosting/**: HTTP server framework with request preprocessors, routing, CORS
