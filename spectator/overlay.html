@@ -610,14 +610,121 @@ function showGoalOverlay(team, scorer) {
   setTimeout(() => overlay.classList.remove('active'), CONFIG.goalDisplayDuration);
 }
 
-// --- WEBSOCKET CONNECTION ---
+// --- OD SPECTATOR API (HTTP REST, from real OpenAPI spec) ---
+// Real OD endpoints: GET /state, /state/all_frames, /state/local_player,
+// /state/gamemodes, /state/gamemodes/{slot_id}, /replays/list,
+// /replays/download?file_name=X, /cameras, /cameras/{id}/config (GET/POST)
+let odApiConnected = false;
+let currentGamemodeSlot = null;
+
+async function pollOdApi() {
+  try {
+    const res = await fetch(CONFIG.apiUrl + '/state');
+    if (!res.ok) throw new Error('API returned ' + res.status);
+    const frame = await res.json();
+    odApiConnected = true;
+    handleReplayFrame(frame);
+  } catch (e) {
+    if (odApiConnected) {
+      console.log('[Overlay] OD API disconnected, falling back to WebSocket');
+      odApiConnected = false;
+      connectWS();
+    }
+  }
+}
+
+async function fetchGamemodes() {
+  try {
+    const res = await fetch(CONFIG.apiUrl + '/state/gamemodes');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.gamemodes && data.gamemodes.length > 0) {
+      currentGamemodeSlot = data.gamemodes[0].slotId;
+      fetchGamemodeDetail(currentGamemodeSlot);
+    }
+  } catch (e) { /* silent */ }
+}
+
+async function fetchGamemodeDetail(slotId) {
+  try {
+    const res = await fetch(CONFIG.apiUrl + '/state/gamemodes/' + slotId);
+    if (!res.ok) return;
+    const gm = await res.json();
+    if (gm.teams) {
+      state.teamAName = gm.teams[0]?.name || 'TEAM ALPHA';
+      state.teamBName = gm.teams[1]?.name || 'TEAM BRAVO';
+      state.scoreA = gm.teams[0]?.score || 0;
+      state.scoreB = gm.teams[1]?.score || 0;
+      updateScoreboard();
+    }
+    if (gm.players) {
+      state.players = gm.players.map(p => ({
+        name: p.playerName,
+        team: p.teamIndex,
+        goals: p.goals || 0,
+        assists: p.assists || 0,
+        pos: p.root ? {
+          x: Math.max(0, Math.min(1, (p.root.position.x + 2271) / 4542)),
+          y: Math.max(0, Math.min(1, (p.root.position.y + 3300) / 6600)),
+        } : undefined,
+      }));
+      updateRosters();
+      updateMinimap();
+    }
+  } catch (e) { /* silent */ }
+}
+
+function handleReplayFrame(frame) {
+  if (!frame) return;
+  if (frame.balls && frame.balls.length > 0) {
+    const b = frame.balls[0];
+    state.ballPos = {
+      x: Math.max(0, Math.min(1, (b.position.x + 2271) / 4542)),
+      y: Math.max(0, Math.min(1, (b.position.y + 3300) / 6600)),
+    };
+    updateMinimap();
+  }
+  if (frame.players) {
+    state.players = frame.players.map(p => ({
+      name: p.playerName,
+      team: p.teamIndex,
+      goals: 0,
+      assists: 0,
+      pos: p.root ? {
+        x: Math.max(0, Math.min(1, (p.root.position.x + 2271) / 4542)),
+        y: Math.max(0, Math.min(1, (p.root.position.y + 3300) / 6600)),
+      } : undefined,
+    }));
+    updateRosters();
+    updateMinimap();
+  }
+}
+
+// Try OD REST API first, fall back to WebSocket
+async function initConnection() {
+  try {
+    const res = await fetch(CONFIG.apiUrl + '/state');
+    if (res.ok) {
+      console.log('[Overlay] Connected to OD Spectator REST API');
+      addEvent('', 'Connected to OD Spectator API');
+      odApiConnected = true;
+      fetchGamemodes();
+      setInterval(pollOdApi, CONFIG.pollInterval);
+      setInterval(fetchGamemodes, 5000);
+      return;
+    }
+  } catch (e) { /* silent, try WS */ }
+  connectWS();
+}
+
+// --- WEBSOCKET CONNECTION (fallback) ---
 let ws = null;
 function connectWS() {
   ws = new WebSocket(CONFIG.wsUrl);
 
   ws.onopen = () => {
-    console.log('[Overlay] Connected to spectator API');
-    addEvent('', 'Connected to match');
+    console.log('[Overlay] Connected to spectator WebSocket');
+    addEvent('', 'Connected to match (WebSocket)');
   };
 
   ws.onmessage = (e) => {
@@ -630,7 +737,7 @@ function connectWS() {
   };
 
   ws.onclose = () => {
-    console.log('[Overlay] Disconnected, reconnecting...');
+    console.log('[Overlay] WebSocket disconnected, reconnecting...');
     setTimeout(connectWS, CONFIG.reconnectDelay);
   };
 
@@ -763,13 +870,13 @@ function runDemo() {
 
 // --- INIT ---
 document.addEventListener('DOMContentLoaded', () => {
-  // Try WebSocket first, fall back to demo
+  // Try OD REST API first, then WebSocket, then demo
   try {
-    connectWS();
+    initConnection();
   } catch (e) {
-    console.log('[Overlay] No WebSocket available, running demo mode');
+    console.log('[Overlay] No API available, running demo mode');
   }
-  // Always start demo for preview
+  // Start demo for preview (overridden when API connects)
   setTimeout(runDemo, 500);
 });
 </script>

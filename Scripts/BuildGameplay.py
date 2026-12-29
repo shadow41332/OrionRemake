@@ -315,6 +315,9 @@ def build_all():
             pass
 
     # RES-Q Bot system (respawn when stuck or out of bounds)
+    # Visual from Air's build: small rescue drone with arch/portal frame structure,
+    # brown/tan colored platform base, two red fins/wings, robot icon on top.
+    # Flies out to player location and teleports them back to station.
     resq = spawn_point("RESQ_BOT_CONFIG", unreal.Vector(0, 0, -620), [
         "ResQBot",
         "HoldButtonToRequest",
@@ -325,6 +328,13 @@ def build_all():
         "PromptColor_Red",
         "TriggerOnOutOfBounds",
         "OutOfBoundsDistance_8000",
+        "BotMesh_ArchPortalFrame",
+        "BotMesh_BrownPlatformBase",
+        "BotMesh_RedFins_x2",
+        "BotMesh_RobotIcon_Top",
+        "BotAnim_FlyToPlayer",
+        "BotAnim_TeleportFlash",
+        "BotAudio_Play_ResQ_Arrive",
     ])
 
     log("  8 player spawns (4 per team)")

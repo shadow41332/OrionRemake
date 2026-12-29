@@ -271,6 +271,23 @@ def build_shop():
          "note": "Driftium balance display, MI_DriftiumKioskA material, MI_CosmeticsKioskIAP for item prices"},
         {"name": "SparksSupplies_NewEyes",    "pos": V(-800, 200, 100),
          "note": "GAIA announcement: Play_GAIA_Sarah_Announcements_SparksSupplies_NewEyes_01-04 (new cosmetic eyes available)"},
+        # Goal Explosion display stands (from Air's build, exact OD prices in Driftium):
+        {"name": "GoalExplosion_Vengeful",    "pos": V(-920, -200, 0),  "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: VENGEFUL, D 2096, PREVIEW/BUY buttons, STEP CLOSER TO BUY prompt"},
+        {"name": "GoalExplosion_Tempest",     "pos": V(-920, -100, 0),  "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: TEMPEST, D 1700, PREVIEW/BUY buttons, lightning bolt VFX preview"},
+        {"name": "GoalExplosion_Jubilee",     "pos": V(-920, 0, 0),     "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: JUBILEE, D 1400, PREVIEW/BUY buttons, golden fireworks VFX preview"},
+        {"name": "GoalExplosion_Mainframe",   "pos": V(-920, 100, 0),   "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: MAINFRAME, D 2200, PREVIEW/BUY buttons, digital grid VFX preview"},
+        {"name": "GoalExplosion_Firewhirl",   "pos": V(-920, 200, 0),   "scale": V(1, 0.5, 2.5),
+         "note": "Goal explosion kiosk: FIREWHIRL, D 2150, PREVIEW/BUY buttons, fire tornado VFX preview"},
+        {"name": "GoalExplosion_SectionSign", "pos": V(-920, 0, 350),
+         "note": "GOAL EXPLOSIONS section header sign above display stands, cyan text on dark panel"},
+        {"name": "DailyRotation_Sign",        "pos": V(-920, -250, 150),
+         "note": "DAILY ROTATION sign: 6 ITEMS - TODAY ONLY. Daily rotating shop items"},
+        {"name": "DriftiumInfo_Board",        "pos": V(-920, 300, 150), "scale": V(1, 0.1, 2),
+         "note": "Info board: WIN MATCHES (earn Driftium with 6+ players), DAILY ITEMS (six items, new every day), YOURS TO KEEP (buy once, use at every station), YOUR DRIFTIUM balance"},
     ]
 
     for elem in shop_elements:
@@ -343,9 +360,11 @@ def build_portals():
     import math
     portal_radius = 1800
     portals = [
-        {"name": "Portal_Arena",     "angle": 0,   "note": "Portal to Driftball Arena, activates when match found"},
+        {"name": "Portal_DriftballWest", "angle": 0,
+         "note": "4v4 DRIFTBALL WEST entrance (from Air's build). Gold/blue banner '4v4 DRIFTBALL WEST', two entry doors (magenta + cyan team colors), yellow runway guide lines on floor. Sign above: 'DeFense Klnot' (zone name). BP_ArenaEntrance archway"},
+        {"name": "Portal_DriftballEast", "angle": 180,
+         "note": "4v4 DRIFTBALL EAST entrance (mirror of West). Same gold/blue banner, team-colored doors, yellow runway lines"},
         {"name": "Portal_Training",  "angle": 90,  "note": "Portal to Training Room, solo practice area"},
-        {"name": "Portal_Shuttle",   "angle": 180, "note": "Portal to Shuttle Bay, travel between station districts"},
         {"name": "Portal_Workshop",  "angle": 270, "note": "Portal to Workshop, test cosmetics and loadouts in private space"},
     ]
 
