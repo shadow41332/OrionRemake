@@ -543,7 +543,7 @@ class Handler(BaseHTTPRequestHandler):
                     "losses": p.get("losses", 0),
                     "region": p.get("region", "NA"),
                 })
-            self._send(200, {"leaderboard": entries, "season": SEASONS["current"]})
+            self._send(200, {"entries": entries, "leaderboard": entries, "season": SEASONS["current"]})
 
         elif route == "/ranked/tiers":
             self._send(200, {"tiers": RANK_TIERS, "badge_map": RANK_BADGE_MAP})
@@ -671,6 +671,65 @@ class Handler(BaseHTTPRequestHandler):
 
         elif route == "/shop/bundles":
             self._send(200, {"bundles": SHOP_BUNDLES})
+
+        elif route == "/store/items":
+            items = []
+            for c in ALL_COSMETICS:
+                if not c.get("is_default", False):
+                    items.append({
+                        "id": c["item_id"],
+                        "name": c.get("name", c["item_id"]),
+                        "category": c["category"],
+                        "rarity": c["rarity"],
+                        "price": c["price"],
+                    })
+            self._send(200, {"items": items})
+
+        elif route == "/player/profile":
+            pid = qs.get("player_id", [None])[0]
+            if not pid:
+                pid = self._auth()
+            if not pid or pid not in players:
+                self._send(404, {"error": "player not found"})
+                return
+            p = players[pid]
+            self._send(200, {
+                "player_id": pid,
+                "display_name": p.get("display_name", "Player"),
+                "rating": p.get("rating", 1000),
+                "wins": p.get("wins", 0),
+                "losses": p.get("losses", 0),
+                "goals": p.get("goals", 0),
+                "assists": p.get("assists", 0),
+                "driftium": p.get("currency", 1000),
+                "cosmetics": p.get("owned_cosmetics", []),
+                "role": p.get("role", "player"),
+                "name_color": p.get("name_color", "default"),
+            })
+
+        elif route == "/admin/players":
+            admin_key = self.headers.get("X-Admin-Key", "")
+            if admin_key != ADMIN_SECRET:
+                self._send(401, {"error": "admin auth required"})
+                return
+            player_list = []
+            online_tokens = set(sessions.values())
+            for pid, p in players.items():
+                player_list.append({
+                    "player_id": pid,
+                    "display_name": p.get("display_name", "Unknown"),
+                    "username": p.get("username", ""),
+                    "rating": p.get("rating", 1000),
+                    "wins": p.get("wins", 0),
+                    "losses": p.get("losses", 0),
+                    "driftium": p.get("currency", 1000),
+                    "role": p.get("role", "player"),
+                    "name_color": p.get("name_color", "default"),
+                    "online": pid in online_tokens,
+                    "region": p.get("region", "NA"),
+                })
+            player_list.sort(key=lambda x: (0 if x["online"] else 1, x["display_name"].lower()))
+            self._send(200, {"players": player_list})
 
         elif route == "/nametags/catalog":
             self._send(200, {"colors": NAME_COLORS, "prices": NAME_TAG_PRICES})
@@ -855,8 +914,25 @@ class Handler(BaseHTTPRequestHandler):
                     "owned_cosmetics": default_cosmetics(),
                     "loadout": {}, "created": time.time(),
                 }
+            token = gen_token()
+            sessions[token] = pid
             log_audit("register", "system", display_name, f"New player registered ({region})")
-            self._send(201, {"player_id": pid, "rank": "Bronze"})
+            self._send(201, {
+                "token": token,
+                "player_id": pid,
+                "player": {
+                    "player_id": pid,
+                    "display_name": display_name,
+                    "username": username,
+                    "rating": 1000,
+                    "wins": 0, "losses": 0, "goals": 0, "assists": 0,
+                    "driftium": 1000,
+                    "cosmetics": default_cosmetics(),
+                    "role": "player",
+                    "name_color": "default",
+                },
+                "rank": "Bronze",
+            })
 
         elif path == "/auth/login":
             username = body.get("username", "")
@@ -875,6 +951,20 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, {
                         "token": token,
                         "player_id": pid,
+                        "player": {
+                            "player_id": pid,
+                            "display_name": p.get("display_name", username),
+                            "username": username,
+                            "rating": r,
+                            "wins": p.get("wins", 0),
+                            "losses": p.get("losses", 0),
+                            "goals": p.get("goals", 0),
+                            "assists": p.get("assists", 0),
+                            "driftium": p.get("currency", 1000),
+                            "cosmetics": p.get("owned_cosmetics", []),
+                            "role": p.get("role", "player"),
+                            "name_color": p.get("name_color", "default"),
+                        },
                         "rank": get_rank_name(r),
                         "rank_division": get_rank_division(r),
                         "region": p.get("region", REGION),
@@ -898,7 +988,22 @@ class Handler(BaseHTTPRequestHandler):
                 }
             token = gen_token()
             sessions[token] = pid
-            self._send(200, {"token": token, "player_id": pid, "rank": "Bronze"})
+            self._send(200, {
+                "token": token,
+                "player_id": pid,
+                "player": {
+                    "player_id": pid,
+                    "display_name": display_name,
+                    "username": display_name,
+                    "rating": 1000,
+                    "wins": 0, "losses": 0, "goals": 0, "assists": 0,
+                    "driftium": 1000,
+                    "cosmetics": default_cosmetics(),
+                    "role": "player",
+                    "name_color": "default",
+                },
+                "rank": "Bronze",
+            })
 
         elif path == "/admin/login":
             username = body.get("username", "")
@@ -948,11 +1053,11 @@ class Handler(BaseHTTPRequestHandler):
 
         # Store
         elif path == "/store/purchase":
-            pid = self._auth()
+            pid = body.get("player_id", "") or self._auth()
             if not pid:
                 self._send(401, {"error": "unauthorized"})
                 return
-            item_id = body.get("item_id", "")
+            item_id = body.get("item_id", "") or body.get("cosmetic_id", "")
             p = players.get(pid)
             if not p:
                 self._send(404, {"error": "player not found"})
@@ -971,7 +1076,7 @@ class Handler(BaseHTTPRequestHandler):
                 p["currency"] -= item["price"]
                 p.setdefault("owned_cosmetics", []).append(item_id)
             log_audit("purchase", p["display_name"], item_id, f"Price: {item['price']}")
-            self._send(200, {"success": True, "new_balance": p["currency"]})
+            self._send(200, {"success": True, "driftium": p["currency"], "new_balance": p["currency"]})
 
         elif path == "/shop/bundle/purchase":
             pid = self._auth()

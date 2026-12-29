@@ -10,148 +10,178 @@
   --bg:#0a0e1a;--bg2:#111828;--bg3:#1a2240;--bg4:#222d4a;
   --accent:#8b5cf6;--accent2:#a78bfa;--cyan:#06b6d4;--cyan2:#22d3ee;
   --pink:#ec4899;--green:#10b981;--red:#ef4444;--orange:#f59e0b;
-  --text:#e2e8f0;--text2:#94a3b8;--border:#2d3a5c;
+  --text:#e2e8f0;--text2:#94a3b8;--border:#2d3a5c;--gold:#ffd700;
 }
-body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
-a{color:var(--cyan);text-decoration:none}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
 button{cursor:pointer;font-family:inherit}
 input,select,textarea{font-family:inherit;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 12px;outline:none}
-input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+input:focus,select:focus{border-color:var(--accent)}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
 
-/* Login */
+/* ===== LOGIN ===== */
 #login-screen{display:flex;align-items:center;justify-content:center;min-height:100vh;background:linear-gradient(135deg,#0a0e1a 0%,#1a1040 50%,#0a0e1a 100%)}
-.login-box{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:48px;width:400px;max-width:90vw;text-align:center;box-shadow:0 0 60px rgba(139,92,246,0.15)}
-.login-box h1{font-size:1.6rem;margin-bottom:8px;background:linear-gradient(90deg,var(--cyan),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.login-box p{color:var(--text2);margin-bottom:24px;font-size:.9rem}
-.login-box input{width:100%;margin-bottom:12px;padding:12px}
-.login-box .btn-login{width:100%;padding:12px;background:linear-gradient(135deg,var(--accent),var(--pink));border:none;border-radius:8px;color:#fff;font-weight:700;font-size:1rem;letter-spacing:.5px;transition:all .2s}
-.login-box .btn-login:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(139,92,246,0.4)}
+.login-box{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:48px;width:420px;max-width:90vw;text-align:center;box-shadow:0 0 60px rgba(139,92,246,0.15)}
+.login-box h1{font-size:1.6rem;margin-bottom:4px;background:linear-gradient(90deg,var(--cyan),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.login-box .sub{color:var(--text2);margin-bottom:24px;font-size:.85rem}
+.login-box .studio{color:var(--accent2);font-size:.75rem;margin-bottom:16px;letter-spacing:1px;text-transform:uppercase}
+.login-box input{width:100%;margin-bottom:10px;padding:12px}
+.login-box .btn-row{display:flex;gap:8px;margin-top:4px}
+.btn-primary{flex:1;padding:12px;background:linear-gradient(135deg,var(--accent),var(--pink));border:none;border-radius:8px;color:#fff;font-weight:700;font-size:.95rem;transition:all .2s}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(139,92,246,0.4)}
+.btn-secondary{flex:1;padding:12px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-weight:600;font-size:.95rem;transition:all .15s}
+.btn-secondary:hover{border-color:var(--cyan)}
 .login-box .error{color:var(--red);font-size:.85rem;margin-top:8px;min-height:20px}
+.login-box .guest-link{color:var(--text2);font-size:.8rem;margin-top:12px;cursor:pointer;text-decoration:underline}
+.login-box .guest-link:hover{color:var(--cyan)}
 
-/* Dashboard layout */
-#dashboard{display:none}
-.topbar{background:var(--bg2);border-bottom:2px solid var(--accent);padding:0 24px;display:flex;align-items:center;height:56px;position:sticky;top:0;z-index:100}
-.topbar .logo{font-weight:800;font-size:1.1rem;color:var(--cyan);text-transform:uppercase;letter-spacing:2px;white-space:nowrap;margin-right:16px}
+/* ===== DASHBOARD ===== */
+#app{display:none}
+.topbar{background:var(--bg2);border-bottom:2px solid var(--accent);padding:0 20px;display:flex;align-items:center;height:52px;position:sticky;top:0;z-index:100}
+.topbar .logo{font-weight:800;font-size:1rem;color:var(--cyan);text-transform:uppercase;letter-spacing:2px;margin-right:12px;white-space:nowrap}
 .topbar .logo span{color:var(--accent)}
 .nav-tabs{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:none}
 .nav-tabs::-webkit-scrollbar{display:none}
-.nav-tab{padding:8px 14px;font-size:.8rem;font-weight:600;color:var(--text2);border:none;background:none;white-space:nowrap;border-bottom:3px solid transparent;transition:all .15s;text-transform:capitalize}
+.nav-tab{padding:8px 12px;font-size:.78rem;font-weight:600;color:var(--text2);border:none;background:none;white-space:nowrap;border-bottom:3px solid transparent;transition:all .15s;text-transform:uppercase;letter-spacing:.5px}
 .nav-tab:hover{color:var(--text);background:rgba(139,92,246,0.08)}
 .nav-tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
-.topbar-right{display:flex;align-items:center;gap:12px;margin-left:auto}
-.topbar-right .admin-badge{background:var(--accent);color:#fff;font-size:.7rem;font-weight:700;padding:3px 8px;border-radius:4px;text-transform:uppercase}
-.btn-logout{background:none;border:1px solid var(--border);color:var(--text2);padding:6px 14px;border-radius:6px;font-size:.8rem;transition:all .15s}
+.nav-tab.admin-tab{color:var(--red)}
+.nav-tab.admin-tab.active{color:var(--red);border-bottom-color:var(--red)}
+.topbar-right{display:flex;align-items:center;gap:10px;margin-left:auto}
+.role-badge{font-size:.65rem;font-weight:700;padding:3px 8px;border-radius:4px;text-transform:uppercase;letter-spacing:.5px}
+.role-badge.admin{background:var(--red);color:#fff}
+.role-badge.dev{background:var(--accent);color:#fff}
+.role-badge.mod{background:var(--green);color:#fff}
+.role-badge.player{background:var(--bg3);color:var(--text2)}
+.dft-badge{background:var(--bg3);border:1px solid var(--border);padding:4px 10px;border-radius:6px;font-size:.8rem;font-weight:600}
+.dft-badge .amt{color:var(--gold)}
+.btn-logout{background:none;border:1px solid var(--border);color:var(--text2);padding:5px 12px;border-radius:6px;font-size:.75rem;transition:all .15s}
 .btn-logout:hover{border-color:var(--red);color:var(--red)}
 
-.welcome-bar{background:linear-gradient(90deg,var(--bg3),var(--bg2));padding:20px 32px;display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--border)}
-.mascot{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,var(--cyan),var(--accent));display:flex;align-items:center;justify-content:center;font-size:2rem;flex-shrink:0}
-.welcome-text h2{font-size:1.3rem;font-weight:700}
-.welcome-text h2 .name{color:var(--cyan)}
-.welcome-text p{color:var(--text2);font-size:.85rem;margin-top:2px}
-.stat-cards{display:flex;gap:12px;margin-left:auto;flex-wrap:wrap}
-.stat-card{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 20px;text-align:center;min-width:100px}
-.stat-card .val{font-size:1.5rem;font-weight:800;color:var(--cyan)}
-.stat-card .label{font-size:.7rem;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+/* Welcome */
+.welcome-bar{background:linear-gradient(90deg,var(--bg3),var(--bg2));padding:16px 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--border)}
+.avatar{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--cyan),var(--accent));display:flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:800;color:#fff;flex-shrink:0}
+.welcome-info h2{font-size:1.1rem;font-weight:700}
+.welcome-info h2 .name{color:var(--cyan)}
+.welcome-info p{color:var(--text2);font-size:.8rem;margin-top:2px}
+.welcome-right{margin-left:auto;display:flex;gap:12px;align-items:center}
+.stat-pill{background:var(--bg4);border:1px solid var(--border);border-radius:8px;padding:6px 14px;text-align:center}
+.stat-pill .val{font-size:1rem;font-weight:700;color:var(--cyan)}
+.stat-pill .lbl{font-size:.65rem;color:var(--text2);text-transform:uppercase;letter-spacing:.5px}
 
-.content{padding:24px 32px;max-width:1400px;margin:0 auto}
-.tab-panel{display:none}
-.tab-panel.active{display:block}
+/* Content */
+.content{padding:20px 24px;max-width:1200px;margin:0 auto}
+.tab-content{display:none}
+.tab-content.active{display:block}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}
+.card h3{font-size:1rem;font-weight:700;margin-bottom:12px;color:var(--cyan)}
+.card h3 .count{color:var(--text2);font-weight:400;font-size:.85rem}
 
-/* Tables */
-.panel{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:20px}
-.panel-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
-.panel-head h3{font-size:1rem;font-weight:700}
-.panel-head .tools{display:flex;gap:8px;align-items:center}
-.panel-head input[type=text],.panel-head input[type=search]{padding:6px 12px;font-size:.85rem;width:220px}
-table{width:100%;border-collapse:collapse}
-th{background:var(--bg);padding:10px 16px;font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.8px;text-align:left;position:sticky;top:0}
-td{padding:10px 16px;border-top:1px solid rgba(45,58,92,0.5);font-size:.85rem;vertical-align:middle}
-tr:hover td{background:rgba(139,92,246,0.04)}
-.badge{display:inline-block;padding:3px 8px;border-radius:4px;font-size:.72rem;font-weight:600;text-transform:uppercase}
-.badge-online{background:rgba(16,185,129,0.15);color:var(--green)}
-.badge-offline{background:rgba(239,68,68,0.15);color:var(--red)}
-.badge-muted{background:rgba(245,158,11,0.15);color:var(--orange)}
-.badge-banned{background:rgba(239,68,68,0.3);color:#fca5a5}
+/* Grid */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:800px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}}
 
-/* Buttons */
-.btn{padding:5px 12px;border-radius:5px;font-size:.78rem;font-weight:600;border:none;transition:all .15s}
-.btn-sm{padding:4px 10px;font-size:.72rem}
-.btn-mute{background:rgba(245,158,11,0.15);color:var(--orange)}
-.btn-mute:hover{background:rgba(245,158,11,0.3)}
-.btn-kick{background:rgba(239,68,68,0.15);color:var(--red)}
-.btn-kick:hover{background:rgba(239,68,68,0.3)}
-.btn-ban{background:rgba(239,68,68,0.3);color:#fca5a5}
-.btn-ban:hover{background:rgba(239,68,68,0.5)}
-.btn-green{background:rgba(16,185,129,0.2);color:var(--green)}
-.btn-green:hover{background:rgba(16,185,129,0.4)}
-.rank-badge{padding:2px 8px;border-radius:4px;font-size:.72rem;font-weight:700;text-transform:uppercase}
-.rank-bronze{background:rgba(205,127,50,0.2);color:#cd7f32}
-.rank-silver{background:rgba(192,192,192,0.2);color:#c0c0c0}
-.rank-gold{background:rgba(255,215,0,0.2);color:#ffd700}
-.rank-diamond{background:rgba(185,242,255,0.2);color:#b9f2ff}
-.rank-celestial{background:rgba(139,92,246,0.2);color:var(--accent2)}
-.rank-vela{background:rgba(236,72,153,0.2);color:var(--pink);text-shadow:0 0 8px rgba(236,72,153,0.5)}
-.btn-primary{background:linear-gradient(135deg,var(--accent),#7c3aed);color:#fff}
-.btn-primary:hover{box-shadow:0 2px 12px rgba(139,92,246,0.3)}
-.btn-cyan{background:linear-gradient(135deg,var(--cyan),#0891b2);color:#fff}
-.btn-cyan:hover{box-shadow:0 2px 12px rgba(6,182,212,0.3)}
-.btn-green{background:rgba(16,185,129,0.15);color:var(--green)}
-.btn-green:hover{background:rgba(16,185,129,0.3)}
-.btn-danger{background:rgba(239,68,68,0.15);color:var(--red)}
-.btn-danger:hover{background:rgba(239,68,68,0.3)}
+/* Stat cards */
+.stat-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:16px;text-align:center}
+.stat-card .value{font-size:1.8rem;font-weight:800;background:linear-gradient(90deg,var(--cyan),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stat-card .label{font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
 
-/* Category grid */
-.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;padding:16px 20px}
-.cat-card{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px;text-align:center;cursor:pointer;transition:all .15s}
-.cat-card:hover{border-color:var(--accent);transform:translateY(-2px)}
-.cat-card .count{font-size:2rem;font-weight:800;color:var(--cyan)}
-.cat-card .cname{font-size:.85rem;color:var(--text2);margin-top:4px}
+/* Rank display */
+.rank-display{display:flex;align-items:center;gap:16px;padding:16px;background:var(--bg3);border-radius:10px;border:1px solid var(--border)}
+.rank-icon{width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:800;color:#fff}
+.rank-icon.bronze{background:linear-gradient(135deg,#cd7f32,#8b5a2b)}
+.rank-icon.silver{background:linear-gradient(135deg,#c0c0c0,#808080)}
+.rank-icon.gold{background:linear-gradient(135deg,#ffd700,#daa520)}
+.rank-icon.diamond{background:linear-gradient(135deg,#b9f2ff,#4fc3f7)}
+.rank-icon.celestial{background:linear-gradient(135deg,#8b5cf6,#ec4899)}
+.rank-icon.vela{background:linear-gradient(135deg,#06b6d4,#8b5cf6,#ec4899)}
+.rank-info .rank-name{font-size:1.2rem;font-weight:700}
+.rank-info .rank-rating{color:var(--text2);font-size:.9rem}
+.rank-info .rank-bar{width:200px;height:6px;background:var(--bg);border-radius:3px;margin-top:6px;overflow:hidden}
+.rank-info .rank-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--cyan),var(--accent))}
 
-/* Audit log */
-.log-entry{padding:10px 16px;border-bottom:1px solid rgba(45,58,92,0.3);font-size:.82rem;display:flex;gap:12px;align-items:center}
-.log-entry:hover{background:rgba(139,92,246,0.04)}
-.log-time{color:var(--text2);font-size:.75rem;white-space:nowrap;min-width:80px}
-.log-action{font-weight:600}
-.log-action.kick{color:var(--red)}
-.log-action.mute{color:var(--orange)}
-.log-action.ban{color:#fca5a5}
-.log-action.login{color:var(--green)}
-.log-action.purchase{color:var(--cyan)}
-.log-action.event{color:var(--accent)}
-.log-action.apikey{color:var(--pink)}
+/* Shop items */
+.shop-item{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;align-items:center;gap:12px;transition:all .15s}
+.shop-item:hover{border-color:var(--accent);transform:translateY(-1px)}
+.shop-item .item-icon{width:40px;height:40px;border-radius:8px;background:var(--bg4);display:flex;align-items:center;justify-content:center;font-size:1.2rem}
+.shop-item .item-info{flex:1}
+.shop-item .item-name{font-size:.85rem;font-weight:600}
+.shop-item .item-rarity{font-size:.7rem;text-transform:uppercase;letter-spacing:.5px}
+.rarity-common{color:#94a3b8}.rarity-uncommon{color:#10b981}.rarity-rare{color:#3b82f6}.rarity-epic{color:#8b5cf6}.rarity-legendary{color:#f59e0b}
+.shop-item .item-price{font-weight:700;color:var(--gold);font-size:.85rem;white-space:nowrap}
+.btn-buy{padding:6px 14px;background:var(--accent);border:none;border-radius:6px;color:#fff;font-size:.75rem;font-weight:600;transition:all .15s}
+.btn-buy:hover{background:var(--pink)}
+.btn-buy:disabled{opacity:.4;cursor:not-allowed}
+.btn-buy.owned{background:var(--green)}
 
-/* Event form */
-.form-row{display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap}
-.form-row label{font-size:.82rem;color:var(--text2);margin-bottom:4px;display:block}
-.form-row .field{flex:1;min-width:200px}
-.form-row input,.form-row select,.form-row textarea{width:100%}
+/* User list (admin) */
+.user-row{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;margin-bottom:6px;transition:all .1s}
+.user-row:hover{border-color:var(--accent)}
+.user-row .u-status{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.u-status.online{background:var(--green)}
+.u-status.offline{background:var(--text2)}
+.user-row .u-name{font-weight:600;font-size:.85rem;flex:1}
+.user-row .u-role{font-size:.65rem;font-weight:700;padding:2px 6px;border-radius:3px;text-transform:uppercase}
+.user-row .u-rating{font-size:.8rem;color:var(--text2)}
+.user-row .u-dft{font-size:.8rem;color:var(--gold)}
+.user-row .u-actions{display:flex;gap:4px;flex-shrink:0}
+.btn-sm{padding:4px 8px;font-size:.65rem;font-weight:700;border:none;border-radius:4px;text-transform:uppercase;letter-spacing:.3px;transition:all .15s}
+.btn-mute{background:#f59e0b22;color:var(--orange);border:1px solid var(--orange)!important}
+.btn-kick{background:#ef444422;color:var(--red);border:1px solid var(--red)!important}
+.btn-ban{background:#ef4444;color:#fff}
+.btn-reward{background:#10b98122;color:var(--green);border:1px solid var(--green)!important}
+.btn-tag{background:#8b5cf622;color:var(--accent);border:1px solid var(--accent)!important}
+.btn-role{background:#06b6d422;color:var(--cyan);border:1px solid var(--cyan)!important}
+.btn-cosm{background:#ec489922;color:var(--pink);border:1px solid var(--pink)!important}
 
-/* API keys */
-.key-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;margin:8px 20px;gap:12px}
-.key-val{font-family:'Courier New',monospace;font-size:.82rem;color:var(--cyan);word-break:break-all;flex:1}
-.key-meta{font-size:.75rem;color:var(--text2);white-space:nowrap}
+/* Name color picker */
+.color-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.color-swatch{width:36px;height:36px;border-radius:8px;cursor:pointer;border:2px solid transparent;transition:all .15s;position:relative}
+.color-swatch:hover{transform:scale(1.15);border-color:var(--text)}
+.color-swatch.selected{border-color:var(--cyan);box-shadow:0 0 10px rgba(6,182,212,0.5)}
+.color-swatch .swatch-label{position:absolute;bottom:-16px;left:50%;transform:translateX(-50%);font-size:.55rem;color:var(--text2);white-space:nowrap}
 
-/* Item browser */
-.item-list{max-height:500px;overflow-y:auto;padding:0 20px 16px}
-.item-row{padding:6px 0;border-bottom:1px solid rgba(45,58,92,0.3);font-size:.82rem;display:flex;justify-content:space-between}
-.item-row .iid{color:var(--cyan);font-family:monospace;font-size:.78rem}
+/* Leaderboard */
+.lb-row{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border)}
+.lb-row:last-child{border-bottom:none}
+.lb-pos{width:28px;font-weight:800;text-align:center;font-size:.9rem}
+.lb-pos.top1{color:var(--gold)}.lb-pos.top2{color:#c0c0c0}.lb-pos.top3{color:#cd7f32}
+.lb-name{flex:1;font-weight:600;font-size:.85rem}
+.lb-rating{font-weight:700;color:var(--cyan);font-size:.85rem}
+.lb-rank{font-size:.7rem;color:var(--text2);text-transform:uppercase}
 
-/* Scrollbar */
-::-webkit-scrollbar{width:6px;height:6px}
-::-webkit-scrollbar-track{background:var(--bg)}
-::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
-::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+/* Admin panel lock */
+.admin-lock{text-align:center;padding:40px}
+.admin-lock h3{font-size:1.2rem;margin-bottom:8px;color:var(--red)}
+.admin-lock p{color:var(--text2);font-size:.85rem;margin-bottom:16px}
+.admin-lock input{width:260px;text-align:center;font-size:1rem;padding:12px;margin-bottom:12px}
+.admin-lock .btn-unlock{padding:12px 32px;background:var(--red);border:none;border-radius:8px;color:#fff;font-weight:700;font-size:.9rem;transition:all .2s}
+.admin-lock .btn-unlock:hover{background:#dc2626}
 
-/* Responsive */
-@media(max-width:768px){
-  .topbar{flex-wrap:wrap;height:auto;padding:8px 12px}
-  .nav-tabs{order:3;width:100%;padding-top:8px}
-  .welcome-bar{flex-direction:column;text-align:center;padding:16px}
-  .stat-cards{margin-left:0;justify-content:center}
-  .content{padding:16px}
-  .panel-head{flex-direction:column;align-items:stretch}
-  .panel-head input[type=search]{width:100%}
-}
+/* Toast */
+.toast{position:fixed;bottom:20px;right:20px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px 20px;font-size:.85rem;box-shadow:0 4px 20px rgba(0,0,0,.5);z-index:999;transform:translateY(100px);opacity:0;transition:all .3s}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.success{border-color:var(--green)}
+.toast.error{border-color:var(--red)}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;display:none;align-items:center;justify-content:center}
+.modal-overlay.show{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:28px;width:400px;max-width:90vw}
+.modal h3{font-size:1.1rem;margin-bottom:16px;color:var(--cyan)}
+.modal label{display:block;font-size:.8rem;color:var(--text2);margin-bottom:4px;margin-top:10px}
+.modal input,.modal select,.modal textarea{width:100%;margin-bottom:8px}
+.modal textarea{min-height:60px;resize:vertical}
+.modal .modal-btns{display:flex;gap:8px;margin-top:14px}
+.modal .modal-btns button{flex:1;padding:10px;border-radius:8px;font-weight:700;border:none;font-size:.85rem}
+.modal .btn-confirm{background:var(--accent);color:#fff}
+.modal .btn-cancel{background:var(--bg3);color:var(--text);border:1px solid var(--border)}
+
+/* Online count */
+.online-indicator{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--green)}
+.online-dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 </style>
 </head>
 <body>
@@ -159,625 +189,723 @@ tr:hover td{background:rgba(139,92,246,0.04)}
 <!-- LOGIN SCREEN -->
 <div id="login-screen">
   <div class="login-box">
-    <h1>ORIONREMAKE STATION</h1>
-    <p>Admin Dashboard</p>
-    <input type="text" id="login-user" placeholder="Admin Username" autocomplete="username">
-    <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password">
-    <button class="btn-login" onclick="doLogin()">LOGIN</button>
+    <div class="studio">Null Meridian Interactive</div>
+    <h1>ORION REMAKE</h1>
+    <p class="sub">Station Dashboard</p>
+    <input type="text" id="login-user" placeholder="Username" autocomplete="off">
+    <input type="password" id="login-pass" placeholder="Password" autocomplete="off">
+    <div class="btn-row">
+      <button class="btn-primary" onclick="doLogin()">Login</button>
+      <button class="btn-secondary" onclick="doRegister()">Register</button>
+    </div>
     <div class="error" id="login-error"></div>
+    <div class="guest-link" onclick="doGuest()">Play as Guest</div>
   </div>
 </div>
 
-<!-- DASHBOARD -->
-<div id="dashboard">
-  <!-- Top bar -->
+<!-- MAIN APP -->
+<div id="app">
+  <!-- Top Bar -->
   <div class="topbar">
-    <div class="logo">ORION<span>REMAKE</span> STATION DASHBOARD</div>
+    <div class="logo">ORION<span>REMAKE</span></div>
     <div class="nav-tabs" id="nav-tabs">
-      <button class="nav-tab active" data-tab="stations">Stations</button>
-      <button class="nav-tab" data-tab="users">Users</button>
-      <button class="nav-tab" data-tab="deployments">Deployments</button>
-      <button class="nav-tab" data-tab="events">Events</button>
-      <button class="nav-tab" data-tab="questitems">Quest Items</button>
-      <button class="nav-tab" data-tab="infoboard">Info Board</button>
-      <button class="nav-tab" data-tab="titledata">Title Data</button>
-      <button class="nav-tab" data-tab="apikeys">API Keys</button>
-      <button class="nav-tab" data-tab="audit">Audit Log</button>
+      <button class="nav-tab active" data-tab="home">Home</button>
+      <button class="nav-tab" data-tab="shop">Shop</button>
+      <button class="nav-tab" data-tab="leaderboard">Leaderboard</button>
+      <button class="nav-tab" data-tab="cosmetics">My Cosmetics</button>
+      <button class="nav-tab" data-tab="admin" id="admin-tab-btn">Admin</button>
     </div>
     <div class="topbar-right">
-      <span class="admin-badge">ADMIN</span>
+      <div class="online-indicator"><div class="online-dot"></div><span id="online-count">0</span> online</div>
+      <div class="dft-badge"><span class="amt" id="dft-display">0</span> DFT</div>
+      <span class="role-badge player" id="role-display">PLAYER</span>
       <button class="btn-logout" onclick="doLogout()">Logout</button>
-      <span id="topbar-user" style="font-size:.85rem;color:var(--cyan)"></span>
     </div>
   </div>
 
-  <!-- Welcome bar -->
+  <!-- Welcome Bar -->
   <div class="welcome-bar">
-    <div class="mascot">🤖</div>
-    <div class="welcome-text">
-      <h2>Welcome ! <span class="name" id="welcome-name">Admin</span>!</h2>
-      <p>Please choose a station:</p>
+    <div class="avatar" id="avatar-letter">?</div>
+    <div class="welcome-info">
+      <h2>Welcome, <span class="name" id="welcome-name">Drifter</span></h2>
+      <p id="welcome-sub">Season 1: Ignition</p>
     </div>
-    <div class="stat-cards">
-      <div class="stat-card"><div class="val" id="stat-online">0</div><div class="label">Online</div></div>
-      <div class="stat-card"><div class="val" id="stat-matches">0</div><div class="label">Matches</div></div>
-      <div class="stat-card"><div class="val" id="stat-users">0</div><div class="label">Total Users</div></div>
-      <div class="stat-card"><div class="val" id="stat-cosmetics">0</div><div class="label">Cosmetics</div></div>
+    <div class="welcome-right">
+      <div class="stat-pill"><div class="val" id="stat-wins">0</div><div class="lbl">Wins</div></div>
+      <div class="stat-pill"><div class="val" id="stat-losses">0</div><div class="lbl">Losses</div></div>
+      <div class="stat-pill"><div class="val" id="stat-matches">0</div><div class="lbl">Matches</div></div>
     </div>
   </div>
 
+  <!-- Content -->
   <div class="content">
 
-    <!-- STATIONS TAB -->
-    <div class="tab-panel active" id="tab-stations">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Active Stations</h3>
-          <div class="tools">
-            <button class="btn btn-primary" onclick="refreshStations()">Refresh</button>
-          </div>
-        </div>
-        <table>
-          <thead><tr><th>Station ID</th><th>Region</th><th>Players</th><th>Capacity</th><th>Status</th><th>Uptime</th></tr></thead>
-          <tbody id="stations-body"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- USERS TAB -->
-    <div class="tab-panel" id="tab-users">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Player Management</h3>
-          <div class="tools">
-            <input type="search" id="user-search" placeholder="Search players..." oninput="filterUsers()">
-            <button class="btn btn-primary" onclick="refreshUsers()">Refresh</button>
-          </div>
-        </div>
-        <table>
-          <thead><tr><th>Username</th><th>Level</th><th>Rank</th><th>Rating</th><th>Status</th><th>Currency</th><th>Actions</th></tr></thead>
-          <tbody id="users-body"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- DEPLOYMENTS TAB -->
-    <div class="tab-panel" id="tab-deployments">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Build Deployments</h3>
-          <div class="tools">
-            <button class="btn btn-primary" onclick="refreshDeployments()">Refresh</button>
-          </div>
-        </div>
-        <table>
-          <thead><tr><th>Version</th><th>Build ID</th><th>Platform</th><th>Deployed</th><th>Status</th><th>Size</th></tr></thead>
-          <tbody id="deploy-body"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- EVENTS TAB -->
-    <div class="tab-panel" id="tab-events">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Events</h3>
-          <div class="tools">
-            <button class="btn btn-cyan" onclick="showEventForm()">+ New Event</button>
-            <button class="btn btn-primary" onclick="refreshEvents()">Refresh</button>
-          </div>
-        </div>
-        <div id="event-form" style="display:none;padding:16px 20px;border-bottom:1px solid var(--border);background:var(--bg)">
-          <div class="form-row">
-            <div class="field"><label>Event Name</label><input type="text" id="evt-name" placeholder="Season 2 Launch"></div>
-            <div class="field"><label>Type</label>
-              <select id="evt-type"><option>Seasonal</option><option>Tournament</option><option>Double XP</option><option>Limited Time</option><option>Community</option></select>
+    <!-- HOME TAB -->
+    <div class="tab-content active" id="tab-home">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Your Rank</h3>
+          <div class="rank-display">
+            <div class="rank-icon bronze" id="rank-icon">B</div>
+            <div class="rank-info">
+              <div class="rank-name" id="rank-name">Bronze</div>
+              <div class="rank-rating" id="rank-rating">1000 ELO</div>
+              <div class="rank-bar"><div class="rank-fill" id="rank-fill" style="width:0%"></div></div>
             </div>
           </div>
-          <div class="form-row">
-            <div class="field"><label>Start Date</label><input type="datetime-local" id="evt-start"></div>
-            <div class="field"><label>End Date</label><input type="datetime-local" id="evt-end"></div>
-          </div>
-          <div class="form-row">
-            <div class="field"><label>Description</label><textarea id="evt-desc" rows="2" placeholder="Event details..."></textarea></div>
-          </div>
-          <div style="display:flex;gap:8px;margin-top:8px">
-            <button class="btn btn-primary" onclick="createEvent()">Create Event</button>
-            <button class="btn btn-danger" onclick="hideEventForm()">Cancel</button>
+        </div>
+        <div class="card">
+          <h3>Stats</h3>
+          <div class="grid-2" style="gap:10px">
+            <div class="stat-card"><div class="value" id="stat-rating2">1000</div><div class="label">ELO Rating</div></div>
+            <div class="stat-card"><div class="value" id="stat-dft2">0</div><div class="label">Driftium</div></div>
+            <div class="stat-card"><div class="value" id="stat-goals">0</div><div class="label">Goals</div></div>
+            <div class="stat-card"><div class="value" id="stat-assists">0</div><div class="label">Assists</div></div>
           </div>
         </div>
-        <table>
-          <thead><tr><th>Event</th><th>Type</th><th>Start</th><th>End</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody id="events-body"></tbody>
-        </table>
+      </div>
+      <div class="card">
+        <h3>Server Info</h3>
+        <div class="grid-4" style="gap:10px">
+          <div class="stat-card"><div class="value" id="srv-region">NA</div><div class="label">Region</div></div>
+          <div class="stat-card"><div class="value" id="srv-online">0</div><div class="label">Online</div></div>
+          <div class="stat-card"><div class="value" id="srv-cosmetics">0</div><div class="label">Cosmetics</div></div>
+          <div class="stat-card"><div class="value" id="srv-version">1.0</div><div class="label">Version</div></div>
+        </div>
       </div>
     </div>
 
-    <!-- QUEST ITEMS TAB -->
-    <div class="tab-panel" id="tab-questitems">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Cosmetics Catalog</h3>
-          <div class="tools">
-            <input type="search" id="cosm-search" placeholder="Search items..." oninput="filterCosmetics()">
-            <select id="cosm-cat-filter" onchange="filterCosmetics()"><option value="">All Categories</option></select>
-          </div>
+    <!-- SHOP TAB -->
+    <div class="tab-content" id="tab-shop">
+      <div class="card">
+        <h3>Driftium Shop <span class="count">Win matches to earn DFT (50 per win, 4+ players)</span></h3>
+        <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center">
+          <input type="text" id="shop-search" placeholder="Search cosmetics..." style="flex:1">
+          <select id="shop-filter" style="width:140px">
+            <option value="all">All Rarities</option>
+            <option value="Common">Common</option>
+            <option value="Uncommon">Uncommon</option>
+            <option value="Rare">Rare</option>
+            <option value="Epic">Epic</option>
+            <option value="Legendary">Legendary</option>
+          </select>
         </div>
-        <div class="cat-grid" id="cosm-categories"></div>
-        <div class="item-list" id="cosm-items"></div>
+        <div id="shop-list" style="max-height:500px;overflow-y:auto"></div>
+        <div style="text-align:center;margin-top:10px">
+          <button class="btn-secondary" id="shop-load-more" onclick="loadMoreShop()" style="padding:8px 24px;font-size:.8rem">Load More</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Bundles</h3>
+        <div class="grid-3" id="bundle-list"></div>
       </div>
     </div>
 
-    <!-- INFO BOARD TAB -->
-    <div class="tab-panel" id="tab-infoboard">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>News &amp; Announcements</h3>
-          <div class="tools">
-            <button class="btn btn-cyan" onclick="showNewsForm()">+ New Post</button>
-          </div>
-        </div>
-        <div id="news-form" style="display:none;padding:16px 20px;border-bottom:1px solid var(--border);background:var(--bg)">
-          <div class="form-row">
-            <div class="field"><label>Title</label><input type="text" id="news-title" placeholder="Announcement title"></div>
-          </div>
-          <div class="form-row">
-            <div class="field"><label>Body</label><textarea id="news-body" rows="3" placeholder="Announcement content..."></textarea></div>
-          </div>
-          <div style="display:flex;gap:8px;margin-top:8px">
-            <button class="btn btn-primary" onclick="createNews()">Post</button>
-            <button class="btn btn-danger" onclick="hideNewsForm()">Cancel</button>
-          </div>
-        </div>
-        <div id="news-list" style="padding:16px 20px"></div>
+    <!-- LEADERBOARD TAB -->
+    <div class="tab-content" id="tab-leaderboard">
+      <div class="card">
+        <h3>Top Drifters</h3>
+        <div id="lb-list"></div>
       </div>
     </div>
 
-    <!-- TITLE DATA TAB -->
-    <div class="tab-panel" id="tab-titledata">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Player Titles</h3>
-          <div class="tools">
-            <button class="btn btn-cyan" onclick="addTitleRow()">+ Add Title</button>
-          </div>
-        </div>
-        <table>
-          <thead><tr><th>Title ID</th><th>Display Name</th><th>Requirement</th><th>Rarity</th><th>Actions</th></tr></thead>
-          <tbody id="titles-body"></tbody>
-        </table>
+    <!-- MY COSMETICS TAB -->
+    <div class="tab-content" id="tab-cosmetics">
+      <div class="card">
+        <h3>Owned Cosmetics <span class="count" id="owned-count">(0)</span></h3>
+        <div id="owned-list" style="max-height:500px;overflow-y:auto"></div>
       </div>
     </div>
 
-    <!-- API KEYS TAB -->
-    <div class="tab-panel" id="tab-apikeys">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>API Key Management</h3>
-          <div class="tools">
-            <button class="btn btn-cyan" onclick="generateApiKey()">+ Generate Key</button>
+    <!-- ADMIN TAB -->
+    <div class="tab-content" id="tab-admin">
+      <div class="admin-lock" id="admin-lock">
+        <h3>Staff Access Required</h3>
+        <p>Enter the admin password to unlock the control panel.</p>
+        <input type="password" id="admin-pw" placeholder="Password" onkeydown="if(event.key==='Enter')unlockAdmin()">
+        <br>
+        <button class="btn-unlock" onclick="unlockAdmin()">Unlock</button>
+        <div class="error" id="admin-error" style="margin-top:8px"></div>
+      </div>
+
+      <div id="admin-panel" style="display:none">
+        <!-- Online Users -->
+        <div class="card">
+          <h3>Online Players <span class="count" id="admin-player-count">(0)</span></h3>
+          <input type="text" id="admin-search" placeholder="Search players..." style="width:100%;margin-bottom:10px" oninput="filterAdminUsers()">
+          <div id="admin-user-list"></div>
+        </div>
+
+        <!-- Name Colors (staff self-service) -->
+        <div class="card">
+          <h3>Your Name Color <span class="count">(Staff Only)</span></h3>
+          <p style="color:var(--text2);font-size:.8rem;margin-bottom:8px">Pick a color for your in-game name tag.</p>
+          <div class="color-grid" id="color-grid"></div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card">
+          <h3>Quick Actions</h3>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button class="btn-sm btn-reward" onclick="openModal('reward')">Give Driftium</button>
+            <button class="btn-sm btn-cosm" onclick="openModal('give-cosmetic')">Give Cosmetic</button>
+            <button class="btn-sm btn-tag" onclick="openModal('set-color')">Set Player Color</button>
+            <button class="btn-sm btn-role" onclick="openModal('set-role')">Set Role</button>
+            <button class="btn-sm btn-kick" onclick="openModal('kick')">Kick Player</button>
+            <button class="btn-sm btn-ban" onclick="openModal('ban')">Ban Player</button>
           </div>
         </div>
-        <div id="apikeys-list"></div>
       </div>
     </div>
-
-    <!-- AUDIT LOG TAB -->
-    <div class="tab-panel" id="tab-audit">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>Audit Log</h3>
-          <div class="tools">
-            <select id="audit-filter" onchange="filterAudit()">
-              <option value="">All Actions</option>
-              <option value="login">Login</option>
-              <option value="kick">Kick</option>
-              <option value="mute">Mute</option>
-              <option value="ban">Ban</option>
-              <option value="purchase">Purchase</option>
-              <option value="event">Event</option>
-              <option value="apikey">API Key</option>
-            </select>
-            <button class="btn btn-primary" onclick="refreshAudit()">Refresh</button>
-          </div>
-        </div>
-        <div id="audit-list" style="max-height:600px;overflow-y:auto"></div>
-      </div>
-    </div>
-
   </div>
 </div>
 
+<!-- MODAL -->
+<div class="modal-overlay" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <h3 id="modal-title">Action</h3>
+    <div id="modal-body"></div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-confirm" id="modal-confirm" onclick="confirmModal()">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
 <script>
-const API = window.location.origin;
-let authToken = localStorage.getItem('admin_token') || '';
-let adminUser = localStorage.getItem('admin_user') || '';
-let allUsers = [];
-let allCosmetics = [];
-let allAuditLogs = [];
+const API = location.origin;
+let token = '';
+let me = {};
+let adminUnlocked = false;
+let allPlayers = [];
+let shopItems = [];
+let shopPage = 0;
+const SHOP_PAGE_SIZE = 20;
 
-function api(method, path, body) {
-  const opts = { method, headers: { 'Content-Type': 'application/json' } };
-  if (authToken) opts.headers['Authorization'] = 'Bearer ' + authToken;
-  if (body) opts.body = JSON.stringify(body);
-  return fetch(API + path, opts).then(r => r.json()).catch(() => ({}));
-}
-
-// Auth
-function doLogin() {
+// ========== AUTH ==========
+async function doLogin() {
   const user = document.getElementById('login-user').value.trim();
   const pass = document.getElementById('login-pass').value;
-  if (!user || !pass) { document.getElementById('login-error').textContent = 'Fill in all fields'; return; }
-  api('POST', '/admin/login', { username: user, password: pass }).then(d => {
-    if (d.token) {
-      authToken = d.token;
-      adminUser = user;
-      localStorage.setItem('admin_token', authToken);
-      localStorage.setItem('admin_user', adminUser);
-      showDashboard();
-    } else {
-      document.getElementById('login-error').textContent = d.error || 'Login failed';
-    }
-  });
+  if (!user || !pass) return showLoginError('Enter username and password');
+  try {
+    const r = await api('POST', '/auth/login', { username: user, password: pass });
+    if (r.error) return showLoginError(r.error);
+    token = r.token;
+    me = r.player || r;
+    enterDashboard();
+  } catch(e) { showLoginError('Connection failed'); }
+}
+
+async function doRegister() {
+  const user = document.getElementById('login-user').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  if (!user || !pass) return showLoginError('Enter username and password');
+  if (user.length < 2) return showLoginError('Username too short');
+  if (pass.length < 3) return showLoginError('Password too short');
+  try {
+    const r = await api('POST', '/auth/register', { username: user, password: pass, display_name: user });
+    if (r.error) return showLoginError(r.error);
+    token = r.token;
+    me = r.player || r;
+    enterDashboard();
+  } catch(e) { showLoginError('Connection failed'); }
+}
+
+async function doGuest() {
+  try {
+    const r = await api('POST', '/auth/guest', {});
+    if (r.error) return showLoginError(r.error);
+    token = r.token;
+    me = r.player || r;
+    enterDashboard();
+  } catch(e) { showLoginError('Connection failed'); }
 }
 
 function doLogout() {
-  authToken = '';
-  adminUser = '';
-  localStorage.removeItem('admin_token');
-  localStorage.removeItem('admin_user');
-  document.getElementById('dashboard').style.display = 'none';
+  token = '';
+  me = {};
+  adminUnlocked = false;
+  document.getElementById('admin-panel').style.display = 'none';
+  document.getElementById('admin-lock').style.display = '';
+  document.getElementById('app').style.display = 'none';
   document.getElementById('login-screen').style.display = 'flex';
 }
 
-function showDashboard() {
+function showLoginError(msg) {
+  document.getElementById('login-error').textContent = msg;
+}
+
+// ========== DASHBOARD ==========
+function enterDashboard() {
   document.getElementById('login-screen').style.display = 'none';
-  document.getElementById('dashboard').style.display = 'block';
-  document.getElementById('welcome-name').textContent = adminUser;
-  document.getElementById('topbar-user').textContent = '! ' + adminUser;
-  loadDashboardStats();
-  refreshStations();
+  document.getElementById('app').style.display = '';
+  updateProfile();
+  loadServerInfo();
+  loadShop();
+  loadLeaderboard();
+  loadOwned();
+  setInterval(refreshData, 15000);
 }
 
-// Tab switching
-document.getElementById('nav-tabs').addEventListener('click', e => {
-  if (!e.target.classList.contains('nav-tab')) return;
-  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.tab-panel').forEach(t => t.classList.remove('active'));
-  e.target.classList.add('active');
-  document.getElementById('tab-' + e.target.dataset.tab).classList.add('active');
-  const loaders = {
-    stations: refreshStations, users: refreshUsers, deployments: refreshDeployments,
-    events: refreshEvents, questitems: refreshCosmetics, infoboard: refreshNews,
-    titledata: refreshTitles, apikeys: refreshApiKeys, audit: refreshAudit
-  };
-  if (loaders[e.target.dataset.tab]) loaders[e.target.dataset.tab]();
-});
+function updateProfile() {
+  const name = me.display_name || me.username || 'Drifter';
+  document.getElementById('welcome-name').textContent = name;
+  document.getElementById('avatar-letter').textContent = name[0].toUpperCase();
+  document.getElementById('stat-wins').textContent = me.wins || 0;
+  document.getElementById('stat-losses').textContent = me.losses || 0;
+  document.getElementById('stat-matches').textContent = (me.wins || 0) + (me.losses || 0);
+  document.getElementById('stat-rating2').textContent = me.rating || 1000;
+  document.getElementById('stat-dft2').textContent = me.driftium || 0;
+  document.getElementById('stat-goals').textContent = me.goals || 0;
+  document.getElementById('stat-assists').textContent = me.assists || 0;
+  document.getElementById('dft-display').textContent = me.driftium || 0;
 
-// Dashboard stats
-function loadDashboardStats() {
-  api('GET', '/admin/dashboard').then(d => {
-    document.getElementById('stat-online').textContent = d.online_players || 0;
-    document.getElementById('stat-matches').textContent = d.total_matches || 0;
-    document.getElementById('stat-users').textContent = d.total_players || 0;
-    document.getElementById('stat-cosmetics').textContent = d.total_cosmetics || 0;
-  });
+  const role = me.role || 'player';
+  const rb = document.getElementById('role-display');
+  rb.textContent = role.toUpperCase();
+  rb.className = 'role-badge ' + role;
+
+  updateRank(me.rating || 1000);
 }
 
-// Stations
-function refreshStations() {
-  api('GET', '/admin/stations').then(d => {
-    const rows = (d.stations || []).map(s => `<tr>
-      <td style="color:var(--cyan);font-family:monospace">${esc(s.name || s.id)}</td>
-      <td>${esc(s.region)}</td>
-      <td>${s.players}</td>
-      <td>${s.max_players || 200}</td>
-      <td><span class="badge ${s.status === 'online' ? 'badge-online' : 'badge-offline'}">${s.status}</span></td>
-      <td style="font-family:monospace;font-size:.78rem">${esc(s.address || 'N/A')}</td>
-    </tr>`).join('');
-    document.getElementById('stations-body').innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No active stations</td></tr>';
-  });
+function updateRank(rating) {
+  const tiers = [
+    { name: 'Bronze', min: 0, max: 999, icon: 'bronze', letter: 'B' },
+    { name: 'Silver', min: 1000, max: 1499, icon: 'silver', letter: 'S' },
+    { name: 'Gold', min: 1500, max: 1999, icon: 'gold', letter: 'G' },
+    { name: 'Diamond', min: 2000, max: 2499, icon: 'diamond', letter: 'D' },
+    { name: 'Celestial', min: 2500, max: 2999, icon: 'celestial', letter: 'C' },
+    { name: 'Vela', min: 3000, max: 99999, icon: 'vela', letter: 'V' },
+  ];
+  const tier = tiers.find(t => rating >= t.min && rating <= t.max) || tiers[0];
+  const pct = Math.min(100, ((rating - tier.min) / (tier.max - tier.min + 1)) * 100);
+  document.getElementById('rank-icon').className = 'rank-icon ' + tier.icon;
+  document.getElementById('rank-icon').textContent = tier.letter;
+  document.getElementById('rank-name').textContent = tier.name;
+  document.getElementById('rank-rating').textContent = rating + ' ELO';
+  document.getElementById('rank-fill').style.width = pct + '%';
 }
 
-// Users
-function refreshUsers() {
-  api('GET', '/admin/users').then(d => {
-    allUsers = d.users || [];
-    renderUsers(allUsers);
-  });
+async function loadServerInfo() {
+  try {
+    const r = await api('GET', '/server/info');
+    document.getElementById('srv-region').textContent = r.region || 'NA';
+    document.getElementById('srv-online').textContent = r.online_count || 0;
+    document.getElementById('online-count').textContent = r.online_count || 0;
+    document.getElementById('srv-cosmetics').textContent = r.cosmetic_count || 0;
+    document.getElementById('srv-version').textContent = r.version || '1.0';
+  } catch(e) {}
 }
-function renderUsers(users) {
-  const rows = users.map(u => `<tr>
-    <td><strong>${esc(u.display_name)}</strong>${u.role && u.role !== 'player' ? ` <span style="font-size:.6rem;padding:1px 4px;border-radius:3px;background:${u.role==='dev'?'#EF4444':u.role==='admin'?'#EF4444':u.role==='mod'?'#10B981':'#374151'};color:#fff;text-transform:uppercase">${u.role}</span>` : ''}<br><span style="font-size:.72rem;color:var(--text2)">${esc(u.id || '').slice(0,8)}</span></td>
-    <td>${u.level || 1}</td>
-    <td><span class="rank-badge rank-${(u.rank||'Bronze').toLowerCase()}">${u.rank || 'Bronze'}</span></td>
-    <td>${u.rating || 1000}</td>
-    <td>${u.is_banned ? '<span class="badge badge-banned">BANNED</span>' : u.is_muted ? '<span class="badge badge-muted">MUTED</span>' : '<span class="badge badge-online">ACTIVE</span>'}</td>
-    <td style="color:var(--orange)">${u.driftium || u.currency || 0} <span style="font-size:.65rem;opacity:.6">DFT</span></td>
-    <td>
-      <div style="display:flex;gap:4px;flex-wrap:wrap">
-        ${u.name_color_hex ? `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${u.name_color_hex.startsWith('gradient:') ? 'linear-gradient(90deg,'+u.name_color_hex.replace('gradient:','').split(',').join(',')+')' : u.name_color_hex};margin-right:2px" title="Tag: ${u.name_color||'default'}"></span>` : ''}
-        <button class="btn btn-sm" style="background:${u.is_muted?'#f59e0b':'#374151'};color:#fff;font-size:.65rem" onclick="mutePlayer('${u.id}','${esc(u.display_name)}',${u.is_muted})">${u.is_muted ? 'UNMUTE' : 'MUTE'}</button>
-        <button class="btn btn-sm btn-kick" onclick="kickPlayer('${u.id}','${esc(u.display_name)}')">KICK</button>
-        ${u.is_banned
-          ? `<button class="btn btn-sm btn-green" onclick="unbanPlayer('${u.id}')">UNBAN${u.ban_info&&u.ban_info.duration!=='permanent'?' ('+u.ban_info.duration+')':''}</button>`
-          : `<button class="btn btn-sm btn-ban" onclick="banPlayer('${u.id}','${esc(u.display_name)}')">BAN</button>`}
-        <button class="btn btn-sm btn-cyan" onclick="rewardPlayer('${u.id}','${esc(u.display_name)}')">REWARD</button>
-        <button class="btn btn-sm btn-green" onclick="grantAllCosmetics('${u.id}','${esc(u.display_name)}')">ALL COSM</button>
-        <button class="btn btn-sm" style="background:linear-gradient(90deg,#ef4444,#f59e0b,#10b981,#3b82f6,#8b5cf6);color:#fff;font-weight:700" onclick="setNameColor('${u.id}','${esc(u.display_name)}')">TAG</button>
-        <button class="btn btn-sm" style="background:#6366f1;color:#fff;font-size:.65rem" onclick="setRole('${u.id}','${esc(u.display_name)}')">ROLE</button>
+
+// ========== SHOP ==========
+async function loadShop() {
+  try {
+    const r = await api('GET', '/store/items');
+    if (r.items) {
+      shopItems = r.items;
+      shopPage = 0;
+      renderShop();
+    }
+  } catch(e) {}
+  try {
+    const r = await api('GET', '/store/bundles');
+    if (r.bundles) renderBundles(r.bundles);
+  } catch(e) {}
+}
+
+function renderShop() {
+  const search = (document.getElementById('shop-search').value || '').toLowerCase();
+  const filter = document.getElementById('shop-filter').value;
+  let items = shopItems;
+  if (search) items = items.filter(i => (i.name || i.id || '').toLowerCase().includes(search));
+  if (filter !== 'all') items = items.filter(i => i.rarity === filter);
+  const end = (shopPage + 1) * SHOP_PAGE_SIZE;
+  const visible = items.slice(0, end);
+  const list = document.getElementById('shop-list');
+  list.innerHTML = visible.map(i => {
+    const owned = me.cosmetics && me.cosmetics.includes(i.id);
+    const canBuy = !owned && (me.driftium || 0) >= (i.price || 0);
+    const rc = 'rarity-' + (i.rarity || 'common').toLowerCase();
+    return `<div class="shop-item">
+      <div class="item-icon">${rarityEmoji(i.rarity)}</div>
+      <div class="item-info">
+        <div class="item-name">${esc(i.name || i.id)}</div>
+        <div class="item-rarity ${rc}">${i.rarity || 'Common'}</div>
       </div>
-    </td>
-  </tr>`).join('');
-  document.getElementById('users-body').innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No players found</td></tr>';
-}
-function filterUsers() {
-  const q = document.getElementById('user-search').value.toLowerCase();
-  renderUsers(allUsers.filter(u => (u.display_name || '').toLowerCase().includes(q) || (u.id || '').toLowerCase().includes(q)));
-}
-function mutePlayer(pid, name, isMuted) {
-  if (isMuted) {
-    api('POST', '/admin/unmute', { player_id: pid }).then(() => refreshUsers());
-    return;
-  }
-  const dur = prompt('Mute ' + name + ' for how long?\n\n5m, 15m, 30m, 1h, 6h, 12h, 1d, 3d, 7d, 30d, permanent\n\nEnter duration:');
-  if (!dur) return;
-  const reason = prompt('Reason for muting ' + name + ':') || '';
-  api('POST', '/admin/mute', { player_id: pid, duration: dur.trim(), reason: reason }).then(d => {
-    if (d.success) { alert('Muted ' + name + ' for ' + (d.duration || dur)); refreshUsers(); }
-    else alert(d.error || 'Failed');
-  });
-}
-function kickPlayer(pid, name) {
-  const dur = prompt('Kick ' + name + ' for how long?\n\ninstant (just disconnect)\n5m, 15m, 30m, 1h, 6h (temp-ban after kick)\n\nEnter duration:');
-  if (!dur) return;
-  const reason = prompt('Reason for kicking ' + name + ':') || '';
-  api('POST', '/admin/kick', { player_id: pid, duration: dur.trim(), reason: reason }).then(d => {
-    if (d.success) { alert('Kicked ' + name + (d.duration !== 'instant' ? ' (blocked for ' + d.duration + ')' : '')); refreshUsers(); }
-    else alert(d.error || 'Failed');
-  });
-}
-function banPlayer(pid, name) {
-  const dur = prompt('Ban ' + name + ' for how long?\n\n1h, 6h, 12h, 1d, 3d, 7d, 14d, 30d, 90d, permanent\n\nEnter duration:');
-  if (!dur) return;
-  const reason = prompt('Reason for banning ' + name + ':') || 'Violation of terms';
-  if (!confirm('BAN ' + name + ' for ' + dur + '?\nReason: ' + reason)) return;
-  api('POST', '/admin/ban', { player_id: pid, duration: dur.trim(), reason: reason }).then(d => {
-    if (d.success) { alert('Banned ' + name + ' for ' + (d.duration || dur)); refreshUsers(); }
-    else alert(d.error || 'Failed');
-  });
-}
-function unbanPlayer(pid) {
-  api('POST', '/admin/unban', { player_id: pid }).then(() => refreshUsers());
-}
-function rewardPlayer(pid, name) {
-  const type = prompt('Reward type for ' + name + ':\n1 = Driftium\n2 = XP\n3 = Rating boost\n4 = Specific cosmetic\n\nEnter number:');
-  if (!type) return;
-  const types = {'1':'currency','2':'xp','3':'rating','4':'cosmetic'};
-  const rt = types[type];
-  if (!rt) { alert('Invalid choice'); return; }
-  if (rt === 'cosmetic') {
-    const itemId = prompt('Enter cosmetic item_id (e.g. WearableHelmetSpark):');
-    if (!itemId) return;
-    api('POST', '/admin/reward', { player_id: pid, type: 'cosmetic', item_id: itemId }).then(d => {
-      if (d.success) { alert('Granted ' + itemId + ' to ' + name); refreshUsers(); }
-      else alert(d.error || 'Failed');
-    });
-  } else {
-    const amount = prompt('Amount to give ' + name + ' (' + rt + '):');
-    if (!amount || isNaN(amount)) return;
-    api('POST', '/admin/reward', { player_id: pid, type: rt, amount: parseInt(amount) }).then(d => {
-      if (d.success) { alert('Rewarded ' + amount + ' ' + rt + ' to ' + name); refreshUsers(); }
-      else alert(d.error || 'Failed');
-    });
-  }
-}
-function grantAllCosmetics(pid, name) {
-  if (!confirm('Grant ALL 1,201 cosmetics to ' + name + '?')) return;
-  api('POST', '/admin/reward', { player_id: pid, type: 'all_cosmetics' }).then(d => {
-    if (d.success) { alert('All cosmetics granted to ' + name + '!'); refreshUsers(); }
-    else alert(d.error || 'Failed');
-  });
-}
-function setRole(pid, name) {
-  const role = prompt('Set role for ' + name + ':\n\nplayer - Normal player\nmod - Moderator (can hide name)\ndev - Developer (red name, custom goal FX)\nadmin - Admin (full access)\n\nEnter role:');
-  if (!role) return;
-  api('POST', '/admin/set_role', { player_id: pid, role: role.trim().toLowerCase() }).then(d => {
-    if (d.success) { alert(name + ' is now ' + d.role.toUpperCase()); refreshUsers(); }
-    else alert(d.error || 'Failed');
-  });
-}
-function setNameColor(pid, name) {
-  const colors = 'default, red, blue, green, purple, cyan, pink, orange, gold, rainbow, fire, ice, vela, nm, admin, dev, mod, streamer, og, champion';
-  const color = prompt('Set name tag color for ' + name + ':\n\nAvailable: ' + colors + '\n\nEnter color:');
-  if (!color) return;
-  api('POST', '/admin/set_nametag', { player_id: pid, color: color.trim().toLowerCase() }).then(d => {
-    if (d.success) { alert('Name tag set to ' + color + ' for ' + name); refreshUsers(); }
-    else alert(d.error || 'Invalid color');
-  });
+      <div class="item-price">${i.price || 0} DFT</div>
+      ${owned ? '<button class="btn-buy owned" disabled>Owned</button>'
+        : `<button class="btn-buy" ${canBuy ? '' : 'disabled'} onclick="buyItem('${i.id}')">Buy</button>`}
+    </div>`;
+  }).join('');
+  document.getElementById('shop-load-more').style.display = end >= items.length ? 'none' : '';
 }
 
-// Deployments
-function refreshDeployments() {
-  api('GET', '/admin/deployments').then(d => {
-    const rows = (d.deployments || []).map(dep => `<tr>
-      <td style="font-weight:700">${esc(dep.version)}</td>
-      <td style="font-family:monospace;color:var(--cyan);font-size:.78rem">${esc(dep.build_id)}</td>
-      <td>${esc(dep.platform)}</td>
-      <td>${esc(dep.deployed_at)}</td>
-      <td><span class="badge ${dep.status === 'live' ? 'badge-online' : 'badge-offline'}">${dep.status}</span></td>
-      <td>${dep.size || 'N/A'}</td>
-    </tr>`).join('');
-    document.getElementById('deploy-body').innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No deployments</td></tr>';
-  });
-}
+function loadMoreShop() { shopPage++; renderShop(); }
 
-// Events
-function refreshEvents() {
-  api('GET', '/admin/events').then(d => {
-    const rows = (d.events || []).map(ev => {
-      const now = Date.now();
-      const start = new Date(ev.start).getTime();
-      const end = new Date(ev.end).getTime();
-      const st = now < start ? 'Upcoming' : now > end ? 'Ended' : 'Active';
-      const stClass = st === 'Active' ? 'badge-online' : st === 'Upcoming' ? 'badge-muted' : 'badge-offline';
-      return `<tr>
-        <td><strong>${esc(ev.name)}</strong></td>
-        <td>${esc(ev.type)}</td>
-        <td>${esc(ev.start)}</td>
-        <td>${esc(ev.end)}</td>
-        <td><span class="badge ${stClass}">${st}</span></td>
-        <td><button class="btn btn-sm btn-danger" onclick="deleteEvent('${ev.id}')">Delete</button></td>
-      </tr>`;
-    }).join('');
-    document.getElementById('events-body').innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:var(--text2)">No events</td></tr>';
-  });
-}
-function showEventForm() { document.getElementById('event-form').style.display = 'block'; }
-function hideEventForm() { document.getElementById('event-form').style.display = 'none'; }
-function createEvent() {
-  const ev = {
-    name: document.getElementById('evt-name').value,
-    type: document.getElementById('evt-type').value,
-    start: document.getElementById('evt-start').value,
-    end: document.getElementById('evt-end').value,
-    description: document.getElementById('evt-desc').value
-  };
-  api('POST', '/admin/events', ev).then(() => { hideEventForm(); refreshEvents(); });
-}
-function deleteEvent(id) {
-  api('DELETE', '/admin/events', { event_id: id }).then(() => refreshEvents());
-}
-
-// Cosmetics
-function refreshCosmetics() {
-  api('GET', '/cosmetics/catalog').then(d => {
-    allCosmetics = d.cosmetics || [];
-    const cats = {};
-    allCosmetics.forEach(c => {
-      const cat = c.category || c.slot || 'Other';
-      cats[cat] = (cats[cat] || 0) + 1;
-    });
-    const grid = Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([name, count]) =>
-      `<div class="cat-card" onclick="filterCosmeticsByCat('${esc(name)}')"><div class="count">${count}</div><div class="cname">${esc(name)}</div></div>`
-    ).join('');
-    document.getElementById('cosm-categories').innerHTML = grid;
-    const sel = document.getElementById('cosm-cat-filter');
-    sel.innerHTML = '<option value="">All Categories</option>' + Object.keys(cats).sort().map(c => `<option value="${esc(c)}">${esc(c)} (${cats[c]})</option>`).join('');
-    renderCosmetics(allCosmetics);
-  });
-}
-function renderCosmetics(items) {
-  document.getElementById('cosm-items').innerHTML = items.map(c =>
-    `<div class="item-row"><span class="iid">${esc(c.item_id)}</span><span style="color:var(--text2)">${esc(c.category || c.slot || '')}</span></div>`
+function renderBundles(bundles) {
+  document.getElementById('bundle-list').innerHTML = bundles.map(b =>
+    `<div class="stat-card" style="text-align:left;padding:14px">
+      <div style="font-weight:700;font-size:.95rem;margin-bottom:4px">${esc(b.name)}</div>
+      <div style="color:var(--text2);font-size:.75rem;margin-bottom:8px">${b.items ? b.items.length : '?'} items</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="color:var(--gold);font-weight:700">${b.price} DFT</span>
+        <button class="btn-buy" onclick="buyBundle('${b.id}')">Buy</button>
+      </div>
+    </div>`
   ).join('');
 }
-function filterCosmetics() {
-  const q = document.getElementById('cosm-search').value.toLowerCase();
-  const cat = document.getElementById('cosm-cat-filter').value;
-  renderCosmetics(allCosmetics.filter(c =>
-    (!q || c.item_id.toLowerCase().includes(q)) && (!cat || (c.category || c.slot) === cat)
-  ));
-}
-function filterCosmeticsByCat(cat) {
-  document.getElementById('cosm-cat-filter').value = cat;
-  filterCosmetics();
+
+async function buyItem(id) {
+  const r = await api('POST', '/store/purchase', { player_id: me.player_id, cosmetic_id: id });
+  if (r.error) return toast(r.error, 'error');
+  me.driftium = r.driftium !== undefined ? r.driftium : (me.driftium - (r.price || 0));
+  if (!me.cosmetics) me.cosmetics = [];
+  me.cosmetics.push(id);
+  updateProfile();
+  renderShop();
+  loadOwned();
+  toast('Purchased!', 'success');
 }
 
-// News
-function refreshNews() {
-  api('GET', '/news').then(d => {
-    document.getElementById('news-list').innerHTML = (d.news || []).map(n => `
-      <div style="border-bottom:1px solid var(--border);padding:12px 0">
-        <strong style="color:var(--cyan)">${esc(n.title)}</strong>
-        <span style="color:var(--text2);font-size:.75rem;margin-left:12px">${esc(n.date)}</span>
-        <p style="color:var(--text2);font-size:.85rem;margin-top:4px">${esc(n.body)}</p>
+async function buyBundle(id) {
+  const r = await api('POST', '/shop/bundle/purchase', { player_id: me.player_id, bundle_id: id });
+  if (r.error) return toast(r.error, 'error');
+  if (r.driftium !== undefined) me.driftium = r.driftium;
+  if (r.items_added) me.cosmetics = [...(me.cosmetics || []), ...r.items_added];
+  updateProfile();
+  renderShop();
+  loadOwned();
+  toast('Bundle purchased!', 'success');
+}
+
+// ========== LEADERBOARD ==========
+async function loadLeaderboard() {
+  try {
+    const r = await api('GET', '/leaderboard?count=50');
+    if (!r.entries) return;
+    document.getElementById('lb-list').innerHTML = r.entries.map((e, i) => {
+      const posClass = i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : '';
+      return `<div class="lb-row">
+        <div class="lb-pos ${posClass}">${e.position}</div>
+        <div class="lb-name">${esc(e.player_name)}</div>
+        <div class="lb-rank">${e.rank || ''}</div>
+        <div class="lb-rating">${e.rating} ELO</div>
+      </div>`;
+    }).join('');
+  } catch(e) {}
+}
+
+// ========== OWNED COSMETICS ==========
+async function loadOwned() {
+  try {
+    const r = await api('GET', '/player/profile?player_id=' + (me.player_id || ''));
+    if (r.cosmetics) {
+      me.cosmetics = r.cosmetics;
+      me.driftium = r.driftium !== undefined ? r.driftium : me.driftium;
+      me.rating = r.rating !== undefined ? r.rating : me.rating;
+      me.wins = r.wins !== undefined ? r.wins : me.wins;
+      me.losses = r.losses !== undefined ? r.losses : me.losses;
+    }
+  } catch(e) {}
+  const list = me.cosmetics || [];
+  document.getElementById('owned-count').textContent = `(${list.length})`;
+  document.getElementById('owned-list').innerHTML = list.length === 0
+    ? '<p style="color:var(--text2);text-align:center;padding:20px">No cosmetics yet. Win matches to earn Driftium and buy from the shop!</p>'
+    : list.map(id => `<div class="shop-item"><div class="item-icon">&#9733;</div><div class="item-info"><div class="item-name">${esc(id)}</div></div><button class="btn-buy owned" disabled>Owned</button></div>`).join('');
+}
+
+// ========== ADMIN ==========
+async function unlockAdmin() {
+  const pw = document.getElementById('admin-pw').value;
+  try {
+    const r = await api('POST', '/admin/login', { secret: pw });
+    if (r.error) {
+      document.getElementById('admin-error').textContent = 'Wrong password';
+      return;
+    }
+    adminUnlocked = true;
+    document.getElementById('admin-lock').style.display = 'none';
+    document.getElementById('admin-panel').style.display = '';
+    loadAdminUsers();
+    renderColorGrid();
+    toast('Admin panel unlocked', 'success');
+  } catch(e) {
+    document.getElementById('admin-error').textContent = 'Connection failed';
+  }
+}
+
+async function loadAdminUsers() {
+  try {
+    const r = await api('GET', '/admin/players', {}, true);
+    if (r.players) {
+      allPlayers = r.players;
+      renderAdminUsers();
+    }
+  } catch(e) {}
+}
+
+function filterAdminUsers() { renderAdminUsers(); }
+
+function renderAdminUsers() {
+  const search = (document.getElementById('admin-search').value || '').toLowerCase();
+  let list = allPlayers;
+  if (search) list = list.filter(p => (p.display_name || p.username || '').toLowerCase().includes(search));
+  document.getElementById('admin-player-count').textContent = `(${allPlayers.length} total, ${list.length} shown)`;
+  document.getElementById('admin-user-list').innerHTML = list.map(p => {
+    const role = p.role || 'player';
+    const name = p.display_name || p.username || p.player_id;
+    const online = p.online !== false;
+    const roleColors = { admin: 'background:var(--red);color:#fff', dev: 'background:var(--accent);color:#fff', mod: 'background:var(--green);color:#fff', player: 'background:var(--bg4);color:var(--text2)' };
+    const nameColor = p.name_color && p.name_color !== 'default' ? getColorHex(p.name_color) : '#e2e8f0';
+    return `<div class="user-row">
+      <div class="u-status ${online ? 'online' : 'offline'}"></div>
+      <div class="u-name" style="color:${nameColor}">${esc(name)}</div>
+      <div class="u-role" style="${roleColors[role] || roleColors.player}">${role}</div>
+      <div class="u-rating">${p.rating || 1000} ELO</div>
+      <div class="u-dft">${p.driftium || 0} DFT</div>
+      <div class="u-actions">
+        <button class="btn-sm btn-mute" onclick="adminAction('mute','${p.player_id}','${esc(name)}')">MUTE</button>
+        <button class="btn-sm btn-kick" onclick="adminAction('kick','${p.player_id}','${esc(name)}')">KICK</button>
+        <button class="btn-sm btn-ban" onclick="adminAction('ban','${p.player_id}','${esc(name)}')">BAN</button>
+        <button class="btn-sm btn-reward" onclick="adminAction('reward','${p.player_id}','${esc(name)}')">DFT</button>
+        <button class="btn-sm btn-tag" onclick="adminAction('color','${p.player_id}','${esc(name)}')">TAG</button>
+        <button class="btn-sm btn-role" onclick="adminAction('role','${p.player_id}','${esc(name)}')">ROLE</button>
+        <button class="btn-sm btn-cosm" onclick="adminAction('allcosm','${p.player_id}','${esc(name)}')">ALL</button>
       </div>
-    `).join('') || '<p style="color:var(--text2)">No news items</p>';
-  });
-}
-function showNewsForm() { document.getElementById('news-form').style.display = 'block'; }
-function hideNewsForm() { document.getElementById('news-form').style.display = 'none'; }
-function createNews() {
-  api('POST', '/admin/news', {
-    title: document.getElementById('news-title').value,
-    body: document.getElementById('news-body').value
-  }).then(() => { hideNewsForm(); refreshNews(); });
+    </div>`;
+  }).join('');
 }
 
-// Title Data
-function refreshTitles() {
-  api('GET', '/admin/titles').then(d => {
-    const rows = (d.titles || []).map(t => `<tr>
-      <td style="font-family:monospace;color:var(--cyan)">${esc(t.id)}</td>
-      <td>${esc(t.name)}</td>
-      <td>${esc(t.requirement)}</td>
-      <td><span class="badge" style="background:${rarityColor(t.rarity)};color:#fff">${esc(t.rarity)}</span></td>
-      <td><button class="btn btn-sm btn-danger" onclick="deleteTitle('${t.id}')">Remove</button></td>
-    </tr>`).join('');
-    document.getElementById('titles-body').innerHTML = rows || '<tr><td colspan="5" style="text-align:center;color:var(--text2)">No titles configured</td></tr>';
-  });
-}
-function rarityColor(r) {
-  const m = {Common:'#6b7280',Uncommon:'#10b981',Rare:'#3b82f6',Epic:'#8b5cf6',Legendary:'#f59e0b'};
-  return m[r] || '#6b7280';
-}
-
-// API Keys
-function refreshApiKeys() {
-  api('GET', '/admin/apikeys').then(d => {
-    document.getElementById('apikeys-list').innerHTML = (d.keys || []).map(k => `
-      <div class="key-box">
-        <div>
-          <div class="key-val">${esc(k.key)}</div>
-          <div class="key-meta">Created: ${esc(k.created)} &middot; ${esc(k.label || 'Server Key')}</div>
-        </div>
-        <button class="btn btn-sm btn-danger" onclick="revokeApiKey('${esc(k.key)}')">Revoke</button>
-      </div>
-    `).join('') || '<div style="padding:20px;text-align:center;color:var(--text2)">No API keys generated</div>';
-  });
-}
-function generateApiKey() {
-  const label = prompt('Key label (e.g. "Game Server 1"):') || 'Server Key';
-  api('POST', '/admin/apikeys', { label }).then(() => refreshApiKeys());
-}
-function revokeApiKey(key) {
-  if (!confirm('Revoke this API key?')) return;
-  api('DELETE', '/admin/apikeys', { key }).then(() => refreshApiKeys());
+function renderColorGrid() {
+  const colors = {
+    'White': '#FFFFFF', 'Red': '#EF4444', 'Blue': '#3B82F6', 'Green': '#10B981',
+    'Purple': '#8B5CF6', 'Cyan': '#06B6D4', 'Pink': '#EC4899', 'Orange': '#F59E0B',
+    'Gold': '#FFD700', 'Admin Red': '#FF0000', 'Dev Yellow': '#FBBF24', 'Mod Green': '#10B981',
+    'NM Special': 'linear-gradient(135deg,#06b6d4,#8b5cf6)', 'Vela': 'linear-gradient(135deg,#8b5cf6,#ec4899)',
+    'Fire': 'linear-gradient(135deg,#ef4444,#f59e0b)', 'Ice': 'linear-gradient(135deg,#06b6d4,#fff)',
+    'Rainbow': 'linear-gradient(90deg,#ef4444,#f59e0b,#10b981,#3b82f6,#8b5cf6,#ec4899)',
+    'OG': 'linear-gradient(135deg,#ffd700,#ef4444)', 'Champion': 'linear-gradient(135deg,#ffd700,#fff,#ffd700)',
+    'Streamer': '#8B5CF6',
+  };
+  const myColor = me.name_color || 'default';
+  const grid = document.getElementById('color-grid');
+  grid.innerHTML = Object.entries(colors).map(([name, hex]) => {
+    const bg = hex.startsWith('linear') ? hex : hex;
+    const sel = (name.toLowerCase().replace(/ /g,'_') === myColor) ? ' selected' : '';
+    const colorKey = name.toLowerCase().replace(/ /g,'_');
+    return `<div class="color-swatch${sel}" style="background:${bg}" onclick="setMyColor('${colorKey}')" title="${name}">
+      <span class="swatch-label">${name}</span>
+    </div>`;
+  }).join('');
 }
 
-// Audit Log
-function refreshAudit() {
-  api('GET', '/admin/audit').then(d => {
-    allAuditLogs = d.logs || [];
-    renderAudit(allAuditLogs);
-  });
-}
-function renderAudit(logs) {
-  document.getElementById('audit-list').innerHTML = logs.map(l => `
-    <div class="log-entry">
-      <span class="log-time">${esc(l.time)}</span>
-      <span class="log-action ${l.action}">${esc(l.action.toUpperCase())}</span>
-      <span>${esc(l.detail)}</span>
-      <span style="margin-left:auto;color:var(--text2);font-size:.72rem">${esc(l.admin || '')}</span>
-    </div>
-  `).join('') || '<div style="padding:20px;text-align:center;color:var(--text2)">No audit entries</div>';
-}
-function filterAudit() {
-  const f = document.getElementById('audit-filter').value;
-  renderAudit(f ? allAuditLogs.filter(l => l.action === f) : allAuditLogs);
+async function setMyColor(colorKey) {
+  const keyMap = { 'white': 'default', 'admin_red': 'admin', 'dev_yellow': 'dev_yellow', 'mod_green': 'mod',
+    'nm_special': 'nm', 'streamer': 'streamer', 'champion': 'champion' };
+  const serverKey = keyMap[colorKey] || colorKey;
+  const r = await api('POST', '/admin/set_nametag', { player_id: me.player_id, color: serverKey }, true);
+  if (r.error) return toast(r.error, 'error');
+  me.name_color = serverKey;
+  renderColorGrid();
+  toast('Name color set to ' + colorKey, 'success');
 }
 
-function addTitleRow() { /* placeholder */ alert('Title creation form coming soon'); }
-function deleteTitle(id) { api('DELETE', '/admin/titles', { title_id: id }).then(() => refreshTitles()); }
+// Admin actions
+let modalAction = '';
+let modalTarget = '';
+let modalTargetName = '';
+
+function adminAction(action, pid, name) {
+  modalAction = action;
+  modalTarget = pid;
+  modalTargetName = name;
+  const t = document.getElementById('modal-title');
+  const b = document.getElementById('modal-body');
+
+  if (action === 'mute') {
+    t.textContent = 'Mute ' + name;
+    b.innerHTML = `<label>Duration</label><select id="m-duration">
+      <option value="5m">5 minutes</option><option value="30m">30 minutes</option>
+      <option value="1h">1 hour</option><option value="6h">6 hours</option>
+      <option value="1d">1 day</option><option value="7d">7 days</option>
+      <option value="30d">30 days</option><option value="permanent">Permanent</option>
+    </select><label>Reason</label><textarea id="m-reason" placeholder="Reason..."></textarea>`;
+  } else if (action === 'kick') {
+    t.textContent = 'Kick ' + name;
+    b.innerHTML = `<label>Duration (temp ban)</label><select id="m-duration">
+      <option value="instant">Instant (no temp ban)</option><option value="5m">5 min</option>
+      <option value="30m">30 min</option><option value="1h">1 hour</option>
+      <option value="6h">6 hours</option>
+    </select><label>Reason</label><textarea id="m-reason" placeholder="Reason..."></textarea>`;
+  } else if (action === 'ban') {
+    t.textContent = 'Ban ' + name;
+    b.innerHTML = `<label>Duration</label><select id="m-duration">
+      <option value="1h">1 hour</option><option value="1d">1 day</option>
+      <option value="7d">7 days</option><option value="30d">30 days</option>
+      <option value="90d">90 days</option><option value="permanent">Permanent</option>
+    </select><label>Reason</label><textarea id="m-reason" placeholder="Reason..."></textarea>`;
+  } else if (action === 'reward') {
+    t.textContent = 'Give Driftium to ' + name;
+    b.innerHTML = `<label>Amount</label><input type="number" id="m-amount" value="500" min="1">`;
+  } else if (action === 'color') {
+    t.textContent = 'Set Name Color for ' + name;
+    b.innerHTML = `<label>Color</label><select id="m-color">
+      <option value="default">White (Default)</option><option value="red">Red</option>
+      <option value="blue">Blue</option><option value="green">Green</option>
+      <option value="purple">Purple</option><option value="cyan">Cyan</option>
+      <option value="pink">Pink</option><option value="orange">Orange</option>
+      <option value="gold">Gold</option><option value="rainbow">Rainbow</option>
+      <option value="fire">Fire</option><option value="ice">Ice</option>
+      <option value="nm">NM Special</option><option value="vela">Vela</option>
+      <option value="admin">Admin Red</option><option value="dev">Dev Red</option>
+      <option value="mod">Mod Green</option>
+    </select>`;
+  } else if (action === 'role') {
+    t.textContent = 'Set Role for ' + name;
+    b.innerHTML = `<label>Role</label><select id="m-role">
+      <option value="player">Player</option><option value="mod">Moderator</option>
+      <option value="dev">Developer</option><option value="admin">Admin</option>
+    </select>`;
+  } else if (action === 'allcosm') {
+    t.textContent = 'Give ALL Cosmetics to ' + name + '?';
+    b.innerHTML = `<p style="color:var(--text2);font-size:.85rem">This will give all 1,201 cosmetics to this player for free.</p>`;
+  }
+  document.getElementById('modal').classList.add('show');
+}
+
+function openModal(type) {
+  modalAction = type;
+  modalTarget = '';
+  modalTargetName = '';
+  const t = document.getElementById('modal-title');
+  const b = document.getElementById('modal-body');
+  if (type === 'reward') {
+    t.textContent = 'Give Driftium';
+    b.innerHTML = `<label>Player ID or Name</label><input id="m-pid" placeholder="Player ID"><label>Amount</label><input type="number" id="m-amount" value="500" min="1">`;
+  } else if (type === 'give-cosmetic') {
+    t.textContent = 'Give Cosmetic';
+    b.innerHTML = `<label>Player ID or Name</label><input id="m-pid" placeholder="Player ID"><label>Cosmetic ID</label><input id="m-cosm" placeholder="Cosmetic ID">`;
+  } else if (type === 'set-color') {
+    t.textContent = 'Set Player Name Color';
+    b.innerHTML = `<label>Player ID</label><input id="m-pid" placeholder="Player ID">
+      <label>Color</label><select id="m-color">
+      <option value="default">White</option><option value="red">Red</option>
+      <option value="blue">Blue</option><option value="cyan">Cyan</option>
+      <option value="purple">Purple</option><option value="gold">Gold</option>
+      <option value="rainbow">Rainbow</option><option value="nm">NM Special</option>
+      </select>`;
+  } else if (type === 'set-role') {
+    t.textContent = 'Set Player Role';
+    b.innerHTML = `<label>Player ID</label><input id="m-pid" placeholder="Player ID">
+      <label>Role</label><select id="m-role">
+      <option value="player">Player</option><option value="mod">Mod</option>
+      <option value="dev">Dev</option><option value="admin">Admin</option>
+      </select>`;
+  } else if (type === 'kick') {
+    t.textContent = 'Kick Player';
+    b.innerHTML = `<label>Player ID</label><input id="m-pid" placeholder="Player ID"><label>Reason</label><textarea id="m-reason"></textarea>`;
+  } else if (type === 'ban') {
+    t.textContent = 'Ban Player';
+    b.innerHTML = `<label>Player ID</label><input id="m-pid" placeholder="Player ID">
+      <label>Duration</label><select id="m-duration">
+      <option value="1d">1 day</option><option value="7d">7 days</option><option value="permanent">Permanent</option>
+      </select><label>Reason</label><textarea id="m-reason"></textarea>`;
+  }
+  document.getElementById('modal').classList.add('show');
+}
+
+async function confirmModal() {
+  const pid = modalTarget || (document.getElementById('m-pid') ? document.getElementById('m-pid').value : '');
+  if (!pid && modalAction !== 'allcosm') return toast('No player specified', 'error');
+
+  let r;
+  try {
+    if (modalAction === 'mute') {
+      r = await api('POST', '/admin/mute', { player_id: pid, duration: gv('m-duration'), reason: gv('m-reason') }, true);
+    } else if (modalAction === 'kick') {
+      r = await api('POST', '/admin/kick', { player_id: pid, duration: gv('m-duration'), reason: gv('m-reason') }, true);
+    } else if (modalAction === 'ban') {
+      r = await api('POST', '/admin/ban', { player_id: pid, duration: gv('m-duration'), reason: gv('m-reason') }, true);
+    } else if (modalAction === 'reward') {
+      r = await api('POST', '/admin/reward', { player_id: pid, amount: parseInt(gv('m-amount') || '500') }, true);
+    } else if (modalAction === 'color') {
+      r = await api('POST', '/admin/set_nametag', { player_id: pid, color: gv('m-color') }, true);
+    } else if (modalAction === 'role') {
+      r = await api('POST', '/admin/set_role', { player_id: pid, role: gv('m-role') }, true);
+    } else if (modalAction === 'allcosm') {
+      r = await api('POST', '/dev/panel', { action: 'give_all_cosmetics', target_player_id: pid }, true);
+    } else if (modalAction === 'give-cosmetic') {
+      r = await api('POST', '/dev/panel', { action: 'give_cosmetic', target_player_id: pid, cosmetic_id: gv('m-cosm') }, true);
+    } else if (modalAction === 'set-color') {
+      r = await api('POST', '/admin/set_nametag', { player_id: pid, color: gv('m-color') }, true);
+    } else if (modalAction === 'set-role') {
+      r = await api('POST', '/admin/set_role', { player_id: pid, role: gv('m-role') }, true);
+    }
+    if (r && r.error) { toast(r.error, 'error'); }
+    else { toast('Done!', 'success'); loadAdminUsers(); }
+  } catch(e) { toast('Failed', 'error'); }
+  closeModal();
+}
+
+function closeModal() { document.getElementById('modal').classList.remove('show'); }
+function gv(id) { const e = document.getElementById(id); return e ? e.value : ''; }
+
+// ========== HELPERS ==========
+async function api(method, path, body, admin) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (token) opts.headers['Authorization'] = 'Bearer ' + token;
+  if (admin && adminUnlocked) opts.headers['X-Admin-Key'] = 'BackDoorAdmin';
+  if (body && method !== 'GET') opts.body = JSON.stringify(body);
+  const r = await fetch(API + path, opts);
+  return r.json();
+}
+
+function toast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + (type || '');
+  setTimeout(() => t.className = 'toast', 3000);
+}
 
 function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
 
-// Auto-login if token exists
-if (authToken) { showDashboard(); }
+function rarityEmoji(r) {
+  return { Common: '&#9679;', Uncommon: '&#9670;', Rare: '&#9733;', Epic: '&#10022;', Legendary: '&#9812;' }[r] || '&#9679;';
+}
 
-// Enter key on login
-document.getElementById('login-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+function getColorHex(key) {
+  const map = { default:'#e2e8f0', red:'#EF4444', blue:'#3B82F6', green:'#10B981', purple:'#8B5CF6',
+    cyan:'#06B6D4', pink:'#EC4899', orange:'#F59E0B', gold:'#FFD700', admin:'#FF0000',
+    dev:'#EF4444', dev_yellow:'#FBBF24', dev_green:'#10B981', mod:'#10B981', nm:'#06B6D4',
+    vela:'#8B5CF6', streamer:'#8B5CF6', rainbow:'#FFD700', fire:'#EF4444', ice:'#06B6D4',
+    og:'#FFD700', champion:'#FFD700' };
+  return map[key] || '#e2e8f0';
+}
+
+async function refreshData() {
+  loadServerInfo();
+  if (adminUnlocked) loadAdminUsers();
+}
+
+// Tab switching
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    if (tab.dataset.tab === 'admin' && adminUnlocked) loadAdminUsers();
+    if (tab.dataset.tab === 'leaderboard') loadLeaderboard();
+    if (tab.dataset.tab === 'cosmetics') loadOwned();
+  });
+});
+
+// Shop search/filter
+document.getElementById('shop-search').addEventListener('input', () => { shopPage = 0; renderShop(); });
+document.getElementById('shop-filter').addEventListener('change', () => { shopPage = 0; renderShop(); });
 </script>
 </body>
 </html>
