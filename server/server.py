@@ -20,21 +20,25 @@ META_APP_ID = "1532012226671580"
 META_ORG = "Null Meridian"
 PACKAGE_NAME = "com.nullmeridian.compbuild"
 
+# Dev accounts: these Meta profile IDs get EVERYTHING unlocked (all cosmetics, max currency, all items)
+# Same concept as OD's Solara full catalogue allowlist
+DEV_ACCOUNT_IDS = set()
+
 RANK_TIERS = [
-    {"name": "Bronze", "min": 0, "max": 999, "icon": "bronze"},
-    {"name": "Silver", "min": 1000, "max": 1499, "icon": "silver"},
-    {"name": "Gold", "min": 1500, "max": 1999, "icon": "gold"},
-    {"name": "Platinum", "min": 2000, "max": 2499, "icon": "platinum"},
-    {"name": "Diamond", "min": 2500, "max": 2999, "icon": "diamond"},
-    {"name": "All Star", "min": 3000, "max": 99999, "icon": "allstar"},
+    {"name": "Dirt", "min": 0, "max": 999, "icon": "dirt", "color": "#C4956A", "divisions": 3},
+    {"name": "Stone", "min": 1000, "max": 1499, "icon": "stone", "color": "#B0B8C4", "divisions": 3},
+    {"name": "Shine", "min": 1500, "max": 1999, "icon": "shine", "color": "#E8C840", "divisions": 3},
+    {"name": "Elite", "min": 2000, "max": 2499, "icon": "elite", "color": "#6ECFCF", "divisions": 3},
+    {"name": "Legend", "min": 2500, "max": 2999, "icon": "legend", "color": "#9B6DBF", "divisions": 3},
+    {"name": "All Star", "min": 3000, "max": 3499, "icon": "allstar", "color": "#E0607E", "divisions": 3},
 ]
 
 RANK_BADGE_MAP = {
-    "Bronze": ["BadgeRankedBronzeWeekly"],
-    "Silver": ["BadgeRankedSilverWeekly"],
-    "Gold": ["BadgeRankedGoldWeekly"],
-    "Platinum": ["BadgeRankedPlatinumWeekly"],
-    "Diamond": ["BadgeRankedDiamondWeekly"],
+    "Dirt": ["BadgeRankedDirtWeekly"],
+    "Stone": ["BadgeRankedStoneWeekly"],
+    "Shine": ["BadgeRankedShineWeekly"],
+    "Elite": ["BadgeRankedEliteWeekly"],
+    "Legend": ["BadgeRankedLegendWeekly"],
     "All Star": ["BadgeRankedAllStarWeekly"],
 }
 
@@ -194,7 +198,7 @@ api_keys = {}
 stations = {}
 news = [
     {"id": "1", "title": "OrionRemake Launch", "body": "Welcome to the arena.", "date": "2026-12-29"},
-    {"id": "2", "title": "Season 1: Ignition", "body": "Compete in ranked to climb from Bronze to All Star.", "date": "2026-12-29"},
+    {"id": "2", "title": "Season 1: Ignition", "body": "Compete in ranked to climb from Dirt to All Star.", "date": "2026-12-29"},
     {"id": "3", "title": "Multi-Region Support", "body": "NA and EU servers now live.", "date": "2026-12-29"},
 ]
 
@@ -419,6 +423,22 @@ def log_audit(action, admin="system", target="", details=""):
 
 def default_cosmetics():
     return [c["item_id"] for c in ALL_COSMETICS if c.get("is_default")]
+
+
+def all_cosmetics():
+    return [c["item_id"] for c in ALL_COSMETICS]
+
+
+def is_dev_account(meta_id):
+    return str(meta_id) in DEV_ACCOUNT_IDS
+
+
+def grant_dev_everything(player):
+    """Give a dev account all cosmetics, max currency, and all items."""
+    player["owned_cosmetics"] = all_cosmetics()
+    player["currency"] = 999999
+    player["show_rank"] = True
+    player["is_dev_account"] = True
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -688,7 +708,76 @@ class Handler(BaseHTTPRequestHandler):
                 "cosmetics": p.get("owned_cosmetics", []),
                 "role": p.get("role", "player"),
                 "name_color": p.get("name_color", "default"),
+                "show_rank": p.get("show_rank", True),
+                "rank": get_rank_name(p.get("rating", 1000)),
+                "rank_division": get_rank_division(p.get("rating", 1000)),
             })
+
+        elif route == "/player/settings":
+            pid = self._auth()
+            if not pid:
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            if method == "GET":
+                self._send(200, {"show_rank": p.get("show_rank", True)})
+            elif method == "POST":
+                body = self._body()
+                if "show_rank" in body:
+                    p["show_rank"] = bool(body["show_rank"])
+                self._send(200, {"success": True, "show_rank": p.get("show_rank", True)})
+            else:
+                self._send(405, {"error": "method not allowed"})
+
+        elif route == "/dev/claim":
+            pid = self._auth()
+            if not pid:
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            body = self._body()
+            meta_id = str(body.get("meta_id", ""))
+            if not meta_id:
+                self._send(400, {"error": "meta_id required"})
+                return
+            if is_dev_account(meta_id):
+                grant_dev_everything(p)
+                p["meta_id"] = meta_id
+                log_audit("dev_claim", pid, p.get("display_name", ""), f"Dev account claimed (Meta ID: {meta_id})")
+                self._send(200, {
+                    "success": True,
+                    "message": "Dev account activated. All cosmetics and currency unlocked.",
+                    "cosmetics_count": len(p.get("owned_cosmetics", [])),
+                    "driftium": p.get("currency", 0),
+                })
+            else:
+                self._send(403, {"error": "not a dev account"})
+
+        elif route == "/admin/dev_accounts":
+            admin_key = self.headers.get("X-Admin-Key", "")
+            if admin_key != ADMIN_SECRET:
+                self._send(401, {"error": "admin auth required"})
+                return
+            if method == "GET":
+                self._send(200, {"dev_accounts": list(DEV_ACCOUNT_IDS)})
+            elif method == "POST":
+                body = self._body()
+                meta_id = str(body.get("meta_id", ""))
+                if not meta_id:
+                    self._send(400, {"error": "meta_id required"})
+                    return
+                DEV_ACCOUNT_IDS.add(meta_id)
+                log_audit("dev_add", "admin", "", f"Added dev account: {meta_id}")
+                self._send(200, {"success": True, "dev_accounts": list(DEV_ACCOUNT_IDS)})
+            elif method == "DELETE":
+                body = self._body()
+                meta_id = str(body.get("meta_id", ""))
+                DEV_ACCOUNT_IDS.discard(meta_id)
+                self._send(200, {"success": True, "dev_accounts": list(DEV_ACCOUNT_IDS)})
 
         elif route == "/admin/players":
             admin_key = self.headers.get("X-Admin-Key", "")
@@ -898,6 +987,7 @@ class Handler(BaseHTTPRequestHandler):
                     "rank": 0, "region": region,
                     "owned_cosmetics": default_cosmetics(),
                     "loadout": {}, "created": time.time(),
+                    "show_rank": True,
                 }
             token = gen_token()
             sessions[token] = pid
@@ -915,8 +1005,9 @@ class Handler(BaseHTTPRequestHandler):
                     "cosmetics": default_cosmetics(),
                     "role": "player",
                     "name_color": "default",
+                    "show_rank": True,
                 },
-                "rank": "Bronze",
+                "rank": "Dirt",
             })
 
         elif path == "/auth/login":
@@ -987,7 +1078,7 @@ class Handler(BaseHTTPRequestHandler):
                     "role": "player",
                     "name_color": "default",
                 },
-                "rank": "Bronze",
+                "rank": "Dirt",
             })
 
         elif path == "/admin/login":
