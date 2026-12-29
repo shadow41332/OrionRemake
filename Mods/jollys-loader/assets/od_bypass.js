@@ -64,9 +64,9 @@ var CONFIG = {
     SPEED_MULTIPLIER: 1.0,
     GRAVITY_SCALE: 1.0,
 
-    // User
-    SPOOF_USER_ID: "1234567890",
-    SPOOF_USER_NAME: "Drifter",
+    // User (Jolly's actual Meta ID)
+    SPOOF_USER_ID: "1531674493353252",
+    SPOOF_USER_NAME: "Jolly",
 
     // Debug
     LOG_VERBOSE: true
@@ -164,44 +164,24 @@ function attachOvrHooks(lib) {
     if (hooked.entitlement) return;
 
     var lastMsgType = 0;
+    var pendingFakeResponses = {};
 
-    // Track message types for targeted bypass
-    var getType = Module.findExportByName(lib.name, "ovr_Message_GetType");
-    if (getType) {
-        Interceptor.attach(getType, {
-            onLeave: function(retval) {
-                lastMsgType = retval.toInt32();
-                logv("ovr_Message_GetType -> 0x" + lastMsgType.toString(16));
-            }
-        });
-        log("Hooked ovr_Message_GetType");
+    // OVR message type constants (from OD SDK)
+    var MSG_ENTITLEMENT = 0x186B58B1;
+    var MSG_PLATFORM_INIT = 0x1AD307B4;
+    var MSG_USER_GET = 0x06DF8C2F;
+    var MSG_USER_TOKEN = 0x09A65B9E;
+
+    // Dump all exports
+    var allExports = lib.enumerateExports();
+    log("OVR Platform: " + allExports.length + " exports in " + lib.name);
+    if (CONFIG.LOG_VERBOSE) {
+        for (var i = 0; i < Math.min(allExports.length, 50); i++) {
+            logv("  " + allExports[i].name);
+        }
     }
 
-    // Core bypass: force all OVR messages to report no error
-    var isError = Module.findExportByName(lib.name, "ovr_Message_IsError");
-    if (isError) {
-        Interceptor.attach(isError, {
-            onLeave: function(retval) {
-                if (retval.toInt32() !== 0 && CONFIG.BYPASS_ENTITLEMENT) {
-                    retval.replace(0);
-                    log("BYPASSED error for msg type 0x" + lastMsgType.toString(16));
-                }
-            }
-        });
-        log("Hooked ovr_Message_IsError (CORE BYPASS)");
-        hooked.entitlement = true;
-    }
-
-    // Log entitlement check initiation
-    var getEntitled = Module.findExportByName(lib.name, "ovr_Entitlement_GetIsViewerEntitled");
-    if (getEntitled) {
-        Interceptor.attach(getEntitled, {
-            onEnter: function() { log("Entitlement check initiated..."); },
-            onLeave: function(retval) { log("Entitlement request ID: " + retval); }
-        });
-    }
-
-    // Hook platform init
+    // PLATFORM INIT: force return value to success
     var initFuncs = [
         "ovr_Platform_InitializeStandaloneOculus",
         "ovr_PlatformInitializeWithAccessToken",
@@ -210,33 +190,220 @@ function attachOvrHooks(lib) {
     for (var i = 0; i < initFuncs.length; i++) {
         var fn = Module.findExportByName(lib.name, initFuncs[i]);
         if (fn) {
-            Interceptor.attach(fn, {
-                onEnter: function() { log("OVR Platform init called"); }
-            });
+            (function(fname) {
+                Interceptor.attach(fn, {
+                    onEnter: function() { log("OVR Platform init: " + fname); },
+                    onLeave: function(retval) {
+                        var ret = retval.toInt32();
+                        if (ret !== 0 && ret !== 1) {
+                            log("INIT returned error " + ret + ", forcing success");
+                            retval.replace(ptr(0));
+                        }
+                    }
+                });
+            })(initFuncs[i]);
             hooked.platform_init = true;
-            break;
         }
     }
 
-    // Hook user queries for spoofing
+    // CORE BYPASS: force all OVR messages to report no error
+    var getType = Module.findExportByName(lib.name, "ovr_Message_GetType");
+    if (getType) {
+        Interceptor.attach(getType, {
+            onLeave: function(retval) {
+                lastMsgType = retval.toInt32();
+                logv("ovr_Message_GetType -> 0x" + (lastMsgType >>> 0).toString(16));
+            }
+        });
+        log("Hooked ovr_Message_GetType");
+    }
+
+    var isError = Module.findExportByName(lib.name, "ovr_Message_IsError");
+    if (isError) {
+        Interceptor.attach(isError, {
+            onLeave: function(retval) {
+                if (retval.toInt32() !== 0 && CONFIG.BYPASS_ENTITLEMENT) {
+                    retval.replace(0);
+                    log("BYPASSED error for msg type 0x" + (lastMsgType >>> 0).toString(16));
+                }
+            }
+        });
+        log("Hooked ovr_Message_IsError (CORE BYPASS)");
+        hooked.entitlement = true;
+    }
+
+    // ENTITLEMENT CHECK: track request
+    var getEntitled = Module.findExportByName(lib.name, "ovr_Entitlement_GetIsViewerEntitled");
+    if (getEntitled) {
+        Interceptor.attach(getEntitled, {
+            onEnter: function() { log("Entitlement check initiated..."); },
+            onLeave: function(retval) {
+                var reqId = retval.toInt32();
+                log("Entitlement request ID: " + reqId);
+                pendingFakeResponses[reqId] = MSG_ENTITLEMENT;
+            }
+        });
+    }
+
+    // MESSAGE POLL: monitor for offline null streak
+    var popMsg = Module.findExportByName(lib.name, "ovr_PopMessage");
+    if (popMsg) {
+        var nullStreak = 0;
+        Interceptor.attach(popMsg, {
+            onLeave: function(retval) {
+                if (retval.isNull()) {
+                    nullStreak++;
+                    if (nullStreak > 100 && nullStreak % 500 === 0) {
+                        logv("ovr_PopMessage null streak: " + nullStreak + " (offline mode)");
+                    }
+                } else {
+                    nullStreak = 0;
+                }
+            }
+        });
+        log("Hooked ovr_PopMessage (offline monitor)");
+    }
+
+    // USER ID GETTER: return spoofed ID when offline returns 0
+    var userGetId = Module.findExportByName(lib.name, "ovr_User_GetID");
+    if (userGetId) {
+        Interceptor.attach(userGetId, {
+            onLeave: function(retval) {
+                var id = retval.toInt32();
+                if (id === 0) {
+                    retval.replace(ptr(parseInt(CONFIG.SPOOF_USER_ID)));
+                    log("Spoofed user ID: " + CONFIG.SPOOF_USER_ID);
+                }
+            }
+        });
+    }
+
+    // USER NAME GETTER: return spoofed name when offline returns empty
+    var userGetName = Module.findExportByName(lib.name, "ovr_User_GetOculusID");
+    if (userGetName) {
+        var fakeNameBuf = Memory.allocUtf8String(CONFIG.SPOOF_USER_NAME);
+        Interceptor.attach(userGetName, {
+            onLeave: function(retval) {
+                try {
+                    var name = retval.readCString();
+                    if (!name || name === "" || name === "(null)") {
+                        retval.replace(fakeNameBuf);
+                        log("Spoofed username: " + CONFIG.SPOOF_USER_NAME);
+                    }
+                } catch(e) {}
+            }
+        });
+    }
+
+    // STRING RESPONSES: spoof token strings when offline
+    var msgGetStr = Module.findExportByName(lib.name, "ovr_Message_GetStringValue");
+    if (msgGetStr) {
+        var fakeToken = Memory.allocUtf8String("OC|fake_offline_token_" + CONFIG.SPOOF_USER_ID);
+        Interceptor.attach(msgGetStr, {
+            onLeave: function(retval) {
+                try {
+                    var str = retval.readCString();
+                    if (!str || str === "" || str === "(null)") {
+                        retval.replace(fakeToken);
+                        log("Injected fake token string (offline mode)");
+                    }
+                } catch(e) {}
+            }
+        });
+        log("Hooked ovr_Message_GetStringValue (token spoof)");
+    }
+
+    // ACCESS TOKEN REQUEST: track
+    var getToken = Module.findExportByName(lib.name, "ovr_User_GetAccessToken");
+    if (getToken) {
+        Interceptor.attach(getToken, {
+            onEnter: function() { log("Access token requested (offline, returning fake)"); },
+            onLeave: function(retval) {
+                var reqId = retval.toInt32();
+                pendingFakeResponses[reqId] = MSG_USER_TOKEN;
+            }
+        });
+    }
+
+    // USER INFO REQUEST: track
     var getUser = Module.findExportByName(lib.name, "ovr_User_GetLoggedInUser");
     if (getUser) {
         Interceptor.attach(getUser, {
-            onEnter: function() { logv("ovr_User_GetLoggedInUser called"); }
+            onEnter: function() { logv("ovr_User_GetLoggedInUser called"); },
+            onLeave: function(retval) {
+                var reqId = retval.toInt32();
+                pendingFakeResponses[reqId] = MSG_USER_GET;
+            }
         });
         hooked.ovr_user = true;
     }
 
-    // Dump exports for discovery
-    if (CONFIG.LOG_VERBOSE) {
-        var exports = lib.enumerateExports();
-        log("OVR Platform: " + exports.length + " exports");
-        for (var i = 0; i < Math.min(exports.length, 30); i++) {
-            logv("  " + exports[i].name);
-        }
-    }
+    // MOTHERSHIP OFFLINE INTERCEPT: catch HTTP calls that will fail
+    hookMothershipOffline();
 
-    log("OVR Platform hooks installed!");
+    log("OVR Platform hooks installed (OFFLINE MODE)!");
+}
+
+function hookMothershipOffline() {
+    if (!Java.available) return;
+
+    Java.perform(function() {
+        // Intercept HTTP errors to prevent crash from failed Mothership/Meta API calls
+        try {
+            var HttpConn = Java.use("java.net.HttpURLConnection");
+            var origConnect = HttpConn.connect;
+            origConnect.implementation = function() {
+                var url = this.getURL().toString();
+                if (url.indexOf("oriondrift.net") !== -1 ||
+                    url.indexOf("mothership") !== -1 ||
+                    url.indexOf("graph.oculus.com") !== -1 ||
+                    url.indexOf("graph.facebook.com") !== -1 ||
+                    url.indexOf("platform.meta.com") !== -1) {
+                    log("BLOCKED offline HTTP: " + url);
+                    return;
+                }
+                return origConnect.call(this);
+            };
+            log("HTTP connect interceptor (blocks OD/Meta API offline)");
+        } catch(e) {
+            logv("HttpURLConnection.connect hook failed: " + e);
+        }
+
+        // Suppress UnknownHostException for OD/Meta domains
+        try {
+            var UnknownHost = Java.use("java.net.UnknownHostException");
+            UnknownHost.$init.overload("java.lang.String").implementation = function(host) {
+                if (host && (host.indexOf("oriondrift") !== -1 ||
+                    host.indexOf("oculus") !== -1 || host.indexOf("meta.com") !== -1 ||
+                    host.indexOf("facebook") !== -1)) {
+                    log("Suppressed UnknownHostException: " + host);
+                    return this.$init("localhost");
+                }
+                return this.$init(host);
+            };
+        } catch(e) {}
+
+        // Suppress ConnectException
+        try {
+            var ConnectEx = Java.use("java.net.ConnectException");
+            ConnectEx.$init.overload("java.lang.String").implementation = function(msg) {
+                if (msg && (msg.indexOf("oriondrift") !== -1 || msg.indexOf("ENETUNREACH") !== -1 ||
+                    msg.indexOf("ECONNREFUSED") !== -1)) {
+                    log("Suppressed ConnectException: " + msg);
+                }
+                return this.$init(msg);
+            };
+        } catch(e) {}
+
+        // Suppress SocketTimeoutException from long waits
+        try {
+            var SocketTimeout = Java.use("java.net.SocketTimeoutException");
+            SocketTimeout.$init.overload("java.lang.String").implementation = function(msg) {
+                log("Suppressed SocketTimeoutException: " + msg);
+                return this.$init(msg);
+            };
+        } catch(e) {}
+    });
 }
 
 // =========================================================================
