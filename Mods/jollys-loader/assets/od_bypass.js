@@ -9,7 +9,7 @@
  *   - Interactive mod menu via RPC
  *   - Physics hacks
  *
- * No APK modification needed. Requires root + frida-server on Quest.
+ * No APK modification needed. Requires root on Quest. frida-inject is bundled.
  * Target: com.AnotherAxiom.A2
  */
 
@@ -1557,6 +1557,197 @@ function scanPhysicsConstants() {
 }
 
 // =========================================================================
+// 10. ATTESTATION BYPASS (Error Code 10022)
+//     The OVR SDK's device attestation detects root and fails offline.
+//     Strategy: find the error display code in libUnreal.so and patch it,
+//     plus hook the attestation API to prevent the check entirely.
+// =========================================================================
+function hookAttestation() {
+    if (!ueLib) {
+        log("ATTESTATION: No UE lib, skipping");
+        return;
+    }
+
+    log("ATTESTATION: Scanning libUnreal.so for auth error strings...");
+
+    // Scan for the exact error strings shown on screen
+    var errorStrings = [
+        "Authentication Failed",
+        "Attestation failed",
+        "Error Code: 10022",
+        "Begin A2 Startup Sequence",
+        "legitimate store",
+        "NotEntitled",
+        "AuthenticationFailed"
+    ];
+
+    var scanLimit = Math.min(ueLib.size, 200000000);
+
+    for (var i = 0; i < errorStrings.length; i++) {
+        try {
+            var results = Memory.scanSync(ueLib.base, scanLimit,
+                stringToPattern(errorStrings[i]));
+            if (results.length > 0) {
+                log("ATTESTATION: Found '" + errorStrings[i] + "' at " +
+                    results.length + " location(s)");
+                for (var r = 0; r < results.length; r++) {
+                    var offset = results[r].address.sub(ueLib.base);
+                    log("  Offset: 0x" + offset.toString(16) + " addr: " + results[r].address);
+                }
+            }
+        } catch(e) {}
+    }
+
+    // Also scan for UTF-16LE versions (UE5 uses wide strings)
+    for (var i = 0; i < errorStrings.length; i++) {
+        try {
+            var utf16pattern = "";
+            for (var c = 0; c < errorStrings[i].length; c++) {
+                var code = errorStrings[i].charCodeAt(c);
+                utf16pattern += ('0' + (code & 0xFF).toString(16)).slice(-2) + " ";
+                utf16pattern += ('0' + ((code >> 8) & 0xFF).toString(16)).slice(-2) + " ";
+            }
+            var results = Memory.scanSync(ueLib.base, scanLimit, utf16pattern.trim());
+            if (results.length > 0) {
+                log("ATTESTATION: Found UTF16 '" + errorStrings[i] + "' at " +
+                    results.length + " location(s)");
+                for (var r = 0; r < results.length; r++) {
+                    var offset = results[r].address.sub(ueLib.base);
+                    log("  UTF16 Offset: 0x" + offset.toString(16) + " addr: " + results[r].address);
+                }
+            }
+        } catch(e) {}
+    }
+
+    // Hook the OVR attestation function itself
+    var ovrLib = null;
+    try { ovrLib = Process.getModuleByName("libovrplatformloader.so"); } catch(e) {}
+
+    if (ovrLib) {
+        var attestFn = Module.findExportByName(ovrLib.name,
+            "ovr_DeviceApplicationIntegrity_GetAttestationToken");
+        if (attestFn) {
+            Interceptor.attach(attestFn, {
+                onEnter: function(args) {
+                    log("ATTESTATION: ovr_DeviceApplicationIntegrity_GetAttestationToken called");
+                    logv("  arg0 (nonce): " + args[0]);
+                },
+                onLeave: function(retval) {
+                    log("ATTESTATION: Request ID: " + retval);
+                }
+            });
+            log("ATTESTATION: Hooked attestation token request");
+        }
+
+        // Hook the response handler for attestation messages
+        var getAttestResult = Module.findExportByName(ovrLib.name,
+            "ovr_DeviceApplicationIntegrityResult_GetAttestationToken");
+        if (getAttestResult) {
+            var fakeAttest = Memory.allocUtf8String("eyJhbGciOiJSUzI1NiJ9.eyJhdHRlc3RhdGlvbiI6InBhc3MifQ.fake_offline_token");
+            Interceptor.attach(getAttestResult, {
+                onLeave: function(retval) {
+                    try {
+                        var str = retval.readCString();
+                        if (!str || str === "" || str === "(null)") {
+                            retval.replace(fakeAttest);
+                            log("ATTESTATION: Injected fake attestation token");
+                        }
+                    } catch(e) {
+                        retval.replace(fakeAttest);
+                    }
+                }
+            });
+            log("ATTESTATION: Hooked attestation result getter");
+        }
+
+        // Try alternate names for the result getter
+        var altNames = [
+            "ovr_Message_GetString",
+            "ovr_DeviceApplicationIntegrity_GetAttestationTokenResult"
+        ];
+        for (var n = 0; n < altNames.length; n++) {
+            var altFn = Module.findExportByName(ovrLib.name, altNames[n]);
+            if (altFn) {
+                log("ATTESTATION: Found alternate: " + altNames[n]);
+            }
+        }
+    }
+
+    // Hook FText/FString display to intercept the error message being shown
+    // If we can prevent the error UI from appearing, the game might continue
+    hookAuthErrorUI();
+
+    log("ATTESTATION: Bypass hooks installed");
+}
+
+function hookAuthErrorUI() {
+    if (!ueLib) return;
+
+    // Look for UE5 widget/UI functions that might show the error dialog
+    var exports = ueLib.enumerateExports();
+    var uiHooks = 0;
+
+    for (var i = 0; i < exports.length; i++) {
+        // Hook any "show error" or "show dialog" or "auth failed" functions
+        if (exports[i].name.indexOf("ShowError") !== -1 ||
+            exports[i].name.indexOf("ShowDialog") !== -1 ||
+            exports[i].name.indexOf("ShowMessage") !== -1 ||
+            exports[i].name.indexOf("AuthFail") !== -1 ||
+            exports[i].name.indexOf("AuthenticationFail") !== -1 ||
+            exports[i].name.indexOf("OnAuthFail") !== -1 ||
+            exports[i].name.indexOf("OnLoginFail") !== -1 ||
+            exports[i].name.indexOf("LoginFail") !== -1 ||
+            exports[i].name.indexOf("EntitlementFail") !== -1 ||
+            exports[i].name.indexOf("OnEntitlementFail") !== -1 ||
+            exports[i].name.indexOf("HandleAuthError") !== -1 ||
+            exports[i].name.indexOf("QuitGame") !== -1 ||
+            exports[i].name.indexOf("ShutdownGame") !== -1) {
+            (function(exp) {
+                Interceptor.attach(exp.address, {
+                    onEnter: function(args) {
+                        var uptime = Date.now() - startTime;
+                        if (uptime < 60000) {
+                            log("ATTESTATION: BLOCKED " + exp.name + " (" +
+                                (uptime/1000).toFixed(1) + "s)");
+                            // Try to prevent this function from executing
+                            // by modifying the return address
+                            this.block = true;
+                        }
+                    },
+                    onLeave: function(retval) {
+                        if (this.block) {
+                            retval.replace(0);
+                        }
+                    }
+                });
+                uiHooks++;
+                log("ATTESTATION: Hooked UI func: " + exp.name);
+            })(exports[i]);
+        }
+
+        // Hook RequestExit more aggressively
+        if (exports[i].name.indexOf("RequestExit") !== -1 ||
+            exports[i].name.indexOf("RequestEngineExit") !== -1 ||
+            exports[i].name.indexOf("FGenericPlatformMisc") !== -1 &&
+            exports[i].name.indexOf("Exit") !== -1) {
+            (function(exp) {
+                Interceptor.replace(exp.address, new NativeCallback(function() {
+                    var uptime = Date.now() - startTime;
+                    if (uptime < 60000) {
+                        log("ATTESTATION: REPLACED " + exp.name + " with NOP (startup)");
+                        return;
+                    }
+                    log("Post-startup exit allowed: " + exp.name);
+                }, "void", []));
+                log("ATTESTATION: Replaced exit func: " + exp.name);
+            })(exports[i]);
+        }
+    }
+
+    log("ATTESTATION: " + uiHooks + " UI/error functions hooked");
+}
+
+// =========================================================================
 // UTILITY
 // =========================================================================
 function stringToPattern(str) {
@@ -1618,6 +1809,7 @@ setTimeout(function() {
     hookUE5Engine();
     findWorldPointer();
     initUe5Exec();
+    hookAttestation();
     hookCosmetics();
     hookAdminRole();
     hookPhysics();
