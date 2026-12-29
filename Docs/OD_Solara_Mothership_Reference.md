@@ -327,11 +327,108 @@ Fixed kiosk display index to item mappings:
 - "!report" signal asks DLL to re-report if backend lost the list
 - Players who turned off "Play GAIA" in settings won't hear it
 
+## Match Results System (Solara)
+- Game server POST /v1/deployments/{deployment_id}/match_result (server-credential only)
+- Body: `{slot_id, started_ms_ago, duration_ms, teams:[{team, score, rounds}], players:[{name, team}]}`
+- Winner determination: highest score, then most rounds won, then draw (-1)
+- 500 results kept per station (oldest pruned)
+- Dashboard GET /api/stations/{station_id}/matches?since=<seq>&limit=<n>&slot=<slot>
+- Polled via seq numbers: since=last_seen_seq, results arrive oldest-first
+- Max page size: 200 results
+- Match IDs: base36 timestamp + base36 seq
+
+## In-Game Notification System (Solara)
+- Game server reports connected players: POST /v1/deployments/{id}/notify/players (tab-separated id\tname per line)
+- Game server polls: GET /v1/deployments/{id}/notify/next (returns "<targets>\n<message>" or empty)
+- Dashboard view: GET /api/stations/{id}/notify (fleet-wide player list + queued notifications)
+- Dashboard send: POST /api/stations/{id}/notify `{to: "all" | ["<player_id>", ...], message}`
+- Targets: "*" for everyone, comma-separated player IDs for specific players
+- Displays via UA2NotificationComponent::Client_ShowNotification(FString Message) RPC
+- Max queue: 20 per deployment, max message: 400 chars
+- Player list stale after 2 minutes (server down)
+- Fleet-wide: message sent to ALL live game servers on the station
+
+## Scoped Dashboard Tokens (Solara)
+- Master key (DASHBOARD_ADMIN_KEY) can mint scoped tokens with limited permissions
+- Token format: `sdt1_<random>` (SHA-256 hash stored, secret shown once)
+- 21 permission types: fleets.view, stats.read, users.read, users.ban, users.mute, users.inventory, catalog.read, stations.read, stations.config, stations.manage, stations.delete, stations.events, stations.roles, stations.gaia, stations.notify, spec.read, spec.write, drafters.read, drafters.write, sessions.read, sessions.write
+- Station-scoped: token's stations list limits which stations it can access
+- Permission+station combo: "perm@station_id" or "perm@*" for per-station control
+- Routes: GET/POST/DELETE /api/scoped-tokens (master only), GET /api/scoped-tokens/self (any valid)
+- Expiry: optional expires_in_days or expires_in_minutes
+- Revocable: DELETE /api/scoped-tokens/{id}
+- Use case: Discord ranked bot gets stations.read scoped to its station for match results
+
+## Spec Editor Saved Levels
+- File-based storage: spec_levels/<name>.txt + _index.json
+- Level names: [A-Za-z0-9 _-]{1,64}
+- Index entry: autoload (bool), loaded (bool), updated (timestamp), size (bytes), serverLoaded (server list), serverSeen
+- Dashboard routes: GET/PATCH/DELETE /api/spec/levels/{name}
+- Autoload: levels flagged as autoload are loaded by game servers on startup
+- Server-reported: game servers tell backend which levels they've loaded
+- Trusted server gate: only trusted servers can push level content
+
+## EOS Gateway (WebSocket/STOMP)
+- Runs on port 80 (localhost)
+- Accepts EOS SDK WebSocket connections for notifications and lobby
+- Two protocols:
+  1. **STOMP** (notifications): path /notifications/v1/{id}/connect
+     - STOMP 1.2 protocol over WebSocket
+     - Commands: CONNECT/STOMP, SUBSCRIBE, UNSUBSCRIBE, SEND, DISCONNECT
+     - Server responds: CONNECTED (version 1.2, session ID), RECEIPT
+     - 30-second heartbeat (newline)
+     - Session tracking: OpenClient/CloseClient for connected session monitoring
+     - WebSocket message logging: PushWsMessage tracks all in/out frames
+  2. **Lobby** (matchmaking): path detected by IsLobbyPath
+     - Bearer auth extracts PUID from Authorization header
+     - Runs LobbyWsHelperRunAsync for lobby lifecycle
+
+## Voice Chat (LiveKit RTC)
+- LiveKit server: ws://94.72.120.104:7880
+- HS256 JWT tokens (6hr expiry)
+- Room names: "lobby-{lobbyId}"
+- Token claims: iss=API_KEY, sub=puid, jti=puid, video={room, roomJoin:true, canPublish:true, canSubscribe:true}
+- API key/secret from secrets store (RTC_API_KEY, RTC_API_SECRET)
+
+## Dashboard DTOs (Data Models)
+- **DashboardStats**: total_users, total_stations, total_deployments, online_deployments, total_players, total_events
+- **DashboardUser**: user_id, username, platform, last_login, created_at, role_count, banned, is_admin
+- **DashboardStation**: station_id, station_name, created_at, online, last_online, deployments, online_deps, player_count
+- **DashboardDeployment**: deployment_id, station_id, deployment_name, ip_address, region, version, online, player_count, last_event, created_at
+- **DashboardEvent**: event_id, deployment_id, event_name, created_at
+- **DashboardBan**: user_id, username, station_id, reason, expiration, revoked
+- **DashboardRole**: role_id, station_id, role_name, role_description, permissions[]
+- **DashboardMember**: user_id, username, platform, roles[]
+- **SpinUpBody**: box, map, region, args, name
+- **SpinUpResult**: success, request_id, agent, error
+- **AgentInfo**: box, capacity, running, free, last_seen
+- **WatchdogRow**: deployment_id, name, box, pid, players, uptime_minutes, last_heartbeat, dispatch_age_ms, tick_age_ms, verdict, restarts, last_restart, retired, retired_reason
+
+## Security Hardening
+
+### Agent Hub Security (agenthub_security.go)
+- Agent line cap: 64KB (overflow disconnects)
+- Hello may carry token: agent token (Kind "agent") bound to box name
+- SOLARA_AGENT_ALLOWED_IPS: IP/CIDR allowlist for agents without tokens
+- SOLARA_REQUIRE_AGENT_AUTH=1: agents with neither token nor allowed IP are rejected
+- Box name hijack protection: second connection claiming same box refused unless it has valid token for that box, or same remote IP
+- Launch ownership: spunup/exited reports accepted only from launching connection, same IP, or token holder
+- Heartbeat re-validates token (sliding expiry)
+
+### Control Surface Security (security.go)
+- All :9095 HTTP routes require admin credential
+- Auth chain: x-dashboard-key (HMAC-signed or env DASHBOARD_ADMIN_KEY), then x-api-key (static ServerMasterKey in compat mode)
+- Spin-up input validation: map/region/box/name/args all regex-validated
+- Max 32 spin-up args, each validated against `^-[A-Za-z][A-Za-z0-9_]*(=[A-Za-z0-9_./:,+-]*)?$`
+- Prevents command injection via Unreal flags (original passed raw args to game command line)
+
 ## Internal Packages
 - **ares/** (~50 files): Dashboard server (34KB), handlers (25KB), scoped tokens (20KB), spec levels (14KB), sandbox proxy (9KB), auth (8KB), netvar overrides (8KB), gaia (8KB), DTOs (7KB), notify (7KB), match results (7KB), users admin (6KB), fuzzysharp search (11KB), hardening (5KB), drafter perms (5KB), util (5KB), audit (4KB), titledata (4KB), boards (3KB), mutes (3KB), district pops (3KB), drafters (3KB), grants (2KB), station ACL (2KB), fleet (2KB), server tokens (2KB), gamebans (2KB), questrewards (1.9KB), program (361B), plus models/, assets/, testdata/
-- **halcyonsocket/** (~13 files): watchdog (24KB), agenthub (14KB), server (12KB), agenthub_security (8KB), websocket (7KB), security (6KB), netcompat (6KB), observability (6KB), stomp (5KB), models (3KB), rtc (1.3KB), plus test files and models/, responses/, testdata/
+- **halcyonsocket/** (7 files + tests): watchdog (24KB), agenthub (14KB), server (12KB), agenthub_security (8KB), security (6KB), netcompat (7KB), models (3KB)
+- **eos/** (6 files + subfolders): websocket (7.5KB), observability (6.7KB), stomp (5.2KB), netcompat (4.8KB), wsserver (2.3KB), rtc (1.3KB), plus responses/, models/, testdata/
 - **docdb/**: LiteDB Go port (codec 11KB, database 8KB, collection 7.5KB, snapshot 6.5KB, bytedata 4.7KB, import 3KB)
-- **eos/**: EOS Gateway (responses, models, testdata)
+- **serverid/**: Per-server identity token system (issue, revoke, validate)
+- Other: host, pak, secrets, logging, snapshot, stj (System.Text.Json mutable tree port 7.4KB), di, dotnet (DateTime/GUID/C# compat), hosting (HTTP server framework)
 - **hosting/**: HTTP server framework
 - **serverid/**: Per-server identity token system (issue, revoke, validate)
 - Other: host, pak, secrets, logging, snapshot, stj (System.Text.Json mutable tree port 7.4KB), di, dotnet (DateTime/GUID/C# compat)
