@@ -1,362 +1,1293 @@
 """
-OrionRemake Arena Builder - OD Comp Build Style
+OrionRemake Arena Builder - OD Exact Copy + NEW ARENAS
 Run in UE5: Tools > Execute Python Script > select this file
 Compatible with UE 5.9 Python API
+
+ACTUAL OD ASSET REFERENCES throughout.
+3 sections: OG Arena (ARES comp), NEW ARENAS (Anvil + community), STORMS FARM (secret)
 """
 
 import unreal
 import math
 
 editor = unreal.EditorLevelLibrary
+asset_lib = unreal.EditorAssetLibrary
 
-ARENA_LENGTH = 5000.0
-ARENA_WIDTH = 3000.0
-WALL_HEIGHT = 200.0
-RAIL_HEIGHT = 350.0
-LAMP_HEIGHT = 600.0
+# ============================================================
+# OD ASSET PATHS (from OD PAK extraction - OD_AllAssets.txt)
+# These reference the actual OD meshes/BPs by name.
+# If not found in project, spawns placeholder with correct name/tag.
+# ============================================================
+
+OD_ASSETS = {
+    # Arena Structure
+    "ArenaFull":        "/Game/Driftball/Meshes/SM_ArenaFull_4m_01a",
+    "Arena4v4":         "/Game/Driftball/Meshes/SM_TKB_Arena4v4",
+    "ArenaBridges":     "/Game/Driftball/Meshes/SM_TKB_Arena4v4_BridgesA",
+    "ArenaFramework":   "/Game/Driftball/Meshes/SM_TKB_Arena4v4_FrameworkA",
+    "ArenaGoalLine":    "/Game/Driftball/Meshes/SM_TKB_Arena4v4_GoalLineA",
+    # Hex Tiles
+    "Hex1m":            "/Game/Environment/Meshes/SM_Hex_1m",
+    "Hex1m_01a":        "/Game/Environment/Meshes/SM_Hex_1m_01a",
+    # Force Fields
+    "ForceFieldC":      "/Game/Driftball/Meshes/SM_ArenaForceFieldC",
+    "ForceFieldD":      "/Game/Driftball/Meshes/SM_ArenaForceFieldD",
+    "ForceFieldE":      "/Game/Driftball/Meshes/SM_ArenaForceFieldE",
+    "ForceFieldF2":     "/Game/Driftball/Meshes/SM_ArenaForceFieldF2",
+    # Goals
+    "GoalA":            "/Game/Driftball/Meshes/GoalA",
+    "GoalC":            "/Game/Driftball/Meshes/GoalC",
+    "GoalD":            "/Game/Driftball/Meshes/GoalD",
+    "GoalStatic":       "/Game/Driftball/Meshes/GoalStaticMesh",
+    # Boost Pads
+    "BoostLarge":       "/Game/Driftball/Meshes/SM_TKB_ArenaBoostLargeA",
+    "BoostSmall":       "/Game/Driftball/Meshes/SM_TKB_ArenaBoostSmallA",
+    # Shields
+    "ShieldA":          "/Game/Driftball/Meshes/SM_TKB_ArenaShieldA",
+    "ShieldB":          "/Game/Driftball/Meshes/SM_TKB_ArenaShieldB",
+    "ShieldC3":         "/Game/Driftball/Meshes/SM_TKB_ArenaShieldC3",
+    # Skybox
+    "SkySphere":        "/Game/Environment/Meshes/SM_SkySphere_225",
+    # Fallback
+    "Cube":             "/Engine/BasicShapes/Cube",
+    "Cylinder":         "/Engine/BasicShapes/Cylinder",
+    "Sphere":           "/Engine/BasicShapes/Sphere",
+}
+
+OD_BLUEPRINTS = {
+    # Goals
+    "BP_Goal":                  "/Game/Driftball/Blueprints/BP_Goal",
+    "BP_GoalHome":              "/Game/Driftball/Blueprints/BP_GoalHome",
+    # Force Fields
+    "BP_ForceFieldA":           "/Game/Driftball/Blueprints/BP_ForceFieldA",
+    "BP_ForceFieldB":           "/Game/Driftball/Blueprints/BP_ForceFieldB",
+    "BP_ForceFieldC":           "/Game/Driftball/Blueprints/BP_ForceFieldC",
+    "BP_ForceFieldD":           "/Game/Driftball/Blueprints/BP_ForceFieldD",
+    "BP_ForceFieldE":           "/Game/Driftball/Blueprints/BP_ForceFieldE",
+    "BP_ForceFieldF":           "/Game/Driftball/Blueprints/BP_ForceFieldF",
+    # Arena Walls
+    "BP_ArenaWall":             "/Game/Driftball/Blueprints/BP_ArenaWall",
+    "BP_HalfArenaWall":         "/Game/Driftball/Blueprints/BP_HalfArenaWall",
+    # Ball
+    "BP_ZDriftBall":            "/Game/Driftball/Blueprints/BP_ZDriftBall",
+    "BP_ZDriftBallRenderer":    "/Game/Driftball/Blueprints/BP_ZDriftBallRenderer",
+    "BP_ZDriftBallSpawner":     "/Game/Driftball/Blueprints/BP_ZDriftBallSpawner",
+    # Scoreboard
+    "BP_ScoreboardA":           "/Game/Driftball/Blueprints/BP_ScoreboardA",
+    "BP_ScoreboardSideboard":   "/Game/Driftball/Blueprints/BP_ScoreboardA_Sideboard",
+    # Kiosks
+    "BP_ArenaSettingsKiosk":    "/Game/Station/Blueprints/BP_ArenaSettingsKiosk",
+    "BP_DriftballControlPanel": "/Game/Driftball/Blueprints/BP_DriftballControlPanel",
+    "BP_ArenaModerationPanel":  "/Game/Station/Blueprints/BP_ArenaModerationPanel",
+    "BP_DriftballMatchmaker":   "/Game/Driftball/Blueprints/BP_DriftballMatchmaker_Kiosk",
+    # Skybox
+    "BP_Skybox":                "/Game/Environment/Blueprints/BP_Skybox",
+    # Lighting
+    "BP_LF_Hex08":              "/Game/Environment/Blueprints/BP_LF_TKB_Hex_08m_01",
+    "BP_LF_Hex12":              "/Game/Environment/Blueprints/BP_LF_TKB_Hex_12m_01",
+    "BP_LF_HexBlue":            "/Game/Environment/Blueprints/BP_LF_TKB_Hex_HF_Blue",
+    "BP_LF_HexOrange":          "/Game/Environment/Blueprints/BP_LF_TKB_Hex_HF_Orange",
+    "BP_LF_HexCool":            "/Game/Environment/Blueprints/BP_LF_TKB_Hex_HF_Cool",
+    "BP_LF_CeilingLight":       "/Game/Environment/Blueprints/BP_LF_TKB_CeilingLight_01a",
+    "BP_LF_DetailPillar01":     "/Game/Environment/Blueprints/BP_LF_TKB_DetailPillar_01a",
+    "BP_LF_DetailPillar02":     "/Game/Environment/Blueprints/BP_LF_TKB_DetailPillar_02a",
+    "BP_LF_LightPost":          "/Game/Environment/Blueprints/BP_LF_TKB_Light_Post_01_Warm",
+    "BP_LF_Tube":               "/Game/Environment/Blueprints/BP_LF_TKB_Tube_01",
+}
+
+# OD Arena Dimensions (UE units, 1 unit = 1cm)
+ARENA_LENGTH = 5000.0    # 50m end to end
+ARENA_WIDTH = 3000.0     # 30m side to side
+WALL_HEIGHT = 400.0
 GOAL_WIDTH = 350.0
 GOAL_HEIGHT = 400.0
-GOAL_DEPTH = 120.0
-WALL_THICK = 30.0
+CANOPY_HEIGHT = 800.0
+ANVIL_HEIGHT = 1200.0
+
+# OG Nebula Skybox colors (from Mitchel Clayton's OD launch art)
+NEBULA_PINK = (0.831, 0.149, 0.494)
+NEBULA_CRIMSON = (0.545, 0.102, 0.322)
+NEBULA_PURPLE = (0.329, 0.102, 0.306)
+NEBULA_ORANGE = (0.898, 0.659, 0.153)
+PLANET_ATMO = (0.0, 0.898, 0.784)
+DEEP_SPACE = (0.051, 0.012, 0.102)
+
+# Arena zone positions from Makotoo's map (normalized to UE coords)
+HALF_L = ARENA_LENGTH / 2.0
+HALF_W = ARENA_WIDTH / 2.0
 
 
-def spawn_mesh(name, location, scale, mesh_path="/Engine/BasicShapes/Cube", tag=""):
+def try_load_od_asset(asset_key):
+    """Try to load actual OD asset, fall back to cube placeholder."""
+    if asset_key in OD_ASSETS:
+        path = OD_ASSETS[asset_key]
+        asset = asset_lib.load_asset(path)
+        if asset:
+            return path
+    if asset_key in OD_BLUEPRINTS:
+        path = OD_BLUEPRINTS[asset_key]
+        asset = asset_lib.load_asset(path)
+        if asset:
+            return path
+    return OD_ASSETS["Cube"]
+
+
+def spawn_mesh(name, location, scale, mesh_key="Cube", tag="", rotation=None):
+    """Spawn a static mesh actor with OD asset reference."""
     try:
         actor = editor.spawn_actor_from_class(unreal.StaticMeshActor, location)
         if not actor:
             unreal.log_warning(f"Failed to spawn: {name}")
             return None
         actor.set_actor_label(name)
+        mesh_path = try_load_od_asset(mesh_key)
         mesh_comp = actor.static_mesh_component
-        mesh_asset = unreal.EditorAssetLibrary.load_asset(mesh_path)
+        mesh_asset = asset_lib.load_asset(mesh_path)
         if mesh_asset:
             mesh_comp.set_static_mesh(mesh_asset)
         actor.set_actor_scale3d(scale)
         if tag:
             actor.tags.append(tag)
+        if rotation:
+            actor.set_actor_rotation(rotation, False)
         return actor
     except Exception as e:
         unreal.log_warning(f"Error spawning {name}: {e}")
         return None
 
 
-def build_arena():
-    unreal.log("=== Building OrionRemake Comp Arena ===")
+def spawn_bp(name, bp_key, location, scale=None, rotation=None, tag=""):
+    """Try to spawn a Blueprint actor. Falls back to placeholder cube."""
+    bp_path = OD_BLUEPRINTS.get(bp_key, "")
+    try:
+        bp_class = unreal.EditorAssetLibrary.load_blueprint_class(bp_path)
+        if bp_class:
+            actor = editor.spawn_actor_from_class(bp_class, location)
+            if actor:
+                actor.set_actor_label(name)
+                if scale:
+                    actor.set_actor_scale3d(scale)
+                if rotation:
+                    actor.set_actor_rotation(rotation, False)
+                if tag:
+                    actor.tags.append(tag)
+                return actor
+    except:
+        pass
+    unreal.log_warning(f"BP not found: {bp_key} - placing placeholder for {name}")
+    return spawn_mesh(name, location,
+        scale if scale else unreal.Vector(1, 1, 1),
+        "Cube", tag or bp_key, rotation)
 
-    half_l = ARENA_LENGTH / 2.0
-    half_w = ARENA_WIDTH / 2.0
-    cube = "/Engine/BasicShapes/Cube"
-    cyl = "/Engine/BasicShapes/Cylinder"
 
-    # ==================== FLOOR ====================
-    spawn_mesh("Arena_Floor",
-        unreal.Vector(0, 0, -10),
-        unreal.Vector(ARENA_LENGTH / 100, ARENA_WIDTH / 100, 0.2),
-        cube, "Floor")
-    unreal.log("1/12 Floor placed")
+def spawn_light(name, location, intensity=10000.0, radius=1000.0, color=None):
+    """Spawn a point light."""
+    try:
+        light = editor.spawn_actor_from_class(unreal.PointLight, location)
+        if light:
+            light.set_actor_label(name)
+            pl = light.get_component_by_class(unreal.PointLightComponent)
+            if pl:
+                pl.set_intensity(intensity)
+                pl.set_attenuation_radius(radius)
+                if color:
+                    pl.set_light_color(unreal.LinearColor(color[0], color[1], color[2], 1.0))
+            return light
+    except Exception as e:
+        unreal.log_warning(f"Error spawning light {name}: {e}")
+    return None
 
-    # ==================== CENTER LINE ====================
-    spawn_mesh("Center_Line",
-        unreal.Vector(0, 0, 1),
-        unreal.Vector(0.03, ARENA_WIDTH / 100 - 0.5, 0.015),
-        cube, "CenterLine")
 
-    # Center circle (36 segments)
-    radius = 350.0
-    for i in range(36):
-        a1 = (2 * math.pi * i) / 36
-        a2 = (2 * math.pi * (i + 1)) / 36
-        mid = (a1 + a2) / 2.0
-        x = radius * math.cos(mid)
-        y = radius * math.sin(mid)
-        seg_len = 2 * radius * math.sin(math.pi / 36)
-        seg = spawn_mesh(f"Circle_{i}",
-            unreal.Vector(x, y, 1),
-            unreal.Vector(seg_len / 100, 0.03, 0.012),
-            cube)
-        if seg:
-            seg.set_actor_rotation(unreal.Rotator(0, math.degrees(mid + math.pi / 2), 0), False)
+def spawn_spot(name, location, rotation, intensity=15000.0, radius=2000.0, color=None):
+    """Spawn a spot light."""
+    try:
+        light = editor.spawn_actor_from_class(unreal.SpotLight, location)
+        if light:
+            light.set_actor_label(name)
+            light.set_actor_rotation(rotation, False)
+            sl = light.get_component_by_class(unreal.SpotLightComponent)
+            if sl:
+                sl.set_intensity(intensity)
+                sl.set_attenuation_radius(radius)
+                if color:
+                    sl.set_light_color(unreal.LinearColor(color[0], color[1], color[2], 1.0))
+            return light
+    except Exception as e:
+        unreal.log_warning(f"Error spawning spotlight {name}: {e}")
+    return None
 
-    unreal.log("2/12 Center markings placed")
 
-    # ==================== WALLS ====================
-    # Side walls
-    for label, y_pos in [("Right", half_w), ("Left", -half_w)]:
-        spawn_mesh(f"Wall_{label}",
+# ================================================================
+#  SECTION 1: OG ARENA (ARES Competitive - Exact OD Copy)
+#  Makotoo's zone layout: Trophy, Nests, Claws, Bridges, etc.
+# ================================================================
+
+def build_og_arena():
+    unreal.log("")
+    unreal.log("=" * 60)
+    unreal.log("  SECTION 1: OG ARENA (ARES Competitive)")
+    unreal.log("  OD Exact Copy - Makotoo Zone Layout")
+    unreal.log("=" * 60)
+
+    # --- 1A: Arena Shell (SM_ArenaFull_4m_01a + SM_TKB_Arena4v4) ---
+    spawn_mesh("OD_ArenaFull",
+        unreal.Vector(0, 0, 0),
+        unreal.Vector(1, 1, 1),
+        "ArenaFull", "ArenaShell")
+
+    spawn_mesh("OD_Arena4v4",
+        unreal.Vector(0, 0, 0),
+        unreal.Vector(1, 1, 1),
+        "Arena4v4", "ArenaShell")
+
+    spawn_mesh("OD_ArenaBridges",
+        unreal.Vector(0, 0, 0),
+        unreal.Vector(1, 1, 1),
+        "ArenaBridges", "ArenaShell")
+
+    spawn_mesh("OD_ArenaFramework",
+        unreal.Vector(0, 0, 0),
+        unreal.Vector(1, 1, 1),
+        "ArenaFramework", "ArenaShell")
+
+    spawn_mesh("OD_ArenaGoalLine",
+        unreal.Vector(0, 0, 0),
+        unreal.Vector(1, 1, 1),
+        "ArenaGoalLine", "ArenaShell")
+
+    unreal.log("  1A: Arena shell meshes placed (5 pieces)")
+
+    # --- 1B: Arena Floor with Hex Tiles ---
+    hex_size = 100.0
+    hex_h = hex_size * math.sqrt(3)
+    floor_count = 0
+    for row in range(-15, 16):
+        for col in range(-25, 26):
+            x = col * hex_size * 1.5
+            y = row * hex_h + (hex_h / 2.0 if col % 2 else 0)
+            if abs(x) <= HALF_L and abs(y) <= HALF_W:
+                tile_key = "Hex1m_01a" if (row + col) % 3 == 0 else "Hex1m"
+                spawn_mesh(f"HexTile_{floor_count}",
+                    unreal.Vector(x, y, -5),
+                    unreal.Vector(1, 1, 0.1),
+                    tile_key, "Floor")
+                floor_count += 1
+    unreal.log(f"  1B: Hex tile floor placed ({floor_count} tiles)")
+
+    # --- 1C: Arena Zones (Makotoo's Map Layout) ---
+    # Trophy - dead center elevated platform
+    spawn_mesh("Zone_Trophy",
+        unreal.Vector(0, 0, 50),
+        unreal.Vector(3.5, 3.5, 0.5),
+        "Hex1m_01a", "Zone_Trophy")
+
+    # Mound - surrounding trophy
+    for angle in range(0, 360, 60):
+        rad = math.radians(angle)
+        x = 200 * math.cos(rad)
+        y = 200 * math.sin(rad)
+        spawn_mesh(f"Zone_Mound_{angle}",
+            unreal.Vector(x, y, 30),
+            unreal.Vector(2.0, 2.0, 0.3),
+            "Hex1m", "Zone_Mound")
+
+    # Nests (L/R of center, team territories)
+    for side, x_off in [("Left", -1200), ("Right", 1200)]:
+        spawn_mesh(f"Zone_Nest_{side}",
+            unreal.Vector(x_off, 0, 20),
+            unreal.Vector(6, 5, 0.3),
+            "Hex1m_01a", "Zone_Nest")
+        # Lt Nest and Rt Nest (sub-zones within each nest)
+        spawn_mesh(f"Zone_LtNest_{side}",
+            unreal.Vector(x_off - 300, -400, 15),
+            unreal.Vector(2.5, 2.5, 0.2),
+            "Hex1m", "Zone_Nest")
+        spawn_mesh(f"Zone_RtNest_{side}",
+            unreal.Vector(x_off + 300, -400, 15),
+            unreal.Vector(2.5, 2.5, 0.2),
+            "Hex1m", "Zone_Nest")
+        spawn_mesh(f"Zone_AtNest_{side}",
+            unreal.Vector(x_off, 400, 15),
+            unreal.Vector(2.5, 2.5, 0.2),
+            "Hex1m", "Zone_Nest")
+
+    # Pits (around nests, lower areas)
+    for side, x_off in [("Left", -1200), ("Right", 1200)]:
+        for pit_i, (px, py) in enumerate([(-400, 200), (400, 200), (0, -300)]):
+            spawn_mesh(f"Zone_Pit_{side}_{pit_i}",
+                unreal.Vector(x_off + px, py, -10),
+                unreal.Vector(2, 2, 0.15),
+                "Hex1m", "Zone_Pit")
+
+    # Fins (N/S channels connecting center)
+    for label, y_off in [("North", HALF_W * 0.5), ("South", -HALF_W * 0.5)]:
+        spawn_mesh(f"Zone_Fin_{label}",
+            unreal.Vector(0, y_off, 10),
+            unreal.Vector(3, 1.5, 0.15),
+            "Hex1m_01a", "Zone_Fin")
+
+    # Ramps (4x around center connecting zones)
+    for i, (rx, ry, rz_rot) in enumerate([
+        (600, 500, 30), (-600, 500, -30),
+        (600, -500, -30), (-600, -500, 30)
+    ]):
+        spawn_mesh(f"Zone_Ramp_{i}",
+            unreal.Vector(rx, ry, 25),
+            unreal.Vector(3, 1.5, 0.3),
+            "Hex1m", "Zone_Ramp",
+            unreal.Rotator(rz_rot, 0, 0))
+
+    # Mounts (elevated positions around nests)
+    for i, (mx, my) in enumerate([
+        (-600, 0), (600, 0),
+        (0, 800), (0, -800)
+    ]):
+        spawn_mesh(f"Zone_Mount_{i}",
+            unreal.Vector(mx, my, 60),
+            unreal.Vector(2, 2, 0.6),
+            "Hex1m_01a", "Zone_Mount")
+
+    # Claws (4 corners)
+    for label, (cx, cy) in [
+        ("TL", (-HALF_L + 400, HALF_W - 400)),
+        ("TR", (HALF_L - 400, HALF_W - 400)),
+        ("BL", (-HALF_L + 400, -HALF_W + 400)),
+        ("BR", (HALF_L - 400, -HALF_W + 400)),
+    ]:
+        spawn_mesh(f"Zone_Claw_{label}",
+            unreal.Vector(cx, cy, 30),
+            unreal.Vector(4, 4, 0.4),
+            "Hex1m", "Zone_Claw")
+        # Upper Claw (elevated part)
+        spawn_mesh(f"Zone_UpperClaw_{label}",
+            unreal.Vector(cx, cy, 150),
+            unreal.Vector(2.5, 2.5, 0.3),
+            "Hex1m_01a", "Zone_UpperClaw")
+
+    # Bridges (4 corner connectors between claws and center)
+    for label, (bx, by), angle in [
+        ("TL", (-HALF_L * 0.5, HALF_W * 0.6), 30),
+        ("TR", (HALF_L * 0.5, HALF_W * 0.6), -30),
+        ("BL", (-HALF_L * 0.5, -HALF_W * 0.6), -30),
+        ("BR", (HALF_L * 0.5, -HALF_W * 0.6), 30),
+    ]:
+        spawn_mesh(f"Zone_Bridge_{label}",
+            unreal.Vector(bx, by, 80),
+            unreal.Vector(5, 1.5, 0.2),
+            "Hex1m", "Zone_Bridge",
+            unreal.Rotator(0, angle, 0))
+
+    # Islands (4 floating platforms near bridges)
+    for label, (ix, iy) in [
+        ("TL", (-HALF_L * 0.4, HALF_W * 0.45)),
+        ("TR", (HALF_L * 0.4, HALF_W * 0.45)),
+        ("BL", (-HALF_L * 0.4, -HALF_W * 0.45)),
+        ("BR", (HALF_L * 0.4, -HALF_W * 0.45)),
+    ]:
+        spawn_mesh(f"Zone_Island_{label}",
+            unreal.Vector(ix, iy, 40),
+            unreal.Vector(3, 3, 0.25),
+            "Hex1m_01a", "Zone_Island")
+
+    # High Sidewalks (top/bottom edges)
+    for label, y_off in [("Top", HALF_W - 100), ("Bottom", -HALF_W + 100)]:
+        spawn_mesh(f"Zone_HighSidewalk_{label}",
+            unreal.Vector(0, y_off, 100),
+            unreal.Vector(ARENA_LENGTH / 100 - 5, 2, 0.3),
+            "Hex1m", "Zone_Sidewalk")
+
+    # Low Sidewalk (inner elevated path)
+    for label, y_off in [("Top", HALF_W * 0.3), ("Bottom", -HALF_W * 0.3)]:
+        spawn_mesh(f"Zone_LowSidewalk_{label}",
+            unreal.Vector(0, y_off, 50),
+            unreal.Vector(ARENA_LENGTH / 100 - 10, 1.5, 0.2),
+            "Hex1m_01a", "Zone_LowSidewalk")
+
+    # Logo positions (team branding spots)
+    for label, (lx, ly) in [
+        ("Center", (0, HALF_W - 200)),
+        ("Left", (-HALF_L + 500, 0)),
+        ("Right", (HALF_L - 500, 0)),
+    ]:
+        spawn_mesh(f"Zone_Logo_{label}",
+            unreal.Vector(lx, ly, 5),
+            unreal.Vector(2, 2, 0.05),
+            "Hex1m_01a", "Zone_Logo")
+
+    unreal.log("  1C: Arena zones placed (Makotoo layout)")
+
+    # --- 1D: Arena Walls + Force Fields ---
+    # Side walls using BP_ArenaWall
+    for label, y_pos in [("Right", HALF_W), ("Left", -HALF_W)]:
+        spawn_bp(f"ArenaWall_{label}", "BP_ArenaWall",
             unreal.Vector(0, y_pos, WALL_HEIGHT / 2),
-            unreal.Vector(ARENA_LENGTH / 100, WALL_THICK / 100, WALL_HEIGHT / 100),
-            cube, "Wall")
-        # Cyan glow strip on top
-        spawn_mesh(f"Wall_{label}_Strip",
-            unreal.Vector(0, y_pos, WALL_HEIGHT + 5),
-            unreal.Vector(ARENA_LENGTH / 100, (WALL_THICK + 10) / 100, 0.08),
-            cube, "GlowStrip")
-        # Railing
-        spawn_mesh(f"Wall_{label}_Rail",
-            unreal.Vector(0, y_pos, RAIL_HEIGHT),
-            unreal.Vector(ARENA_LENGTH / 100, 0.08, 0.05),
-            cube, "Rail")
+            unreal.Vector(ARENA_LENGTH / 100, 0.3, WALL_HEIGHT / 100),
+            tag="Wall")
 
-    # Back walls
-    for label, x_pos in [("A", half_l), ("B", -half_l)]:
-        spawn_mesh(f"Wall_Back_{label}",
+    # Back walls (half walls near goals)
+    for label, x_pos in [("A", HALF_L), ("B", -HALF_L)]:
+        spawn_bp(f"HalfArenaWall_{label}", "BP_HalfArenaWall",
             unreal.Vector(x_pos, 0, WALL_HEIGHT / 2),
-            unreal.Vector(WALL_THICK / 100, ARENA_WIDTH / 100, WALL_HEIGHT / 100),
-            cube, "Wall")
-        spawn_mesh(f"Wall_Back_{label}_Strip",
-            unreal.Vector(x_pos, 0, WALL_HEIGHT + 5),
-            unreal.Vector((WALL_THICK + 10) / 100, ARENA_WIDTH / 100, 0.08),
-            cube, "GlowStrip")
+            unreal.Vector(0.3, ARENA_WIDTH / 100, WALL_HEIGHT / 100),
+            tag="Wall")
 
-    unreal.log("3/12 Walls + railings placed")
-
-    # ==================== STADIUM PLATFORMS ====================
-    offset = 300.0
-    plat_h = 100.0
-    plat_d = 500.0
-
-    for label, y_pos in [("Right", half_w + offset), ("Left", -half_w - offset)]:
-        spawn_mesh(f"Platform_{label}",
-            unreal.Vector(0, y_pos, plat_h / 2),
-            unreal.Vector(ARENA_LENGTH / 100 + 2, plat_d / 100, plat_h / 100),
-            cube, "Platform")
-        spawn_mesh(f"Canopy_{label}",
-            unreal.Vector(0, y_pos, 500),
-            unreal.Vector(ARENA_LENGTH / 100 + 2, plat_d / 100, 0.15),
-            cube, "Canopy")
-        inner_y = y_pos + (-plat_d / 2 if y_pos > 0 else plat_d / 2)
-        spawn_mesh(f"AccentBar_{label}",
-            unreal.Vector(0, inner_y, 505),
-            unreal.Vector(ARENA_LENGTH / 100 + 2, 0.1, 0.06),
-            cube, "AccentBar")
-
-    unreal.log("4/12 Stadium structures placed")
-
-    # ==================== LAMP POSTS ====================
-    spacing = 500.0
-    num = int(ARENA_LENGTH / spacing)
-    lamp_count = 0
-
-    for side_y in [half_w + 50, -half_w - 50]:
-        for i in range(num + 1):
-            x = -half_l + i * spacing
-            # Post
-            spawn_mesh(f"LampPost_{lamp_count}",
-                unreal.Vector(x, side_y, LAMP_HEIGHT / 2),
-                unreal.Vector(0.08, 0.08, LAMP_HEIGHT / 100),
-                cyl, "LampPost")
-            # Arm
-            spawn_mesh(f"LampArm_{lamp_count}",
-                unreal.Vector(x, side_y + (100 if side_y < 0 else -100), LAMP_HEIGHT),
-                unreal.Vector(0.05, 1.0, 0.05),
-                cube, "LampArm")
-            # Light
-            try:
-                light = editor.spawn_actor_from_class(unreal.PointLight,
-                    unreal.Vector(x, side_y + (80 if side_y < 0 else -80), LAMP_HEIGHT - 10))
-                if light:
-                    light.set_actor_label(f"LampLight_{lamp_count}")
-                    pl = light.get_component_by_class(unreal.PointLightComponent)
-                    if pl:
-                        pl.set_intensity(8000.0)
-                        pl.set_attenuation_radius(1200.0)
-            except:
-                pass
-            lamp_count += 1
-
-    unreal.log(f"5/12 Lamp posts placed ({lamp_count} total)")
-
-    # ==================== GOALS ====================
-    for side, x_sign, label in [("A", 1, "GoalA"), ("B", -1, "GoalB")]:
-        gx = x_sign * (half_l - 15)
-        # Pillars
-        spawn_mesh(f"{label}_PillarL",
-            unreal.Vector(gx, -GOAL_WIDTH / 2, GOAL_HEIGHT / 2),
-            unreal.Vector(GOAL_DEPTH / 100, 0.3, GOAL_HEIGHT / 100),
-            cube, label)
-        spawn_mesh(f"{label}_PillarR",
-            unreal.Vector(gx, GOAL_WIDTH / 2, GOAL_HEIGHT / 2),
-            unreal.Vector(GOAL_DEPTH / 100, 0.3, GOAL_HEIGHT / 100),
-            cube, label)
-        # Top bar
-        spawn_mesh(f"{label}_Top",
-            unreal.Vector(gx, 0, GOAL_HEIGHT),
-            unreal.Vector(GOAL_DEPTH / 100, (GOAL_WIDTH + 30) / 100, 0.3),
-            cube, label)
-        # Fill (goal target)
-        spawn_mesh(f"{label}_Fill",
-            unreal.Vector(gx, 0, GOAL_HEIGHT / 2),
-            unreal.Vector(0.1, GOAL_WIDTH / 100 - 0.2, GOAL_HEIGHT / 100 - 0.2),
-            cube, label)
-        # Glow borders
-        spawn_mesh(f"{label}_GlowL",
-            unreal.Vector(gx, -GOAL_WIDTH / 2 - 5, GOAL_HEIGHT / 2),
-            unreal.Vector(GOAL_DEPTH / 100 + 0.1, 0.08, GOAL_HEIGHT / 100 + 0.15),
-            cube, "GoalGlow")
-        spawn_mesh(f"{label}_GlowR",
-            unreal.Vector(gx, GOAL_WIDTH / 2 + 5, GOAL_HEIGHT / 2),
-            unreal.Vector(GOAL_DEPTH / 100 + 0.1, 0.08, GOAL_HEIGHT / 100 + 0.15),
-            cube, "GoalGlow")
-        spawn_mesh(f"{label}_GlowTop",
-            unreal.Vector(gx, 0, GOAL_HEIGHT + 10),
-            unreal.Vector(GOAL_DEPTH / 100 + 0.1, (GOAL_WIDTH + 30) / 100, 0.08),
-            cube, "GoalGlow")
-
-    unreal.log("6/12 Portal goals placed")
-
-    # ==================== BOOST PADS ====================
-    boosts = [
-        (half_l * 0.5, -half_w * 0.4),
-        (half_l * 0.5, half_w * 0.4),
-        (0, -half_w * 0.6),
-        (0, half_w * 0.6),
-        (-half_l * 0.5, -half_w * 0.4),
-        (-half_l * 0.5, half_w * 0.4),
+    # Force fields around arena perimeter
+    ff_positions = [
+        ("ForceFieldC_Top", "BP_ForceFieldC", (0, HALF_W, WALL_HEIGHT)),
+        ("ForceFieldC_Bot", "BP_ForceFieldC", (0, -HALF_W, WALL_HEIGHT)),
+        ("ForceFieldD_Left", "BP_ForceFieldD", (-HALF_L, 0, WALL_HEIGHT)),
+        ("ForceFieldD_Right", "BP_ForceFieldD", (HALF_L, 0, WALL_HEIGHT)),
+        ("ForceFieldE_TL", "BP_ForceFieldE", (-HALF_L, HALF_W, WALL_HEIGHT)),
+        ("ForceFieldE_TR", "BP_ForceFieldE", (HALF_L, HALF_W, WALL_HEIGHT)),
+        ("ForceFieldF_BL", "BP_ForceFieldF", (-HALF_L, -HALF_W, WALL_HEIGHT)),
+        ("ForceFieldF_BR", "BP_ForceFieldF", (HALF_L, -HALF_W, WALL_HEIGHT)),
     ]
-    for i, (bx, by) in enumerate(boosts):
-        spawn_mesh(f"Boost_Base_{i}",
-            unreal.Vector(bx, by, 15),
-            unreal.Vector(0.6, 0.6, 0.3),
-            cube, "BoostPad")
-        spawn_mesh(f"Boost_Pad_{i}",
-            unreal.Vector(bx, by, 35),
-            unreal.Vector(1.2, 0.8, 0.08),
-            cube, "BoostPad")
+    for name, bp, (x, y, z) in ff_positions:
+        spawn_bp(name, bp, unreal.Vector(x, y, z), tag="ForceField")
 
-    unreal.log("7/12 Boost pads placed")
+    # Force field mesh overlays
+    for label, mesh_key, (x, y, z) in [
+        ("FF_SideTop", "ForceFieldC", (0, HALF_W, WALL_HEIGHT + 50)),
+        ("FF_SideBot", "ForceFieldC", (0, -HALF_W, WALL_HEIGHT + 50)),
+        ("FF_EndA", "ForceFieldD", (HALF_L, 0, WALL_HEIGHT + 50)),
+        ("FF_EndB", "ForceFieldD", (-HALF_L, 0, WALL_HEIGHT + 50)),
+    ]:
+        spawn_mesh(label,
+            unreal.Vector(x, y, z),
+            unreal.Vector(1, 1, 1),
+            mesh_key, "ForceField")
 
-    # ==================== SPAWNS ====================
-    for i, y_off in enumerate([-500, -170, 170, 500]):
+    unreal.log("  1D: Walls + force fields placed")
+
+    # --- 1E: Goals (BP_Goal + BP_GoalHome) ---
+    for side, x_pos, rot in [
+        ("Home", -HALF_L + 50, unreal.Rotator(0, 0, 0)),
+        ("Away", HALF_L - 50, unreal.Rotator(0, 180, 0)),
+    ]:
+        spawn_bp(f"Goal_{side}", "BP_Goal",
+            unreal.Vector(x_pos, 0, 200),
+            unreal.Vector(1, 1, 1),
+            rot, f"Goal{side}")
+
+        spawn_bp(f"GoalHome_{side}", "BP_GoalHome",
+            unreal.Vector(x_pos, 0, 200),
+            tag=f"Goal{side}")
+
+        # Goal static mesh (visual frame)
+        spawn_mesh(f"GoalMesh_{side}",
+            unreal.Vector(x_pos, 0, 200),
+            unreal.Vector(1, 1, 1),
+            "GoalStatic", f"Goal{side}", rot)
+
+        # Goal line marking
+        spawn_mesh(f"GoalLine_{side}",
+            unreal.Vector(x_pos, 0, 2),
+            unreal.Vector(1, 1, 1),
+            "ArenaGoalLine", f"Goal{side}")
+
+        # Goal glow lights
+        goal_color = PLANET_ATMO if side == "Home" else NEBULA_PINK
+        spawn_light(f"GoalLight_{side}",
+            unreal.Vector(x_pos, 0, 300),
+            25000.0, 800.0, goal_color)
+        spawn_light(f"GoalLight_{side}_Floor",
+            unreal.Vector(x_pos, 0, 50),
+            15000.0, 600.0, goal_color)
+
+    unreal.log("  1E: Goals placed (Home + Away with glow)")
+
+    # --- 1F: Boost Pads ---
+    boost_positions = [
+        # Center boosts (small)
+        ("Boost_Center_L", "BoostSmall", (0, -600)),
+        ("Boost_Center_R", "BoostSmall", (0, 600)),
+        # Mid boosts (large)
+        ("Boost_MidA_L", "BoostLarge", (1200, -800)),
+        ("Boost_MidA_R", "BoostLarge", (1200, 800)),
+        ("Boost_MidB_L", "BoostLarge", (-1200, -800)),
+        ("Boost_MidB_R", "BoostLarge", (-1200, 800)),
+        # Corner boosts (small)
+        ("Boost_CornerTL", "BoostSmall", (-HALF_L + 500, HALF_W - 500)),
+        ("Boost_CornerTR", "BoostSmall", (HALF_L - 500, HALF_W - 500)),
+        ("Boost_CornerBL", "BoostSmall", (-HALF_L + 500, -HALF_W + 500)),
+        ("Boost_CornerBR", "BoostSmall", (HALF_L - 500, -HALF_W + 500)),
+        # Goal area boosts (small)
+        ("Boost_GoalA_L", "BoostSmall", (HALF_L - 300, -400)),
+        ("Boost_GoalA_R", "BoostSmall", (HALF_L - 300, 400)),
+        ("Boost_GoalB_L", "BoostSmall", (-HALF_L + 300, -400)),
+        ("Boost_GoalB_R", "BoostSmall", (-HALF_L + 300, 400)),
+    ]
+    for name, mesh_key, (bx, by) in boost_positions:
+        spawn_mesh(name,
+            unreal.Vector(bx, by, 5),
+            unreal.Vector(1, 1, 1),
+            mesh_key, "BoostPad")
+
+    unreal.log("  1F: Boost pads placed (14 total)")
+
+    # --- 1G: Shields ---
+    shield_positions = [
+        ("Shield_MidA", "ShieldA", (800, 0, 100)),
+        ("Shield_MidB", "ShieldA", (-800, 0, 100)),
+        ("Shield_NestL_A", "ShieldB", (-1200, -600, 80)),
+        ("Shield_NestL_B", "ShieldB", (-1200, 600, 80)),
+        ("Shield_NestR_A", "ShieldB", (1200, -600, 80)),
+        ("Shield_NestR_B", "ShieldB", (1200, 600, 80)),
+        ("Shield_Center", "ShieldC3", (0, 0, 150)),
+    ]
+    for name, mesh_key, (sx, sy, sz) in shield_positions:
+        spawn_mesh(name,
+            unreal.Vector(sx, sy, sz),
+            unreal.Vector(1, 1, 1),
+            mesh_key, "Shield")
+
+    unreal.log("  1G: Arena shields placed (7)")
+
+    # --- 1H: Hex Canopy Ceiling ---
+    canopy_count = 0
+    for row in range(-8, 9):
+        for col in range(-13, 14):
+            x = col * 200
+            y = row * 200 * math.sqrt(3) / 2.0 + (100 if col % 2 else 0)
+            if abs(x) <= HALF_L - 200 and abs(y) <= HALF_W - 200:
+                spawn_mesh(f"Canopy_Hex_{canopy_count}",
+                    unreal.Vector(x, y, CANOPY_HEIGHT),
+                    unreal.Vector(2, 2, 0.05),
+                    "Hex1m", "Canopy")
+                canopy_count += 1
+
+    # Canopy support frame
+    for i in range(8):
+        angle = (2 * math.pi * i) / 8
+        x = (HALF_L - 300) * math.cos(angle)
+        y = (HALF_W - 300) * math.sin(angle)
+        spawn_mesh(f"Canopy_Pillar_{i}",
+            unreal.Vector(x, y, CANOPY_HEIGHT / 2),
+            unreal.Vector(0.3, 0.3, CANOPY_HEIGHT / 100),
+            "Cylinder", "CanopyPillar")
+
+    unreal.log(f"  1H: Hex canopy ceiling placed ({canopy_count} tiles + 8 pillars)")
+
+    # --- 1I: Lighting (OD Exact BPs) ---
+    # Hex lights on canopy
+    hex_light_count = 0
+    for x_off in range(-2000, 2001, 800):
+        for y_off in range(-1200, 1201, 800):
+            bp_key = "BP_LF_Hex08" if (x_off + y_off) % 1600 == 0 else "BP_LF_Hex12"
+            spawn_bp(f"HexLight_{hex_light_count}", bp_key,
+                unreal.Vector(x_off, y_off, CANOPY_HEIGHT - 50),
+                tag="HexLight")
+            hex_light_count += 1
+
+    # Team color hex lights
+    for side, x_range, bp_key in [
+        ("Blue", range(-2000, 0, 600), "BP_LF_HexBlue"),
+        ("Orange", range(0, 2001, 600), "BP_LF_HexOrange"),
+    ]:
+        for x_off in x_range:
+            spawn_bp(f"HexColor_{side}_{x_off}", bp_key,
+                unreal.Vector(x_off, 0, CANOPY_HEIGHT - 30),
+                tag="TeamLight")
+
+    # Cool ambient hex lights along edges
+    for y_off in [-HALF_W + 200, HALF_W - 200]:
+        for x_off in range(int(-HALF_L + 400), int(HALF_L - 400), 500):
+            spawn_bp(f"HexCool_{x_off}_{int(y_off)}", "BP_LF_HexCool",
+                unreal.Vector(x_off, y_off, CANOPY_HEIGHT - 20),
+                tag="AmbientLight")
+
+    # Ceiling lights
+    for x_off in range(-2000, 2001, 1000):
+        spawn_bp(f"CeilingLight_{x_off}", "BP_LF_CeilingLight",
+            unreal.Vector(x_off, 0, CANOPY_HEIGHT - 10),
+            tag="CeilingLight")
+
+    # Detail pillars along walls
+    pillar_count = 0
+    for x_off in range(int(-HALF_L + 300), int(HALF_L - 300), 600):
+        for y_off in [HALF_W - 20, -HALF_W + 20]:
+            bp_key = "BP_LF_DetailPillar01" if pillar_count % 2 == 0 else "BP_LF_DetailPillar02"
+            spawn_bp(f"DetailPillar_{pillar_count}", bp_key,
+                unreal.Vector(x_off, y_off, WALL_HEIGHT / 2),
+                tag="DetailPillar")
+            pillar_count += 1
+
+    # Light posts (warm, around arena exterior)
+    for x_off in range(int(-HALF_L), int(HALF_L) + 1, 500):
+        for y_off in [HALF_W + 100, -HALF_W - 100]:
+            spawn_bp(f"LightPost_{x_off}_{int(y_off)}", "BP_LF_LightPost",
+                unreal.Vector(x_off, y_off, 0),
+                tag="LightPost")
+
+    # Tube lights (accent lines on walls)
+    for y_off in [HALF_W - 10, -HALF_W + 10]:
+        spawn_bp(f"TubeLight_{int(y_off)}", "BP_LF_Tube",
+            unreal.Vector(0, y_off, WALL_HEIGHT * 0.7),
+            unreal.Vector(ARENA_LENGTH / 100, 1, 1),
+            tag="TubeLight")
+
+    # Manual fill lights for OG nebula ambiance
+    nebula_fills = [
+        ("NebFill_Pink", (2000, 0, 600), 8000.0, 3000.0, NEBULA_PINK),
+        ("NebFill_Crimson", (-2000, 0, 600), 6000.0, 3000.0, NEBULA_CRIMSON),
+        ("NebFill_Purple", (0, 1500, 500), 5000.0, 2500.0, NEBULA_PURPLE),
+        ("NebFill_Orange", (0, -1500, 500), 7000.0, 2500.0, NEBULA_ORANGE),
+        ("NebFill_Center", (0, 0, 400), 4000.0, 2000.0, PLANET_ATMO),
+    ]
+    for name, (fx, fy, fz), intensity, radius, color in nebula_fills:
+        spawn_light(name, unreal.Vector(fx, fy, fz), intensity, radius, color)
+
+    # Center spotlight (cyan, OD signature)
+    spawn_spot("CenterSpot", unreal.Vector(0, 0, CANOPY_HEIGHT),
+        unreal.Rotator(-90, 0, 0), 25000.0, 2000.0, PLANET_ATMO)
+
+    # Goal spotlights
+    spawn_spot("GoalSpot_Home", unreal.Vector(-HALF_L + 100, 0, CANOPY_HEIGHT),
+        unreal.Rotator(-75, 0, 0), 20000.0, 1500.0, PLANET_ATMO)
+    spawn_spot("GoalSpot_Away", unreal.Vector(HALF_L - 100, 0, CANOPY_HEIGHT),
+        unreal.Rotator(-75, 180, 0), 20000.0, 1500.0, NEBULA_PINK)
+
+    unreal.log(f"  1I: Lighting placed ({hex_light_count} hex lights, pillars, posts, nebula fills)")
+
+    # --- 1J: Skybox (OG Nebula - BP_Skybox) ---
+    spawn_bp("OD_Skybox", "BP_Skybox",
+        unreal.Vector(0, 0, 0),
+        tag="Skybox")
+
+    # Sky sphere mesh (backup if BP not found)
+    spawn_mesh("SkySphere_Nebula",
+        unreal.Vector(0, 0, 0),
+        unreal.Vector(225, 225, 225),
+        "SkySphere", "Skybox")
+
+    # Atmospheric fog for nebula depth
+    try:
+        fog = editor.spawn_actor_from_class(unreal.ExponentialHeightFog,
+            unreal.Vector(0, 0, 100))
+        if fog:
+            fog.set_actor_label("Nebula_AtmoFog")
+            fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
+            if fog_comp:
+                fog_comp.set_fog_density(0.002)
+                fog_comp.set_fog_max_opacity(0.5)
+    except:
+        pass
+
+    # Sky light with nebula tint
+    try:
+        sky_light = editor.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500))
+        if sky_light:
+            sky_light.set_actor_label("Nebula_SkyLight")
+    except:
+        pass
+
+    # Directional light (sun through nebula, warm golden)
+    try:
+        sun = editor.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 2000))
+        if sun:
+            sun.set_actor_label("Nebula_Sun")
+            sun.set_actor_rotation(unreal.Rotator(-40, 25, 0), False)
+            dl = sun.get_component_by_class(unreal.DirectionalLightComponent)
+            if dl:
+                dl.set_intensity(3.0)
+                dl.set_light_color(unreal.LinearColor(
+                    NEBULA_ORANGE[0], NEBULA_ORANGE[1], NEBULA_ORANGE[2], 1.0))
+    except:
+        pass
+
+    unreal.log("  1J: OG Nebula skybox placed (BP_Skybox + atmo + sun)")
+
+    # --- 1K: Scoreboard ---
+    spawn_bp("Scoreboard_Main", "BP_ScoreboardA",
+        unreal.Vector(0, 0, CANOPY_HEIGHT + 50),
+        tag="Scoreboard")
+
+    # Sideboards (visible from sides)
+    spawn_bp("Scoreboard_Side_L", "BP_ScoreboardSideboard",
+        unreal.Vector(0, HALF_W - 50, CANOPY_HEIGHT * 0.6),
+        rotation=unreal.Rotator(0, 90, 0),
+        tag="Scoreboard")
+    spawn_bp("Scoreboard_Side_R", "BP_ScoreboardSideboard",
+        unreal.Vector(0, -HALF_W + 50, CANOPY_HEIGHT * 0.6),
+        rotation=unreal.Rotator(0, -90, 0),
+        tag="Scoreboard")
+
+    unreal.log("  1K: Scoreboard placed (main + 2 sideboards)")
+
+    # --- 1L: Ball System ---
+    spawn_bp("DriftBall", "BP_ZDriftBall",
+        unreal.Vector(0, 0, 200),
+        tag="Ball")
+    spawn_bp("DriftBallRenderer", "BP_ZDriftBallRenderer",
+        unreal.Vector(0, 0, 200),
+        tag="Ball")
+    spawn_bp("DriftBallSpawner", "BP_ZDriftBallSpawner",
+        unreal.Vector(0, 0, 200),
+        tag="BallSpawn")
+
+    unreal.log("  1L: Ball system placed (ball + renderer + spawner)")
+
+    # --- 1M: Player Spawns (4v4) ---
+    for i, y_off in enumerate([-600, -200, 200, 600]):
         try:
             sp = editor.spawn_actor_from_class(unreal.PlayerStart,
-                unreal.Vector(half_l * 0.25, y_off, 50))
+                unreal.Vector(-HALF_L * 0.3, y_off, 50))
             if sp:
-                sp.set_actor_label(f"Spawn_TeamA_{i}")
-                sp.tags.append("TeamA")
+                sp.set_actor_label(f"Spawn_TeamHome_{i}")
+                sp.tags.append("TeamHome")
+                sp.set_actor_rotation(unreal.Rotator(0, 0, 0), False)
+        except:
+            pass
+
+    for i, y_off in enumerate([-600, -200, 200, 600]):
+        try:
+            sp = editor.spawn_actor_from_class(unreal.PlayerStart,
+                unreal.Vector(HALF_L * 0.3, y_off, 50))
+            if sp:
+                sp.set_actor_label(f"Spawn_TeamAway_{i}")
+                sp.tags.append("TeamAway")
                 sp.set_actor_rotation(unreal.Rotator(0, 180, 0), False)
         except:
             pass
 
-    for i, y_off in enumerate([-500, -170, 170, 500]):
-        try:
-            sp = editor.spawn_actor_from_class(unreal.PlayerStart,
-                unreal.Vector(-half_l * 0.25, y_off, 50))
-            if sp:
-                sp.set_actor_label(f"Spawn_TeamB_{i}")
-                sp.tags.append("TeamB")
-        except:
-            pass
-
+    # Spectator spawn
     try:
-        bs = editor.spawn_actor_from_class(unreal.TargetPoint, unreal.Vector(0, 0, 200))
-        if bs:
-            bs.set_actor_label("BallSpawn_Center")
-            bs.tags.append("BallSpawn")
+        spec = editor.spawn_actor_from_class(unreal.PlayerStart,
+            unreal.Vector(0, HALF_W + 300, 400))
+        if spec:
+            spec.set_actor_label("Spawn_Spectator")
+            spec.tags.append("Spectator")
     except:
         pass
 
-    unreal.log("8/12 Spawns placed")
+    unreal.log("  1M: Spawns placed (4v4 + spectator)")
 
-    # ==================== STATION KIOSK ====================
-    sx = half_l + 500
-    spawn_mesh("Station_Body",
-        unreal.Vector(sx, 0, 150),
-        unreal.Vector(1.5, 2.5, 3.0),
-        cube, "Station")
-    spawn_mesh("Station_Screen",
-        unreal.Vector(sx - 80, 0, 200),
-        unreal.Vector(0.05, 2.0, 2.0),
-        cube, "StationScreen")
-    spawn_mesh("Station_HeaderBar",
-        unreal.Vector(sx - 85, 0, 310),
-        unreal.Vector(0.03, 2.0, 0.08),
-        cube, "StationAccent")
-    spawn_mesh("Station_TrimBar",
-        unreal.Vector(sx - 85, 0, 100),
-        unreal.Vector(0.03, 2.1, 0.05),
-        cube, "StationAccent")
+    # --- 1N: Arena Kiosks ---
+    kiosk_x = HALF_L + 400
+    spawn_bp("Kiosk_ArenaSettings", "BP_ArenaSettingsKiosk",
+        unreal.Vector(kiosk_x, -300, 100),
+        tag="Kiosk")
+    spawn_bp("Kiosk_ControlPanel", "BP_DriftballControlPanel",
+        unreal.Vector(kiosk_x, 0, 100),
+        tag="Kiosk")
+    spawn_bp("Kiosk_Moderation", "BP_ArenaModerationPanel",
+        unreal.Vector(kiosk_x, 300, 100),
+        tag="Kiosk")
+    spawn_bp("Kiosk_Matchmaker", "BP_DriftballMatchmaker",
+        unreal.Vector(kiosk_x, 600, 100),
+        tag="Kiosk")
 
-    unreal.log("9/12 Station kiosk placed")
+    # Ranked Matchmaking Terminal
+    spawn_mesh("RankedTerminal",
+        unreal.Vector(kiosk_x + 200, 0, 120),
+        unreal.Vector(1.0, 0.6, 2.4),
+        "Cube", "RankedTerminal")
+    spawn_mesh("RankedTerminal_Screen",
+        unreal.Vector(kiosk_x + 195, 0, 180),
+        unreal.Vector(0.05, 0.5, 1.0),
+        "Cube", "RankedScreen")
 
-    # ==================== LIGHTING ====================
-    try:
-        sun = editor.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 2000))
-        if sun:
-            sun.set_actor_label("Arena_Sun")
-            sun.set_actor_rotation(unreal.Rotator(-50, 20, 0), False)
-            dl = sun.get_component_by_class(unreal.DirectionalLightComponent)
-            if dl:
-                dl.set_intensity(4.0)
-    except:
-        pass
+    unreal.log("  1N: Arena kiosks + ranked terminal placed")
 
-    for name, pos in [
-        ("GoalA_Light", unreal.Vector(half_l - 50, 0, GOAL_HEIGHT / 2)),
-        ("GoalB_Light", unreal.Vector(-half_l + 50, 0, GOAL_HEIGHT / 2))
+    # --- 1O: Wall Edge Glow Strips ---
+    for label, y_pos in [("Right", HALF_W), ("Left", -HALF_W)]:
+        spawn_mesh(f"EdgeGlow_{label}",
+            unreal.Vector(0, y_pos, WALL_HEIGHT + 5),
+            unreal.Vector(ARENA_LENGTH / 100, 0.1, 0.06),
+            "Cube", "EdgeGlow")
+        spawn_light(f"EdgeGlowLight_{label}",
+            unreal.Vector(0, y_pos, WALL_HEIGHT + 10),
+            5000.0, ARENA_LENGTH, PLANET_ATMO)
+
+    for label, x_pos in [("A", HALF_L), ("B", -HALF_L)]:
+        spawn_mesh(f"EdgeGlow_{label}",
+            unreal.Vector(x_pos, 0, WALL_HEIGHT + 5),
+            unreal.Vector(0.1, ARENA_WIDTH / 100, 0.06),
+            "Cube", "EdgeGlow")
+
+    unreal.log("  1O: Wall edge glow strips placed")
+
+    unreal.log("")
+    unreal.log("  OG ARENA COMPLETE (15 sub-sections)")
+    unreal.log("")
+
+
+# ================================================================
+#  SECTION 2: NEW ARENAS (Anvil + Community Designs)
+#  Separate area offset from OG arena
+# ================================================================
+
+NEW_ARENA_OFFSET = unreal.Vector(15000, 0, 0)
+
+def build_new_arenas():
+    unreal.log("")
+    unreal.log("=" * 60)
+    unreal.log("  SECTION 2: NEW ARENAS")
+    unreal.log("  Anvil Structure + Community Arena Designs")
+    unreal.log("=" * 60)
+
+    ox = NEW_ARENA_OFFSET.x
+    oy = NEW_ARENA_OFFSET.y
+
+    # --- 2A: The Anvil (massive structure above arena) ---
+    # Main anvil body (flat industrial slab hanging overhead)
+    spawn_mesh("Anvil_Body",
+        unreal.Vector(ox, oy, ANVIL_HEIGHT),
+        unreal.Vector(60, 35, 3),
+        "Cube", "Anvil")
+
+    # Anvil underside detail plates
+    for i in range(-2, 3):
+        spawn_mesh(f"Anvil_Plate_{i+2}",
+            unreal.Vector(ox + i * 1000, oy, ANVIL_HEIGHT - 80),
+            unreal.Vector(8, 30, 0.5),
+            "Hex1m_01a", "Anvil")
+
+    # Anvil support pylons (4 corner mounts connecting to arena frame)
+    for label, (px, py) in [
+        ("FL", (-2500, -1500)), ("FR", (-2500, 1500)),
+        ("BL", (2500, -1500)), ("BR", (2500, 1500)),
     ]:
-        try:
-            gl = editor.spawn_actor_from_class(unreal.PointLight, pos)
-            if gl:
-                gl.set_actor_label(name)
-                gpl = gl.get_component_by_class(unreal.PointLightComponent)
-                if gpl:
-                    gpl.set_intensity(20000.0)
-                    gpl.set_attenuation_radius(800.0)
-        except:
-            pass
+        spawn_mesh(f"Anvil_Pylon_{label}",
+            unreal.Vector(ox + px, oy + py, ANVIL_HEIGHT / 2),
+            unreal.Vector(1.5, 1.5, ANVIL_HEIGHT / 100),
+            "Cylinder", "AnvilPylon")
+        # Pylon base bracket
+        spawn_mesh(f"Anvil_Bracket_{label}",
+            unreal.Vector(ox + px, oy + py, 50),
+            unreal.Vector(3, 3, 0.5),
+            "Cube", "AnvilBracket")
 
-    unreal.log("10/12 Lighting placed")
+    # Anvil hanging lights
+    for i, x_off in enumerate(range(-2000, 2001, 500)):
+        spawn_light(f"Anvil_Light_{i}",
+            unreal.Vector(ox + x_off, oy, ANVIL_HEIGHT - 100),
+            12000.0, 1500.0, NEBULA_PURPLE)
 
-    # ==================== SKY ====================
+    # Anvil edge glow (purple accent strip)
+    for label, (gx, gy) in [
+        ("Front", (0, -1700)), ("Back", (0, 1700)),
+        ("Left", (-3000, 0)), ("Right", (3000, 0)),
+    ]:
+        spawn_mesh(f"Anvil_Glow_{label}",
+            unreal.Vector(ox + gx, oy + gy, ANVIL_HEIGHT - 10),
+            unreal.Vector(0.1 if gx == 0 else 60, 0.1 if gy == 0 else 35, 0.08),
+            "Cube", "AnvilGlow")
+
+    # Anvil signage (NM + COMP BUILD branding)
+    spawn_mesh("Anvil_Sign_NM",
+        unreal.Vector(ox, oy - 1700, ANVIL_HEIGHT - 50),
+        unreal.Vector(5, 0.1, 1.5),
+        "Cube", "AnvilSign")
+
+    unreal.log("  2A: Anvil structure placed (body + pylons + lights + glow)")
+
+    # --- 2B: New Arena Floor (under the Anvil) ---
+    new_floor_count = 0
+    for row in range(-15, 16):
+        for col in range(-25, 26):
+            x = col * 150
+            y = row * 150 * math.sqrt(3) / 2.0 + (75 if col % 2 else 0)
+            if abs(x) <= HALF_L and abs(y) <= HALF_W:
+                spawn_mesh(f"NewArena_Hex_{new_floor_count}",
+                    unreal.Vector(ox + x, oy + y, -5),
+                    unreal.Vector(1.5, 1.5, 0.08),
+                    "Hex1m" if new_floor_count % 2 == 0 else "Hex1m_01a",
+                    "NewArenaFloor")
+                new_floor_count += 1
+
+    unreal.log(f"  2B: New arena floor placed ({new_floor_count} hex tiles)")
+
+    # --- 2C: Yasaifex-Style Arena (Red vs Blue Split) ---
+    # Offset further for a separate arena slot
+    yas_x = ox
+    yas_y = oy
+
+    # Red team half (negative X)
+    spawn_mesh("NewArena_RedHalf",
+        unreal.Vector(yas_x - 1200, yas_y, 20),
+        unreal.Vector(24, 30, 0.4),
+        "Cube", "NewArena_Red")
+
+    # Blue team half (positive X)
+    spawn_mesh("NewArena_BlueHalf",
+        unreal.Vector(yas_x + 1200, yas_y, 20),
+        unreal.Vector(24, 30, 0.4),
+        "Cube", "NewArena_Blue")
+
+    # Center divider
+    spawn_mesh("NewArena_Divider",
+        unreal.Vector(yas_x, yas_y, 100),
+        unreal.Vector(0.3, 30, 2),
+        "Cube", "NewArena_Divider")
+
+    # Elevated ramps (each side has multi-level platforms)
+    for side, x_sign, team in [("Red", -1, "Red"), ("Blue", 1, "Blue")]:
+        base_x = yas_x + x_sign * 800
+        for level in range(3):
+            spawn_mesh(f"NewArena_{side}_Platform_{level}",
+                unreal.Vector(base_x + x_sign * level * 300, yas_y, 50 + level * 80),
+                unreal.Vector(5, 8, 0.3),
+                "Hex1m_01a", f"NewArena_{team}")
+
+    # Dome enclosure (from Yasaifex's capsule shape)
+    for i in range(12):
+        angle = (2 * math.pi * i) / 12
+        dx = 2800 * math.cos(angle)
+        dy = 1800 * math.sin(angle)
+        spawn_mesh(f"NewArena_Dome_{i}",
+            unreal.Vector(yas_x + dx, yas_y + dy, 300),
+            unreal.Vector(2, 2, 6),
+            "Cylinder", "NewArena_Dome")
+
+    # New arena goals
+    for side, x_pos in [("Red", yas_x - HALF_L + 50), ("Blue", yas_x + HALF_L - 50)]:
+        spawn_bp(f"NewGoal_{side}", "BP_Goal",
+            unreal.Vector(x_pos, yas_y, 200),
+            tag=f"NewGoal_{side}")
+
+    unreal.log("  2C: Yasaifex-style arena placed (red/blue split + dome)")
+
+    # --- 2D: Ender-Style Arena (Green/Purple) ---
+    end_x = ox
+    end_y = oy + 8000  # offset to side
+
+    # Sleek hull shape (elongated capsule)
+    spawn_mesh("EnderArena_Hull",
+        unreal.Vector(end_x, end_y, 100),
+        unreal.Vector(50, 25, 2),
+        "Cube", "EnderArena")
+
+    # Curved nose sections
+    for side, x_sign in [("Front", 1), ("Back", -1)]:
+        spawn_mesh(f"EnderArena_Nose_{side}",
+            unreal.Vector(end_x + x_sign * 2200, end_y, 100),
+            unreal.Vector(5, 15, 2),
+            "Sphere", "EnderArena")
+
+    # Internal terrain (asymmetric elevation)
+    spawn_mesh("EnderArena_GreenSide",
+        unreal.Vector(end_x - 800, end_y, 50),
+        unreal.Vector(16, 20, 0.5),
+        "Hex1m", "EnderArena_Green")
+    spawn_mesh("EnderArena_PurpleSide",
+        unreal.Vector(end_x + 800, end_y, 50),
+        unreal.Vector(16, 20, 0.5),
+        "Hex1m_01a", "EnderArena_Purple")
+
+    # Center ramp/mound
+    spawn_mesh("EnderArena_CenterMound",
+        unreal.Vector(end_x, end_y, 80),
+        unreal.Vector(4, 4, 0.8),
+        "Sphere", "EnderArena")
+
+    # Ender arena goals
+    for side, x_pos in [("Green", end_x - 2200), ("Purple", end_x + 2200)]:
+        spawn_bp(f"EnderGoal_{side}", "BP_Goal",
+            unreal.Vector(x_pos, end_y, 200),
+            tag=f"EnderGoal_{side}")
+
+    # Green/purple accent lighting
+    for i in range(-3, 4):
+        spawn_light(f"EnderLight_G_{i}",
+            unreal.Vector(end_x + i * 500 - 500, end_y, 300),
+            8000.0, 1200.0, (0.2, 0.9, 0.3))
+        spawn_light(f"EnderLight_P_{i}",
+            unreal.Vector(end_x + i * 500 + 500, end_y, 300),
+            8000.0, 1200.0, (0.6, 0.2, 0.8))
+
+    unreal.log("  2D: Ender-style arena placed (green/purple hull)")
+
+    # --- 2E: Community Arena Slot (empty, for future designs) ---
+    comm_x = ox
+    comm_y = oy - 8000
+
+    spawn_mesh("CommunityArena_Platform",
+        unreal.Vector(comm_x, comm_y, 0),
+        unreal.Vector(50, 30, 0.5),
+        "Hex1m_01a", "CommunitySlot")
+
+    # Z-Drift Lab style empty arena frame
+    spawn_mesh("CommunityArena_Frame",
+        unreal.Vector(comm_x, comm_y, 200),
+        unreal.Vector(50, 30, 0.1),
+        "Cube", "CommunityFrame")
+
+    # Corner markers
+    for label, (cx, cy) in [
+        ("TL", (-2400, -1400)), ("TR", (-2400, 1400)),
+        ("BL", (2400, -1400)), ("BR", (2400, 1400)),
+    ]:
+        spawn_mesh(f"CommSlot_Marker_{label}",
+            unreal.Vector(comm_x + cx, comm_y + cy, 100),
+            unreal.Vector(1, 1, 2),
+            "Cylinder", "CommunityMarker")
+
+    spawn_mesh("CommSlot_Sign",
+        unreal.Vector(comm_x, comm_y + 1500, 200),
+        unreal.Vector(5, 0.1, 1.5),
+        "Cube", "CommunitySign")
+
+    unreal.log("  2E: Community arena slot placed (Z-Drift Lab style)")
+
+    # --- 2F: New Arenas Shared Lighting + Skybox ---
+    # Same OG nebula skybox extends here
+    spawn_bp("NewArenas_Skybox", "BP_Skybox",
+        unreal.Vector(ox, oy, 0),
+        tag="Skybox")
+
+    # Ambient lighting for the whole New Arenas area
+    spawn_light("NewArenas_Ambient",
+        unreal.Vector(ox, oy, 1000),
+        15000.0, 15000.0, NEBULA_PINK)
+
     try:
-        sky_atmo = editor.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0))
-        if sky_atmo:
-            sky_atmo.set_actor_label("SkyAtmosphere")
+        sun2 = editor.spawn_actor_from_class(unreal.DirectionalLight,
+            unreal.Vector(ox, oy, 2000))
+        if sun2:
+            sun2.set_actor_label("NewArenas_Sun")
+            sun2.set_actor_rotation(unreal.Rotator(-45, 30, 0), False)
+            dl = sun2.get_component_by_class(unreal.DirectionalLightComponent)
+            if dl:
+                dl.set_intensity(2.5)
     except:
         pass
 
-    try:
-        sky_light = editor.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500))
-        if sky_light:
-            sky_light.set_actor_label("SkyLight")
-    except:
-        pass
-
-    try:
-        fog = editor.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 50))
-        if fog:
-            fog.set_actor_label("AtmoFog")
-    except:
-        pass
-
-    unreal.log("11/12 Sky placed")
-
-    # ==================== SCOREBOARD ====================
-    spawn_mesh("Scoreboard",
-        unreal.Vector(0, 0, LAMP_HEIGHT + 100),
-        unreal.Vector(5.0, 1.5, 0.8),
-        cube, "Scoreboard")
-    spawn_mesh("Scoreboard_Screen",
-        unreal.Vector(0, 0, LAMP_HEIGHT + 100),
-        unreal.Vector(4.8, 0.05, 0.6),
-        cube, "ScoreboardScreen")
-
-    unreal.log("12/12 Scoreboard placed")
+    unreal.log("  2F: New arenas shared lighting placed")
 
     unreal.log("")
-    unreal.log("====================================")
-    unreal.log("  OrionRemake Comp Arena - COMPLETE")
-    unreal.log("====================================")
-    unreal.log("50m x 30m arena, 4v4 spawns, 6 boost pads")
-    unreal.log("Portal goals (A/B), lamp posts, station kiosk")
+    unreal.log("  NEW ARENAS COMPLETE (6 sub-sections)")
     unreal.log("")
-    unreal.log("NOTE: All meshes are default white/gray.")
-    unreal.log("To color them like OD:")
-    unreal.log("  - Select GlowStrip actors > change material to cyan emissive")
-    unreal.log("  - Select AccentBar actors > change material to magenta emissive")
-    unreal.log("  - Select GoalA_Fill > cyan emissive material")
-    unreal.log("  - Select GoalB_Fill > magenta emissive material")
-    unreal.log("  - Select Boost_Pad actors > gold/orange material")
 
 
-build_arena()
+# ================================================================
+#  SECTION 3: STORMS FARM (Secret Area - Far Out)
+#  Hidden location far from comp build, discoverable secret
+# ================================================================
+
+STORMS_FARM_OFFSET = unreal.Vector(-50000, 30000, -2000)
+
+def build_storms_farm():
+    unreal.log("")
+    unreal.log("=" * 60)
+    unreal.log("  SECTION 3: STORMS FARM")
+    unreal.log("  Secret Area - Far Out of Comp Build")
+    unreal.log("=" * 60)
+
+    sx = STORMS_FARM_OFFSET.x
+    sy = STORMS_FARM_OFFSET.y
+    sz = STORMS_FARM_OFFSET.z
+
+    # --- 3A: Farm Platform (floating island in deep space) ---
+    spawn_mesh("StormsFarm_Island",
+        unreal.Vector(sx, sy, sz),
+        unreal.Vector(40, 40, 2),
+        "Cube", "StormsFarm")
+
+    # Terrain variation (rolling hills)
+    for i in range(8):
+        angle = (2 * math.pi * i) / 8
+        hx = 1500 * math.cos(angle)
+        hy = 1500 * math.sin(angle)
+        height = 50 + (i % 3) * 30
+        spawn_mesh(f"StormsFarm_Hill_{i}",
+            unreal.Vector(sx + hx, sy + hy, sz + height),
+            unreal.Vector(5, 5, height / 50),
+            "Sphere", "StormsFarm")
+
+    # Dirt path (winding across the farm)
+    for i in range(20):
+        t = i / 20.0
+        path_x = sx + math.sin(t * 4 * math.pi) * 800
+        path_y = sy - 1500 + i * 150
+        spawn_mesh(f"StormsFarm_Path_{i}",
+            unreal.Vector(path_x, path_y, sz + 10),
+            unreal.Vector(1.5, 1.5, 0.05),
+            "Hex1m", "FarmPath")
+
+    unreal.log("  3A: Farm island placed (floating platform + terrain)")
+
+    # --- 3B: Storm's Barn ---
+    barn_x = sx - 500
+    barn_y = sy + 500
+    spawn_mesh("StormsFarm_Barn",
+        unreal.Vector(barn_x, barn_y, sz + 150),
+        unreal.Vector(6, 4, 3),
+        "Cube", "FarmBarn")
+    # Barn roof (angled)
+    spawn_mesh("StormsFarm_BarnRoof",
+        unreal.Vector(barn_x, barn_y, sz + 350),
+        unreal.Vector(7, 5, 0.3),
+        "Cube", "FarmBarn",
+        unreal.Rotator(15, 0, 0))
+    # Barn door
+    spawn_mesh("StormsFarm_BarnDoor",
+        unreal.Vector(barn_x - 300, barn_y, sz + 100),
+        unreal.Vector(0.1, 1.5, 2),
+        "Cube", "FarmDoor")
+
+    unreal.log("  3B: Storm's barn placed")
+
+    # --- 3C: Farm Objects ---
+    # Windmill
+    spawn_mesh("StormsFarm_Windmill_Tower",
+        unreal.Vector(sx + 800, sy - 300, sz + 250),
+        unreal.Vector(0.5, 0.5, 5),
+        "Cylinder", "FarmWindmill")
+    spawn_mesh("StormsFarm_Windmill_Hub",
+        unreal.Vector(sx + 800, sy - 300, sz + 500),
+        unreal.Vector(0.5, 0.5, 0.5),
+        "Sphere", "FarmWindmill")
+    for blade in range(4):
+        b_angle = math.radians(blade * 90)
+        bx = 150 * math.cos(b_angle)
+        bz = 150 * math.sin(b_angle)
+        spawn_mesh(f"StormsFarm_Blade_{blade}",
+            unreal.Vector(sx + 800, sy - 310, sz + 500 + bz),
+            unreal.Vector(0.15, 0.05, 1.5),
+            "Cube", "FarmBlade",
+            unreal.Rotator(0, 0, blade * 90))
+
+    # Fences
+    for i in range(10):
+        spawn_mesh(f"StormsFarm_Fence_{i}",
+            unreal.Vector(sx - 1500 + i * 300, sy - 1000, sz + 40),
+            unreal.Vector(0.1, 0.1, 0.8),
+            "Cube", "FarmFence")
+        if i < 9:
+            spawn_mesh(f"StormsFarm_FenceBar_{i}",
+                unreal.Vector(sx - 1350 + i * 300, sy - 1000, sz + 50),
+                unreal.Vector(3, 0.05, 0.05),
+                "Cube", "FarmFence")
+
+    # Mysterious crates (easter eggs)
+    for i, (cx, cy) in enumerate([(300, -800), (600, -700), (400, -900)]):
+        spawn_mesh(f"StormsFarm_Crate_{i}",
+            unreal.Vector(sx + cx, sy + cy, sz + 30 + i * 10),
+            unreal.Vector(0.6 + i * 0.1, 0.6, 0.6 + i * 0.1),
+            "Cube", "FarmCrate")
+
+    unreal.log("  3C: Farm objects placed (windmill, fences, crates)")
+
+    # --- 3D: Secret Entrance Marker ---
+    # A faint beacon visible from extreme distance
+    spawn_light("StormsFarm_Beacon",
+        unreal.Vector(sx, sy, sz + 800),
+        50000.0, 50000.0, NEBULA_ORANGE)
+
+    # Hidden portal frame (leads back to station)
+    spawn_mesh("StormsFarm_Portal_Frame",
+        unreal.Vector(sx + 1500, sy, sz + 150),
+        unreal.Vector(0.3, 2.5, 3),
+        "Cube", "FarmPortal")
+    spawn_mesh("StormsFarm_Portal_Fill",
+        unreal.Vector(sx + 1500, sy, sz + 150),
+        unreal.Vector(0.05, 2.0, 2.5),
+        "Cube", "FarmPortalFill")
+    spawn_light("StormsFarm_Portal_Glow",
+        unreal.Vector(sx + 1500, sy, sz + 150),
+        20000.0, 500.0, PLANET_ATMO)
+
+    unreal.log("  3D: Secret entrance + beacon placed")
+
+    # --- 3E: Farm Ambient ---
+    # Eerie isolated lighting (deep space feel)
+    spawn_light("StormsFarm_Ambient_1",
+        unreal.Vector(sx, sy, sz + 300),
+        5000.0, 3000.0, NEBULA_CRIMSON)
+    spawn_light("StormsFarm_Ambient_2",
+        unreal.Vector(sx - 1000, sy + 1000, sz + 200),
+        3000.0, 2000.0, NEBULA_PURPLE)
+
+    # Distant nebula glow (barely visible, atmospheric)
+    spawn_light("StormsFarm_DeepSpace",
+        unreal.Vector(sx, sy, sz - 500),
+        2000.0, 10000.0, DEEP_SPACE)
+
+    unreal.log("  3E: Farm ambient lighting placed")
+
+    unreal.log("")
+    unreal.log("  STORMS FARM COMPLETE (5 sub-sections)")
+    unreal.log("")
+
+
+# ================================================================
+#  MAIN BUILDER
+# ================================================================
+
+def build_all():
+    unreal.log("")
+    unreal.log("*" * 60)
+    unreal.log("  ORIONREMAKE ARENA BUILDER")
+    unreal.log("  Null Meridian Interactive - Comp Build")
+    unreal.log("  OD Exact Copy + NEW ARENAS + STORMS FARM")
+    unreal.log("*" * 60)
+    unreal.log("")
+
+    build_og_arena()       # Section 1: OG ARES competitive arena
+    build_new_arenas()     # Section 2: NEW ARENAS with Anvil
+    build_storms_farm()    # Section 3: STORMS FARM secret
+
+    unreal.log("")
+    unreal.log("*" * 60)
+    unreal.log("  ALL SECTIONS COMPLETE")
+    unreal.log("*" * 60)
+    unreal.log("")
+    unreal.log("SUMMARY:")
+    unreal.log("  Section 1 - OG Arena: 15 sub-sections")
+    unreal.log("    Arena shell (SM_ArenaFull_4m_01a, SM_TKB_Arena4v4)")
+    unreal.log("    Hex tile floor, Makotoo zone layout")
+    unreal.log("    Walls + force fields (BP_ForceFieldA-F)")
+    unreal.log("    Goals (BP_Goal, BP_GoalHome)")
+    unreal.log("    14 boost pads, 7 shields")
+    unreal.log("    Hex canopy ceiling")
+    unreal.log("    Full OD lighting (hex BPs, pillars, posts, tubes)")
+    unreal.log("    OG Nebula skybox (BP_Skybox)")
+    unreal.log("    Scoreboard (BP_ScoreboardA + sideboards)")
+    unreal.log("    Ball system (BP_ZDriftBall + renderer + spawner)")
+    unreal.log("    4v4 spawns + spectator")
+    unreal.log("    Arena kiosks + ranked terminal")
+    unreal.log("    Wall edge glow strips")
+    unreal.log("")
+    unreal.log("  Section 2 - NEW ARENAS: 6 sub-sections")
+    unreal.log("    Anvil (massive structure overhead)")
+    unreal.log("    New arena hex floor")
+    unreal.log("    Yasaifex-style (red/blue split + dome)")
+    unreal.log("    Ender-style (green/purple hull)")
+    unreal.log("    Community slot (Z-Drift Lab style)")
+    unreal.log("    Shared lighting + skybox")
+    unreal.log("")
+    unreal.log("  Section 3 - STORMS FARM: 5 sub-sections")
+    unreal.log("    Farm island (50km from arena)")
+    unreal.log("    Storm's barn")
+    unreal.log("    Farm objects (windmill, fences, crates)")
+    unreal.log("    Secret entrance + beacon")
+    unreal.log("    Farm ambient lighting")
+    unreal.log("")
+    unreal.log("ACTUAL OD ASSETS REFERENCED:")
+    unreal.log("  SM_ArenaFull_4m_01a, SM_TKB_Arena4v4")
+    unreal.log("  SM_TKB_Arena4v4_BridgesA, _FrameworkA, _GoalLineA")
+    unreal.log("  SM_Hex_1m, SM_Hex_1m_01a")
+    unreal.log("  SM_ArenaForceFieldC/D/E/F2")
+    unreal.log("  GoalA/C/D, GoalStaticMesh")
+    unreal.log("  SM_TKB_ArenaBoostLargeA, SM_TKB_ArenaBoostSmallA")
+    unreal.log("  SM_TKB_ArenaShieldA/B/C3")
+    unreal.log("  SM_SkySphere_225")
+    unreal.log("  BP_Goal, BP_GoalHome")
+    unreal.log("  BP_ForceFieldA-F, BP_ArenaWall, BP_HalfArenaWall")
+    unreal.log("  BP_ZDriftBall, BP_ZDriftBallRenderer, BP_ZDriftBallSpawner")
+    unreal.log("  BP_ScoreboardA, BP_ScoreboardA_Sideboard")
+    unreal.log("  BP_Skybox (OG Nebula)")
+    unreal.log("  BP_LF_TKB_Hex_08m_01, _12m_01, _HF_Blue/Orange/Cool")
+    unreal.log("  BP_LF_TKB_CeilingLight_01a, DetailPillar_01a/02a")
+    unreal.log("  BP_LF_TKB_Light_Post_01_Warm, Tube_01")
+    unreal.log("  BP_ArenaSettingsKiosk, BP_DriftballControlPanel")
+    unreal.log("  BP_ArenaModerationPanel, BP_DriftballMatchmaker_Kiosk")
+    unreal.log("")
+    unreal.log("NOTE: If OD assets are not imported yet, placeholders")
+    unreal.log("spawn with correct names and tags for later replacement.")
+    unreal.log("Import OD meshes to /Game/Driftball/Meshes/ and")
+    unreal.log("/Game/Environment/Meshes/ then re-run this script.")
+
+
+build_all()
