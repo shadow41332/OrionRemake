@@ -2,39 +2,14 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "Orion Remake - Competitive VR Disc Arena",
-	"Modules": [
-		{
-			"Name": "OrionRemake",
-			"Type": "Runtime",
-			"LoadingPhase": "Default",
-			"AdditionalDependencies": [
-				"Engine",
-				"UMG",
-				"AIModule"
-			]
-		}
-	],
+	"Description": "Orion Remake - Competitive VR Disc Arena by Null Meridian Interactive",
 	"Plugins": [
-		{
-			"Name": "OpenXR",
-			"Enabled": true,
-			"Optional": true
-		},
 		{
 			"Name": "EnhancedInput",
 			"Enabled": true
 		},
 		{
 			"Name": "Niagara",
-			"Enabled": true
-		},
-		{
-			"Name": "OnlineSubsystem",
-			"Enabled": true
-		},
-		{
-			"Name": "OnlineSubsystemUtils",
 			"Enabled": true
 		}
 	],

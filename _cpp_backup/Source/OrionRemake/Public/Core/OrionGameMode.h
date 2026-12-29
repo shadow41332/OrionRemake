@@ -30,7 +30,7 @@ public:
 	EMatchState CurrentMatchState;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-	int32 MaxPlayersPerTeam = 3;
+	int32 MaxPlayersPerTeam = 4;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	float MatchTimeSeconds = 300.0f;

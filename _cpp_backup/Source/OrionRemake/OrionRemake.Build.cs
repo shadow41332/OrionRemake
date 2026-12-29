@@ -17,12 +17,6 @@ public class OrionRemake : ModuleRules
 			"Slate",
 			"SlateCore",
 			"Niagara",
-			"PhysicsCore",
-			"OnlineSubsystem",
-			"OnlineSubsystemUtils",
-			"NavigationSystem",
-			"AIModule",
-			"NetCore",
 			"HTTP",
 			"Json",
 			"JsonUtilities"
