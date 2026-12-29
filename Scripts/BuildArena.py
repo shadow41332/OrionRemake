@@ -1083,8 +1083,126 @@ def build_new_arenas():
 
     unreal.log("  2F: New arenas shared lighting placed")
 
+    # --- 2G: Commentator Box (Crankshaft & Spark booth) ---
+    # Elevated glass-front booth overlooking the new arena.
+    # Crankshaft and Spark sit here with mics, announcing the game
+    # and talking to each other between plays.
+    booth_x = ox + HALF_L + 400
+    booth_y = oy
+    booth_z = 600
+
+    # Booth structure (elevated box with glass front)
+    spawn_mesh("CommentatorBox_Floor",
+        unreal.Vector(booth_x, booth_y, booth_z),
+        unreal.Vector(5, 8, 0.3),
+        "Cube", "CommentatorBooth")
+    spawn_mesh("CommentatorBox_BackWall",
+        unreal.Vector(booth_x + 200, booth_y, booth_z + 150),
+        unreal.Vector(0.2, 8, 3),
+        "Cube", "CommentatorBooth")
+    spawn_mesh("CommentatorBox_LeftWall",
+        unreal.Vector(booth_x, booth_y - 400, booth_z + 150),
+        unreal.Vector(5, 0.2, 3),
+        "Cube", "CommentatorBooth")
+    spawn_mesh("CommentatorBox_RightWall",
+        unreal.Vector(booth_x, booth_y + 400, booth_z + 150),
+        unreal.Vector(5, 0.2, 3),
+        "Cube", "CommentatorBooth")
+    # Glass front panel (transparent, overlooks arena)
+    spawn_mesh("CommentatorBox_GlassFront",
+        unreal.Vector(booth_x - 220, booth_y, booth_z + 150),
+        unreal.Vector(0.05, 8, 3),
+        "Cube", "CommentatorGlass")
+    # Roof
+    spawn_mesh("CommentatorBox_Roof",
+        unreal.Vector(booth_x, booth_y, booth_z + 300),
+        unreal.Vector(5.5, 8.5, 0.2),
+        "Cube", "CommentatorBooth")
+
+    # Desk/console (where the mics sit)
+    spawn_mesh("CommentatorBox_Desk",
+        unreal.Vector(booth_x - 100, booth_y, booth_z + 80),
+        unreal.Vector(3, 7, 0.5),
+        "Cube", "CommentatorDesk")
+
+    # --- Spark (left seat, hype commentator) ---
+    # A2RobotD body, orange/rust color, mic on desk
+    spawn_mesh("CommentatorBox_Spark_Body",
+        unreal.Vector(booth_x + 50, booth_y - 150, booth_z + 80),
+        unreal.Vector(0.6, 0.4, 1.0),
+        "Cube", "SparkNPC")
+    spawn_mesh("CommentatorBox_Spark_Head",
+        unreal.Vector(booth_x + 50, booth_y - 150, booth_z + 170),
+        unreal.Vector(0.4, 0.4, 0.35),
+        "Cube", "SparkNPC")
+    # Spark's mic
+    spawn_mesh("CommentatorBox_Spark_Mic",
+        unreal.Vector(booth_x - 60, booth_y - 150, booth_z + 110),
+        unreal.Vector(0.05, 0.05, 0.6),
+        "Cylinder", "SparkMic")
+    spawn_mesh("CommentatorBox_Spark_MicHead",
+        unreal.Vector(booth_x - 60, booth_y - 150, booth_z + 140),
+        unreal.Vector(0.12, 0.12, 0.12),
+        "Sphere", "SparkMic")
+    # Spark orange glow
+    spawn_light("CommentatorBox_Spark_Glow",
+        unreal.Vector(booth_x + 50, booth_y - 150, booth_z + 120),
+        2000.0, 300.0, NEBULA_ORANGE)
+
+    # --- Crankshaft (right seat, analyst commentator) ---
+    # A2RobotC body, chrome/blue color, clipboard + mic
+    spawn_mesh("CommentatorBox_Crankshaft_Body",
+        unreal.Vector(booth_x + 50, booth_y + 150, booth_z + 80),
+        unreal.Vector(0.7, 0.5, 1.1),
+        "Cube", "CrankshaftNPC")
+    spawn_mesh("CommentatorBox_Crankshaft_Head",
+        unreal.Vector(booth_x + 50, booth_y + 150, booth_z + 175),
+        unreal.Vector(0.45, 0.45, 0.4),
+        "Cube", "CrankshaftNPC")
+    # Crankshaft's mic
+    spawn_mesh("CommentatorBox_Crankshaft_Mic",
+        unreal.Vector(booth_x - 60, booth_y + 150, booth_z + 110),
+        unreal.Vector(0.05, 0.05, 0.6),
+        "Cylinder", "CrankshaftMic")
+    spawn_mesh("CommentatorBox_Crankshaft_MicHead",
+        unreal.Vector(booth_x - 60, booth_y + 150, booth_z + 140),
+        unreal.Vector(0.12, 0.12, 0.12),
+        "Sphere", "CrankshaftMic")
+    # Crankshaft's clipboard (on desk)
+    spawn_mesh("CommentatorBox_Crankshaft_Clipboard",
+        unreal.Vector(booth_x - 30, booth_y + 200, booth_z + 90),
+        unreal.Vector(0.25, 0.4, 0.02),
+        "Cube", "CrankshaftClipboard")
+    # Crankshaft blue glow
+    spawn_light("CommentatorBox_Crankshaft_Glow",
+        unreal.Vector(booth_x + 50, booth_y + 150, booth_z + 120),
+        2000.0, 300.0, PLANET_ATMO)
+
+    # Booth interior lighting
+    spawn_light("CommentatorBox_Interior",
+        unreal.Vector(booth_x, booth_y, booth_z + 250),
+        3000.0, 600.0, (1.0, 0.95, 0.9))
+
+    # Support pillars (booth is elevated, needs legs)
+    for py_off in [-350, 350]:
+        spawn_mesh(f"CommentatorBox_Leg_{py_off}",
+            unreal.Vector(booth_x + 150, booth_y + py_off, booth_z / 2),
+            unreal.Vector(0.4, 0.4, booth_z / 100),
+            "Cylinder", "BoothSupport")
+
+    # "LIVE" sign on booth exterior
+    spawn_mesh("CommentatorBox_LiveSign",
+        unreal.Vector(booth_x - 230, booth_y, booth_z + 280),
+        unreal.Vector(1.5, 0.5, 0.3),
+        "Cube", "LiveSign")
+    spawn_light("CommentatorBox_LiveGlow",
+        unreal.Vector(booth_x - 230, booth_y, booth_z + 290),
+        5000.0, 200.0, (1.0, 0.1, 0.1))
+
+    unreal.log("  2G: Commentator box placed (Spark + Crankshaft with mics)")
+
     unreal.log("")
-    unreal.log("  NEW ARENAS COMPLETE (6 sub-sections)")
+    unreal.log("  NEW ARENAS COMPLETE (7 sub-sections)")
     unreal.log("")
 
 
@@ -1283,13 +1401,14 @@ def build_all():
     unreal.log("    Arena kiosks + ranked terminal")
     unreal.log("    Wall edge glow strips")
     unreal.log("")
-    unreal.log("  Section 2 - NEW ARENAS: 6 sub-sections")
+    unreal.log("  Section 2 - NEW ARENAS: 7 sub-sections")
     unreal.log("    Anvil (massive structure overhead)")
     unreal.log("    New arena hex floor")
     unreal.log("    Yasaifex-style (red/blue split + dome)")
     unreal.log("    Ender-style (green/purple hull)")
     unreal.log("    Community slot (Z-Drift Lab style)")
     unreal.log("    Shared lighting + skybox")
+    unreal.log("    Commentator box (Spark + Crankshaft with mics)")
     unreal.log("")
     unreal.log("  Section 3 - STORMS FARM: 5 sub-sections")
     unreal.log("    Rocky terrain (brown asteroid body)")
