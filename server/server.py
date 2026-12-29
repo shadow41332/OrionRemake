@@ -6,8 +6,11 @@ import json
 import time
 import uuid
 import hashlib
+import hmac
 import secrets
 import random
+import struct
+import base64
 import os
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -25,13 +28,31 @@ PACKAGE_NAME = "com.nullmeridian.compbuild"
 DEV_ACCOUNT_IDS = {"1531674493353252"}
 
 RANK_TIERS = [
-    {"name": "Dirt", "min": 0, "max": 999, "icon": "dirt", "color": "#C4956A", "divisions": 3},
-    {"name": "Stone", "min": 1000, "max": 1499, "icon": "stone", "color": "#B0B8C4", "divisions": 3},
-    {"name": "Shine", "min": 1500, "max": 1999, "icon": "shine", "color": "#E8C840", "divisions": 3},
-    {"name": "Elite", "min": 2000, "max": 2499, "icon": "elite", "color": "#6ECFCF", "divisions": 3},
-    {"name": "Legend", "min": 2500, "max": 2999, "icon": "legend", "color": "#9B6DBF", "divisions": 3},
-    {"name": "All Star", "min": 3000, "max": 3499, "icon": "allstar", "color": "#E0607E", "divisions": 3},
+    {"name": "Dirt", "min": 0, "max": 49, "icon": "dirt", "color": "#C4956A", "mmr_per_rank": 50},
+    {"name": "Stone", "min": 50, "max": 99, "icon": "stone", "color": "#B0B8C4", "mmr_per_rank": 50},
+    {"name": "Shine", "min": 100, "max": 149, "icon": "shine", "color": "#E8C840", "mmr_per_rank": 50},
+    {"name": "Elite", "min": 150, "max": 199, "icon": "elite", "color": "#6ECFCF", "mmr_per_rank": 50},
+    {"name": "Legend", "min": 200, "max": 299, "icon": "legend", "color": "#9B6DBF", "mmr_per_rank": 100},
+    {"name": "All Star", "min": 300, "max": 99999, "icon": "allstar", "color": "#E0607E", "mmr_per_rank": 100},
 ]
+
+MMR_WIN = 15
+MMR_LOSS = -15
+MMR_GOAL = 5
+MMR_DEV_GRANT = 20
+PLACEMENT_GAMES = 5
+MAX_PARTY_SIZE = 2
+
+# ========== ANTI-CHEAT (NullGuard) ==========
+AC_SECRET = secrets.token_hex(32)
+AC_HEARTBEAT_INTERVAL = 5.0
+AC_HEARTBEAT_TOLERANCE = 10.0
+AC_MAX_SPEED = 55.0
+AC_TELEPORT_THRESHOLD = 30.0
+AC_MAX_GOALS_PER_MIN = 8
+AC_HASH_ROTATE_INTERVAL = 300
+AC_FLAG_THRESHOLD = 5
+AC_AUTO_BAN_THRESHOLD = 15
 
 RANK_BADGE_MAP = {
     "Dirt": ["BadgeRankedDirtWeekly"],
@@ -189,6 +210,9 @@ sessions = {}
 admin_sessions = {}
 match_queue = []
 matches = {}
+parties = {}
+ac_sessions = {}       # pid -> {heartbeat_key, last_heartbeat, last_pos, flags, flag_history, challenge_pending, hash_seed}
+ac_bans = {}           # pid -> {reason, timestamp, flags}
 audit_log = []
 muted_players_data = {}  # pid -> {reason, duration, expires, admin, timestamp}
 banned_players = {}      # pid -> {reason, duration, expires, admin, timestamp}
@@ -351,33 +375,149 @@ def xp_for_level(level):
     return 500 + (level * 200)
 
 
-def get_rank_tier(rating):
+def get_rank_tier(mmr):
     for tier in RANK_TIERS:
-        if tier["min"] <= rating <= tier["max"]:
+        if tier["min"] <= mmr <= tier["max"]:
             return tier
-    return RANK_TIERS[0]
+    return RANK_TIERS[-1] if mmr >= RANK_TIERS[-1]["min"] else RANK_TIERS[0]
 
 
-def get_rank_name(rating):
-    return get_rank_tier(rating)["name"]
+def get_rank_name(mmr):
+    return get_rank_tier(mmr)["name"]
 
 
-def get_rank_division(rating):
-    tier = get_rank_tier(rating)
-    within = rating - tier["min"]
-    tier_range = tier["max"] - tier["min"] + 1
-    if tier_range > 300:
-        div = 3 - min(2, within // (tier_range // 3))
+def get_rank_division(mmr):
+    tier = get_rank_tier(mmr)
+    within = mmr - tier["min"]
+    per_rank = tier["mmr_per_rank"]
+    if per_rank == 100:
+        div = 3 - min(2, within // 34)
     else:
-        div = 1
+        div = 3 - min(2, within // 17)
     return div
 
 
-def calc_rating_change(winner_rating, loser_rating, k=32):
-    expected = 1.0 / (1.0 + 10 ** ((loser_rating - winner_rating) / 400.0))
-    gain = int(k * (1.0 - expected))
-    loss = int(k * expected)
-    return max(gain, 1), max(loss, 1)
+def calc_match_mmr(won, goals_scored):
+    """Calculate MMR change. Win = +15 + 5 per goal. Loss = flat -15, no goal bonus."""
+    if won:
+        return MMR_WIN + (goals_scored * MMR_GOAL)
+    return MMR_LOSS
+
+
+def is_placement(player):
+    """Check if player is still in placement matches."""
+    return player.get("ranked_games_played", 0) < PLACEMENT_GAMES
+
+
+# ========== NULLGUARD ANTI-CHEAT ==========
+def ac_init_session(pid):
+    seed = secrets.token_hex(16)
+    key = hmac.new(AC_SECRET.encode(), seed.encode(), hashlib.sha256).hexdigest()
+    ac_sessions[pid] = {
+        "heartbeat_key": key,
+        "hash_seed": seed,
+        "last_heartbeat": time.time(),
+        "last_pos": None,
+        "last_pos_time": 0,
+        "flags": 0,
+        "flag_history": [],
+        "challenge_pending": None,
+        "goal_times": [],
+    }
+    return {"seed": seed, "interval": AC_HEARTBEAT_INTERVAL}
+
+
+def ac_verify_heartbeat(pid, client_hash, pos_x, pos_y, pos_z, timestamp):
+    s = ac_sessions.get(pid)
+    if not s:
+        return {"valid": False, "reason": "no_ac_session"}
+    expected = hmac.new(
+        s["heartbeat_key"].encode(),
+        f"{pid}:{timestamp}:{s['hash_seed']}".encode(),
+        hashlib.sha256
+    ).hexdigest()[:32]
+    if not hmac.compare_digest(client_hash, expected):
+        s["flags"] += 3
+        s["flag_history"].append({"type": "bad_heartbeat", "time": time.time()})
+        return {"valid": False, "reason": "hash_mismatch", "flags": s["flags"]}
+    now = time.time()
+    dt = now - s["last_heartbeat"]
+    if dt > AC_HEARTBEAT_TOLERANCE:
+        s["flags"] += 1
+        s["flag_history"].append({"type": "heartbeat_timeout", "time": now, "gap": dt})
+    if s["last_pos"] is not None:
+        dx = pos_x - s["last_pos"][0]
+        dy = pos_y - s["last_pos"][1]
+        dz = pos_z - s["last_pos"][2]
+        dist = (dx*dx + dy*dy + dz*dz) ** 0.5
+        pos_dt = max(now - s["last_pos_time"], 0.01)
+        speed = dist / pos_dt
+        if dist > AC_TELEPORT_THRESHOLD and pos_dt < 0.5:
+            s["flags"] += 5
+            s["flag_history"].append({"type": "teleport", "time": now, "dist": dist})
+        elif speed > AC_MAX_SPEED:
+            s["flags"] += 2
+            s["flag_history"].append({"type": "speed_hack", "time": now, "speed": speed})
+    s["last_pos"] = (pos_x, pos_y, pos_z)
+    s["last_pos_time"] = now
+    s["last_heartbeat"] = now
+    if s["flags"] >= AC_AUTO_BAN_THRESHOLD:
+        ac_bans[pid] = {"reason": "NullGuard auto-ban: too many flags", "timestamp": now, "flags": s["flags"]}
+        log_audit("ac_auto_ban", "NullGuard", pid, f"Auto-banned: {s['flags']} flags")
+        return {"valid": False, "reason": "banned", "flags": s["flags"]}
+    return {"valid": True, "flags": s["flags"]}
+
+
+def ac_check_goal_rate(pid):
+    s = ac_sessions.get(pid)
+    if not s:
+        return True
+    now = time.time()
+    s["goal_times"] = [t for t in s["goal_times"] if now - t < 60]
+    s["goal_times"].append(now)
+    if len(s["goal_times"]) > AC_MAX_GOALS_PER_MIN:
+        s["flags"] += 5
+        s["flag_history"].append({"type": "goal_spam", "time": now, "count": len(s["goal_times"])})
+        return False
+    return True
+
+
+def ac_gen_challenge(pid):
+    s = ac_sessions.get(pid)
+    if not s:
+        return None
+    nonce = secrets.token_hex(8)
+    answer = hashlib.sha256(f"{nonce}:{s['hash_seed']}:{AC_SECRET}".encode()).hexdigest()[:16]
+    s["challenge_pending"] = {"nonce": nonce, "answer": answer, "issued": time.time()}
+    return {"nonce": nonce}
+
+
+def ac_verify_challenge(pid, response):
+    s = ac_sessions.get(pid)
+    if not s or not s["challenge_pending"]:
+        return False
+    ch = s["challenge_pending"]
+    s["challenge_pending"] = None
+    if time.time() - ch["issued"] > 10:
+        s["flags"] += 3
+        s["flag_history"].append({"type": "challenge_timeout", "time": time.time()})
+        return False
+    if not hmac.compare_digest(response, ch["answer"]):
+        s["flags"] += 5
+        s["flag_history"].append({"type": "challenge_fail", "time": time.time()})
+        return False
+    return True
+
+
+def ac_get_client_config():
+    rotated_key = hashlib.sha256(f"{AC_SECRET}:{int(time.time() // AC_HASH_ROTATE_INTERVAL)}".encode()).hexdigest()
+    return {
+        "version": "NullGuard-1.0",
+        "heartbeat_interval": AC_HEARTBEAT_INTERVAL,
+        "enc_key": rotated_key[:32],
+        "checks": ["memory_integrity", "binary_hash", "hook_detection", "debugger_detection", "speed_validation", "position_validation"],
+        "rotate_interval": AC_HASH_ROTATE_INTERVAL,
+    }
 
 
 def is_muted(pid):
@@ -540,16 +680,16 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "/leaderboard":
             count = int(qs.get("count", [50])[0])
             region_filter = qs.get("region", [None])[0]
-            sorted_lb = sorted(players.values(), key=lambda p: p.get("rating", 0), reverse=True)
+            sorted_lb = sorted(players.values(), key=lambda p: p.get("mmr", 0), reverse=True)
             if region_filter:
                 sorted_lb = [p for p in sorted_lb if p.get("region") == region_filter]
             entries = []
             for i, p in enumerate(sorted_lb[:count]):
-                r = p.get("rating", 1000)
+                r = p.get("mmr", 0)
                 entries.append({
                     "position": i + 1,
                     "player_name": p["display_name"],
-                    "rating": r,
+                    "mmr": r,
                     "rank": get_rank_name(r),
                     "rank_division": get_rank_division(r),
                     "wins": p.get("wins", 0),
@@ -557,7 +697,7 @@ class Handler(BaseHTTPRequestHandler):
                     "region": p.get("region", "NA"),
                     "top50": i < 50,
                 })
-            self._send(200, {"entries": entries, "leaderboard": entries, "season": SEASONS["current"], "top50_cutoff": entries[49]["rating"] if len(entries) >= 50 else 0})
+            self._send(200, {"entries": entries, "leaderboard": entries, "season": SEASONS["current"], "top50_cutoff": entries[49][p.get("mmr", 0)] if len(entries) >= 50 else 0})
 
         elif route == "/ranked/tiers":
             self._send(200, {"tiers": RANK_TIERS, "badge_map": RANK_BADGE_MAP})
@@ -571,15 +711,18 @@ class Handler(BaseHTTPRequestHandler):
             wins = p.get("wins", 0)
             losses = p.get("losses", 0)
             total = wins + losses
-            r = p.get("rating", 1000)
+            r = p.get("mmr", 0)
             self._send(200, {
                 "player_name": p.get("display_name", "Player"),
                 "player_id": pid,
-                "rank": get_rank_name(r),
-                "rank_division": get_rank_division(r),
-                "rank_icon": get_rank_tier(r)["icon"],
-                "rating": r,
-                "peak_rating": p.get("peak_rating", r),
+                "rank": "Unranked" if is_placement(p) else get_rank_name(r),
+                "rank_division": 0 if is_placement(p) else get_rank_division(r),
+                "rank_icon": "unranked" if is_placement(p) else get_rank_tier(r)["icon"],
+                "placement": is_placement(p),
+                "placement_games_left": max(0, PLACEMENT_GAMES - p.get("ranked_games_played", 0)),
+                "ranked_games_played": p.get("ranked_games_played", 0),
+                "mmr": r,
+                "peak_mmr": p.get("peak_mmr", r),
                 "wins": wins,
                 "losses": losses,
                 "goals_scored": p.get("goals", 0),
@@ -604,6 +747,9 @@ class Handler(BaseHTTPRequestHandler):
                 "display_name_override": p.get("display_name_override", ""),
                 "goal_explosion": p.get("goal_explosion", ""),
                 "available_goal_explosions": PLAYER_ROLES.get(p.get("role", "player"), {}).get("goal_explosions", []),
+                "show_rank": p.get("show_rank", True),
+                "party_id": p.get("party_id"),
+                "ac_flags": ac_sessions.get(pid, {}).get("flags", 0),
             })
 
         elif route == "/player/matches":
@@ -710,7 +856,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {
                 "player_id": pid,
                 "display_name": p.get("display_name", "Player"),
-                "rating": p.get("rating", 1000),
+                "mmr": p.get("mmr", 0),
                 "wins": p.get("wins", 0),
                 "losses": p.get("losses", 0),
                 "goals": p.get("goals", 0),
@@ -720,8 +866,8 @@ class Handler(BaseHTTPRequestHandler):
                 "role": p.get("role", "player"),
                 "name_color": p.get("name_color", "default"),
                 "show_rank": p.get("show_rank", True),
-                "rank": get_rank_name(p.get("rating", 1000)),
-                "rank_division": get_rank_division(p.get("rating", 1000)),
+                "rank": get_rank_name(p.get("mmr", 0)),
+                "rank_division": get_rank_division(p.get("mmr", 0)),
             })
 
         elif route == "/player/settings":
@@ -798,15 +944,15 @@ class Handler(BaseHTTPRequestHandler):
             player_list = []
             online_tokens = set(sessions.values())
             for pid, p in players.items():
-                tier = get_rank_tier(p.get("rating", 1000))
+                tier = get_rank_tier(p.get("mmr", 0))
                 player_list.append({
                     "player_id": pid,
                     "display_name": p.get("display_name", "Unknown"),
                     "username": p.get("username", ""),
                     "meta_id": p.get("meta_id", ""),
-                    "rating": p.get("rating", 1000),
+                    "mmr": p.get("mmr", 0),
                     "rank": tier["name"],
-                    "rank_division": get_rank_division(p.get("rating", 1000)),
+                    "rank_division": get_rank_division(p.get("mmr", 0)),
                     "wins": p.get("wins", 0),
                     "losses": p.get("losses", 0),
                     "goals": p.get("goals", 0),
@@ -887,13 +1033,13 @@ class Handler(BaseHTTPRequestHandler):
             for pid, p in players.items():
                 if search and search not in p.get("display_name", "").lower():
                     continue
-                r = p.get("rating", 1000)
+                r = p.get("mmr", 0)
                 user_list.append({
                     "id": pid,
                     "username": p.get("username", ""),
                     "display_name": p.get("display_name", ""),
                     "level": p.get("level", 1),
-                    "rating": r,
+                    "mmr": r,
                     "rank": get_rank_name(r),
                     "wins": p.get("wins", 0),
                     "losses": p.get("losses", 0),
@@ -912,7 +1058,7 @@ class Handler(BaseHTTPRequestHandler):
                     "region": p.get("region", "NA"),
                     "created": p.get("created", 0),
                 })
-            user_list.sort(key=lambda u: u["rating"], reverse=True)
+            user_list.sort(key=lambda u: u[p.get("mmr", 0)], reverse=True)
             start = (page - 1) * per_page
             self._send(200, {
                 "users": user_list[start:start + per_page],
@@ -1002,12 +1148,13 @@ class Handler(BaseHTTPRequestHandler):
                 players[pid] = {
                     "id": pid, "username": username, "password_hash": hash_pass(password),
                     "display_name": display_name, "wins": 0, "losses": 0, "goals": 0,
-                    "assists": 0, "saves": 0, "xp": 0, "level": 1, "rating": 1000,
-                    "peak_rating": 1000, "currency": 1000, "streak": 0, "best_streak": 0,
-                    "rank": 0, "region": region,
+                    "assists": 0, "saves": 0, "xp": 0, "level": 1, "mmr": 0,
+                    "peak_mmr": 0, "currency": 1000, "streak": 0, "best_streak": 0,
+                    "ranked_games_played": 0, "placement_complete": False,
+                    "region": region,
                     "owned_cosmetics": default_cosmetics(),
                     "loadout": {}, "created": time.time(),
-                    "show_rank": True,
+                    "show_rank": True, "party_id": None,
                 }
             token = gen_token()
             sessions[token] = pid
@@ -1019,7 +1166,9 @@ class Handler(BaseHTTPRequestHandler):
                     "player_id": pid,
                     "display_name": display_name,
                     "username": username,
-                    "rating": 1000,
+                    "mmr": 0,
+                    "rank": "Unranked",
+                    "placement_games_left": PLACEMENT_GAMES,
                     "wins": 0, "losses": 0, "goals": 0, "assists": 0,
                     "driftium": 1000,
                     "cosmetics": default_cosmetics(),
@@ -1042,7 +1191,7 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     token = gen_token()
                     sessions[token] = pid
-                    r = p.get("rating", 1000)
+                    r = p.get("mmr", 0)
                     log_audit("login", "system", p["display_name"])
                     self._send(200, {
                         "token": token,
@@ -1051,7 +1200,7 @@ class Handler(BaseHTTPRequestHandler):
                             "player_id": pid,
                             "display_name": p.get("display_name", username),
                             "username": username,
-                            "rating": r,
+                            "mmr": r,
                             "wins": p.get("wins", 0),
                             "losses": p.get("losses", 0),
                             "goals": p.get("goals", 0),
@@ -1076,11 +1225,13 @@ class Handler(BaseHTTPRequestHandler):
                 players[pid] = {
                     "id": pid, "username": display_name, "display_name": display_name,
                     "wins": 0, "losses": 0, "goals": 0, "assists": 0, "saves": 0,
-                    "xp": 0, "level": 1, "rating": 1000, "peak_rating": 1000,
-                    "currency": 1000, "streak": 0, "best_streak": 0, "rank": 0,
+                    "xp": 0, "level": 1, "mmr": 0, "peak_mmr": 0,
+                    "currency": 1000, "streak": 0, "best_streak": 0,
+                    "ranked_games_played": 0, "placement_complete": False,
                     "region": region,
                     "owned_cosmetics": default_cosmetics(),
                     "loadout": {}, "created": time.time(),
+                    "show_rank": True, "party_id": None,
                 }
             token = gen_token()
             sessions[token] = pid
@@ -1091,7 +1242,9 @@ class Handler(BaseHTTPRequestHandler):
                     "player_id": pid,
                     "display_name": display_name,
                     "username": display_name,
-                    "rating": 1000,
+                    "mmr": 0,
+                    "rank": "Unranked",
+                    "placement_games_left": PLACEMENT_GAMES,
                     "wins": 0, "losses": 0, "goals": 0, "assists": 0,
                     "driftium": 1000,
                     "cosmetics": default_cosmetics(),
@@ -1127,7 +1280,7 @@ class Handler(BaseHTTPRequestHandler):
                     "team_size": team_size,
                     "ranked": ranked,
                     "region": region,
-                    "rating": players.get(pid, {}).get("rating", 1000),
+                    "mmr": players.get(pid, {}).get("mmr", 0),
                     "joined": time.time(),
                 })
                 waiting = [e for e in match_queue
@@ -1136,7 +1289,7 @@ class Handler(BaseHTTPRequestHandler):
                            and e["region"] == region]
                 needed = team_size * 2
                 if len(waiting) >= needed:
-                    waiting.sort(key=lambda e: e["rating"])
+                    waiting.sort(key=lambda e: e["mmr"])
                     match_id = str(uuid.uuid4())
                     region_info = REGIONS.get(region, REGIONS.get("NA"))
                     server_addr = f"{region_info['address']}:{region_info['port']}"
@@ -1563,13 +1716,16 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(404, {"error": "target not found"})
                     return
                 with lock:
-                    target["rating"] = 1000
+                    target["mmr"] = 0
+                    target["peak_mmr"] = 0
                     target["wins"] = 0
                     target["losses"] = 0
                     target["streak"] = 0
                     target["currency"] = 0
                     target["xp"] = 0
                     target["level"] = 1
+                    target["ranked_games_played"] = 0
+                    target["placement_complete"] = False
                     target["owned_cosmetics"] = []
                     target["granted_goal_explosions"] = []
                 log_audit("dev_reset_player", p["display_name"], target["display_name"], "Full reset")
@@ -1583,14 +1739,290 @@ class Handler(BaseHTTPRequestHandler):
                         "name": p2.get("display_name", ""),
                         "role": p2.get("role", "player"),
                         "online": pid2 in sessions.values(),
-                        "rating": p2.get("rating", 1000),
+                        "mmr": p2.get("mmr", 0),
                         "driftium": p2.get("currency", 0),
                     })
                 self._send(200, {"players": player_list})
 
+            elif action == "give_mmr":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                amount = int(body.get("amount", MMR_DEV_GRANT))
+                with lock:
+                    old = target.get("mmr", 0)
+                    target["mmr"] = max(0, old + amount)
+                    target["peak_mmr"] = max(target.get("peak_mmr", 0), target["mmr"])
+                log_audit("dev_give_mmr", p["display_name"], target["display_name"], f"+{amount} MMR ({old} -> {target['mmr']})")
+                self._send(200, {"success": True, "to": target["display_name"], "old_mmr": old, "new_mmr": target["mmr"], "rank": get_rank_name(target["mmr"])})
+
             else:
-                actions = "give_driftium, give_cosmetic, give_all_cosmetics, give_goal_fx, give_all_goal_fx, set_role, give_god_mic, give_staff_item, set_name_color, take_driftium, reset_player, list_players"
+                actions = "give_driftium, give_cosmetic, give_all_cosmetics, give_category, give_goal_fx, give_all_goal_fx, give_mmr, set_role, give_god_mic, give_staff_item, set_name_color, take_driftium, reset_player, list_players"
                 self._send(400, {"error": f"unknown action. available: {actions}"})
+
+        # ========== PARTY SYSTEM ==========
+        elif path == "/party/create":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            if p.get("party_id"):
+                self._send(409, {"error": "already in a party"})
+                return
+            party_id = str(uuid.uuid4())[:8]
+            with lock:
+                parties[party_id] = {"id": party_id, "leader": pid, "members": [pid], "created": time.time()}
+                p["party_id"] = party_id
+            self._send(201, {"party_id": party_id, "leader": p["display_name"]})
+
+        elif path == "/party/invite":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            party_id = p.get("party_id") if p else None
+            if not party_id or party_id not in parties:
+                self._send(400, {"error": "not in a party"})
+                return
+            party = parties[party_id]
+            if party["leader"] != pid:
+                self._send(403, {"error": "only party leader can invite"})
+                return
+            if len(party["members"]) >= MAX_PARTY_SIZE:
+                self._send(400, {"error": f"party full (max {MAX_PARTY_SIZE})"})
+                return
+            target_id = body.get("player_id", "")
+            target = players.get(target_id)
+            if not target:
+                self._send(404, {"error": "player not found"})
+                return
+            if target_id not in sessions.values():
+                self._send(400, {"error": "player must be in-server to party up"})
+                return
+            if target.get("party_id"):
+                self._send(409, {"error": "player already in a party"})
+                return
+            with lock:
+                party["members"].append(target_id)
+                target["party_id"] = party_id
+            self._send(200, {"success": True, "party_id": party_id, "members": [players.get(m, {}).get("display_name", m) for m in party["members"]]})
+
+        elif path == "/party/leave":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            party_id = p.get("party_id") if p else None
+            if not party_id or party_id not in parties:
+                self._send(400, {"error": "not in a party"})
+                return
+            party = parties[party_id]
+            with lock:
+                party["members"].remove(pid)
+                p["party_id"] = None
+                if not party["members"] or party["leader"] == pid:
+                    for m in party["members"]:
+                        mp = players.get(m)
+                        if mp:
+                            mp["party_id"] = None
+                    del parties[party_id]
+            self._send(200, {"success": True, "left": party_id})
+
+        elif path == "/party/info":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            party_id = p.get("party_id") if p else None
+            if not party_id or party_id not in parties:
+                self._send(200, {"party": None})
+                return
+            party = parties[party_id]
+            self._send(200, {"party": {
+                "id": party_id,
+                "leader": party["leader"],
+                "leader_name": players.get(party["leader"], {}).get("display_name", ""),
+                "members": [{"id": m, "name": players.get(m, {}).get("display_name", m), "mmr": players.get(m, {}).get("mmr", 0)} for m in party["members"]],
+            }})
+
+        # ========== RANKED QUEUE ==========
+        elif path == "/ranked/queue":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            if pid in ac_bans:
+                self._send(403, {"error": "NullGuard: banned from ranked", "system": "NullGuard"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            arena_type = body.get("arena_type", "new")
+            if arena_type not in ("new", "old"):
+                self._send(400, {"error": "arena_type must be 'new' or 'old'"})
+                return
+            party_id = p.get("party_id")
+            if party_id and party_id in parties:
+                party = parties[party_id]
+                if party["leader"] != pid:
+                    self._send(403, {"error": "only party leader can queue"})
+                    return
+                for m in party["members"]:
+                    if m not in sessions.values():
+                        self._send(400, {"error": f"all party members must be in-server"})
+                        return
+                queue_members = party["members"]
+            else:
+                queue_members = [pid]
+            with lock:
+                for qm in queue_members:
+                    already = False
+                    for entry in waiting:
+                        if qm in entry.get("players", [entry.get("player_id")]):
+                            already = True
+                            break
+                    if not already:
+                        waiting.append({
+                            "player_id": qm,
+                            "players": queue_members,
+                            "party_id": party_id,
+                            "mmr": p.get("mmr", 0),
+                            "region": p.get("region", REGION),
+                            "arena_type": arena_type,
+                            "queued_at": time.time(),
+                        })
+            placement_status = "placement" if is_placement(p) else "ranked"
+            self._send(200, {
+                "queued": True,
+                "arena_type": arena_type,
+                "status": placement_status,
+                "placement_games_left": max(0, PLACEMENT_GAMES - p.get("ranked_games_played", 0)),
+                "party_size": len(queue_members),
+            })
+
+        # ========== NULLGUARD ANTI-CHEAT ENDPOINTS ==========
+        elif path == "/ac/init":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            if pid in ac_bans:
+                self._send(403, {"error": "banned", "reason": ac_bans[pid]["reason"], "system": "NullGuard"})
+                return
+            session_data = ac_init_session(pid)
+            config = ac_get_client_config()
+            self._send(200, {"ac_session": session_data, "config": config})
+
+        elif path == "/ac/heartbeat":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            if pid in ac_bans:
+                self._send(403, {"error": "banned", "reason": ac_bans[pid]["reason"], "system": "NullGuard"})
+                return
+            result = ac_verify_heartbeat(
+                pid,
+                body.get("hash", ""),
+                float(body.get("x", 0)),
+                float(body.get("y", 0)),
+                float(body.get("z", 0)),
+                body.get("timestamp", 0),
+            )
+            if not result["valid"] and result.get("reason") == "banned":
+                self._send(403, {"error": "banned", "system": "NullGuard", "flags": result["flags"]})
+                return
+            warning = None
+            flags = result.get("flags", 0)
+            if flags >= AC_FLAG_THRESHOLD:
+                warning = f"NullGuard: {flags} flags recorded. Continued violations will result in auto-ban."
+            self._send(200, {"valid": result["valid"], "flags": flags, "warning": warning})
+
+        elif path == "/ac/challenge":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            challenge = ac_gen_challenge(pid)
+            if not challenge:
+                self._send(400, {"error": "no ac session"})
+                return
+            self._send(200, {"challenge": challenge})
+
+        elif path == "/ac/challenge/respond":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            response = body.get("response", "")
+            if ac_verify_challenge(pid, response):
+                self._send(200, {"verified": True})
+            else:
+                s = ac_sessions.get(pid, {})
+                flags = s.get("flags", 0)
+                if flags >= AC_AUTO_BAN_THRESHOLD:
+                    ac_bans[pid] = {"reason": "NullGuard: failed integrity challenge", "timestamp": time.time(), "flags": flags}
+                    self._send(403, {"error": "banned", "system": "NullGuard"})
+                else:
+                    self._send(200, {"verified": False, "flags": flags})
+
+        elif path == "/ac/status":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            s = ac_sessions.get(pid)
+            if not s:
+                self._send(200, {"active": False})
+                return
+            self._send(200, {
+                "active": True,
+                "flags": s["flags"],
+                "banned": pid in ac_bans,
+                "last_heartbeat": s["last_heartbeat"],
+                "flag_history": s["flag_history"][-10:],
+            })
+
+        elif path == "/admin/ac/flags":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            flagged = []
+            for pid2, s in ac_sessions.items():
+                if s["flags"] > 0:
+                    flagged.append({
+                        "player_id": pid2,
+                        "name": players.get(pid2, {}).get("display_name", ""),
+                        "flags": s["flags"],
+                        "history": s["flag_history"][-5:],
+                    })
+            flagged.sort(key=lambda x: x["flags"], reverse=True)
+            self._send(200, {"flagged_players": flagged, "total_bans": len(ac_bans), "bans": list(ac_bans.keys())})
+
+        elif path == "/admin/ac/unban":
+            admin = self._admin_auth()
+            if not admin:
+                self._send(401, {"error": "admin auth required"})
+                return
+            pid2 = body.get("player_id", "")
+            if pid2 in ac_bans:
+                del ac_bans[pid2]
+                if pid2 in ac_sessions:
+                    ac_sessions[pid2]["flags"] = 0
+                    ac_sessions[pid2]["flag_history"] = []
+                log_audit("ac_unban", admin, pid2, "NullGuard ban lifted")
+                self._send(200, {"success": True, "unbanned": pid2})
+            else:
+                self._send(404, {"error": "player not AC-banned"})
 
         elif path == "/spectator/spawn":
             pid = self._auth()
@@ -1755,7 +2187,7 @@ class Handler(BaseHTTPRequestHandler):
                 "desc": DEV_COMMANDS[cmd]["desc"],
             })
 
-        # Match reporting with ranked rating changes
+        # Match reporting with ranked MMR changes
         elif path == "/match/report":
             match_id = body.get("match_id", str(uuid.uuid4()))
             team_a = body.get("team_a", [])
@@ -1765,21 +2197,18 @@ class Handler(BaseHTTPRequestHandler):
             ranked = body.get("ranked", True)
             region = body.get("region", REGION)
 
-            rating_changes = {}
+            player_goals = body.get("player_goals", {})
+            arena_type = body.get("arena_type", "new")
+
+            mmr_changes = {}
             with lock:
                 if ranked and team_a and team_b:
-                    avg_a = sum(players.get(p, {}).get("rating", 1000) for p in team_a) / max(len(team_a), 1)
-                    avg_b = sum(players.get(p, {}).get("rating", 1000) for p in team_b) / max(len(team_b), 1)
-
                     if team_a_score > team_b_score:
                         winners, losers = team_a, team_b
-                        gain, loss = calc_rating_change(avg_a, avg_b)
                     elif team_b_score > team_a_score:
                         winners, losers = team_b, team_a
-                        gain, loss = calc_rating_change(avg_b, avg_a)
                     else:
                         winners, losers = [], []
-                        gain, loss = 0, 0
 
                     total_players_in_match = len(team_a) + len(team_b)
                     driftium_eligible = total_players_in_match >= DRIFTIUM_MIN_PLAYERS
@@ -1787,31 +2216,42 @@ class Handler(BaseHTTPRequestHandler):
                     for pid in winners:
                         p = players.get(pid)
                         if p:
-                            old_r = p.get("rating", 1000)
-                            p["rating"] = old_r + gain
-                            p["peak_rating"] = max(p.get("peak_rating", 0), p["rating"])
+                            goals = player_goals.get(pid, 0)
+                            old_mmr = p.get("mmr", 0)
+                            change = calc_match_mmr(True, goals)
+                            p["mmr"] = old_mmr + change
+                            p["peak_mmr"] = max(p.get("peak_mmr", 0), p["mmr"])
                             p["wins"] = p.get("wins", 0) + 1
+                            p["goals"] = p.get("goals", 0) + goals
                             p["streak"] = p.get("streak", 0) + 1
                             p["best_streak"] = max(p.get("best_streak", 0), p["streak"])
-                            p["xp"] = p.get("xp", 0) + 50 + (gain * 2)
+                            p["ranked_games_played"] = p.get("ranked_games_played", 0) + 1
+                            if p["ranked_games_played"] >= PLACEMENT_GAMES:
+                                p["placement_complete"] = True
+                            p["xp"] = p.get("xp", 0) + 50 + (change * 2)
                             driftium_earned = DRIFTIUM_WIN_REWARD if driftium_eligible else 0
                             p["currency"] = p.get("currency", 0) + driftium_earned
                             while p["xp"] >= xp_for_level(p.get("level", 1)):
                                 p["xp"] -= xp_for_level(p["level"])
                                 p["level"] += 1
                                 p["currency"] += 100
-                            rating_changes[pid] = {"old": old_r, "new": p["rating"], "change": gain}
+                            mmr_changes[pid] = {"old": old_mmr, "new": p["mmr"], "change": change, "goals": goals}
 
                     for pid in losers:
                         p = players.get(pid)
                         if p:
-                            old_r = p.get("rating", 1000)
-                            p["rating"] = max(0, old_r - loss)
+                            goals = player_goals.get(pid, 0)
+                            old_mmr = p.get("mmr", 0)
+                            p["mmr"] = max(0, old_mmr + MMR_LOSS)
                             p["losses"] = p.get("losses", 0) + 1
+                            p["goals"] = p.get("goals", 0) + goals
                             p["streak"] = 0
+                            p["ranked_games_played"] = p.get("ranked_games_played", 0) + 1
+                            if p["ranked_games_played"] >= PLACEMENT_GAMES:
+                                p["placement_complete"] = True
                             p["xp"] = p.get("xp", 0) + 20
                             p["currency"] = p.get("currency", 0) + 10
-                            rating_changes[pid] = {"old": old_r, "new": p["rating"], "change": -loss}
+                            mmr_changes[pid] = {"old": old_mmr, "new": p["mmr"], "change": MMR_LOSS, "goals": goals}
 
                 matches[match_id] = {
                     "match_id": match_id,
@@ -1821,11 +2261,12 @@ class Handler(BaseHTTPRequestHandler):
                     "team_b": team_b,
                     "players": team_a + team_b,
                     "ranked": ranked,
+                    "arena_type": arena_type,
                     "region": region,
-                    "rating_changes": rating_changes,
+                    "mmr_changes": mmr_changes,
                     "timestamp": time.time(),
                 }
-            self._send(200, {"recorded": True, "rating_changes": rating_changes})
+            self._send(200, {"recorded": True, "mmr_changes": mmr_changes})
 
         # Admin actions
         elif path == "/admin/mute":
@@ -1958,11 +2399,11 @@ class Handler(BaseHTTPRequestHandler):
                         p["xp"] -= xp_for_level(p["level"])
                         p["level"] += 1
                     log_audit("reward_xp", admin, p["display_name"], f"+{amount} XP (now level {p['level']})")
-                elif reward_type == "rating":
-                    old = p.get("rating", 1000)
-                    p["rating"] = max(0, old + int(amount))
-                    p["peak_rating"] = max(p.get("peak_rating", 0), p["rating"])
-                    log_audit("reward_rating", admin, p["display_name"], f"Rating {old} -> {p['rating']}")
+                elif reward_type == "mmr":
+                    old = p.get("mmr", 0)
+                    p["mmr"] = max(0, old + int(amount))
+                    p["peak_mmr"] = max(p.get("peak_mmr", 0), p["mmr"])
+                    log_audit("reward_mmr", admin, p["display_name"], f"MMR {old} -> {p['mmr']}")
             self._send(200, {"success": True, "player": p["display_name"]})
 
         elif path == "/admin/reward/bulk":
@@ -2037,23 +2478,23 @@ class Handler(BaseHTTPRequestHandler):
             log_audit("news_posted", admin, entry["title"])
             self._send(201, {"news_item": entry})
 
-        elif path == "/admin/set_rating":
+        elif path == "/admin/set_mmr":
             admin = self._admin_auth()
             if not admin:
                 self._send(401, {"error": "admin auth required"})
                 return
             pid = body.get("player_id", "")
-            new_rating = int(body.get("rating", 1000))
+            new_mmr = int(body.get("mmr", 0))
             p = players.get(pid)
             if not p:
                 self._send(404, {"error": "player not found"})
                 return
-            old = p.get("rating", 1000)
+            old = p.get("mmr", 0)
             with lock:
-                p["rating"] = max(0, new_rating)
-                p["peak_rating"] = max(p.get("peak_rating", 0), p["rating"])
-            log_audit("set_rating", admin, p["display_name"], f"{old} -> {new_rating}")
-            self._send(200, {"success": True, "rank": get_rank_name(new_rating)})
+                p["mmr"] = max(0, new_mmr)
+                p["peak_mmr"] = max(p.get("peak_mmr", 0), p["mmr"])
+            log_audit("set_mmr", admin, p["display_name"], f"MMR {old} -> {new_mmr}")
+            self._send(200, {"success": True, "rank": get_rank_name(new_mmr)})
 
         else:
             self._send(404, {"error": "not found"})
@@ -2131,7 +2572,7 @@ class Handler(BaseHTTPRequestHandler):
     def _rank_distribution(self):
         dist = {t["name"]: 0 for t in RANK_TIERS}
         for p in players.values():
-            r = get_rank_name(p.get("rating", 1000))
+            r = get_rank_name(p.get("mmr", 0))
             dist[r] = dist.get(r, 0) + 1
         return dist
 
