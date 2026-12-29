@@ -470,9 +470,44 @@ CLIENT_ID    = "xyza7891wH5ksxQFbH850JkfRrnz4RGe"
 - SOLARA_REQUIRE_SERVER_TOKENS=1 rejects static keys entirely
 - Route labels sanitize paths (digits replaced with "*")
 
+## 18. Server Bootstrap (host/host.go + main.go)
+- Entry: `solara serve [--config Release|Debug]`
+- Subcommands: serve, import-litedb, check-secrets, snapshot (create/list/verify/restore/prune), server-token
+- Build() startup order (mirrors Program.cs exactly):
+  1. ModuleInitialize() (optional self-elevation)
+  2. Check legacy secrets configured
+  3. Open database (Release=production.solara.db encrypted, Debug=development.solara.db unencrypted)
+  4. Register 18 database collections in original order
+  5. Add servers in registration order: A2StationDb(:78), AresDashboard(:8080), Mothership(:90), EosGateway(:50), EosWs(:80), HalcyonSocket(:9095/:9100)
+  6. Wire ServerWatchdog.TakeDeploymentOffline hook + HalcyonSocket admin key to dashboard auth
+  7. Push station ACLs to EOS gateway, build service provider (constructs + starts all servers in order)
+  8. Start snapshot scheduler
+- Shutdown: reverse order, then close database
+
+## 19. Database Collections (18 pre-registered)
+- Ares (9): UserDataResponse, RoleResponse, DrafterGrant, StationDbObject, DeploymentDbObject, ServerEventDbObject, StationEventDbObject, EventSignupDbObject, UserApiKeyDbObject
+- Mothership (9): MothershipPlayerDbObject, MothershipSessionDbObject, MothershipV2PlayerDbObject, MothershipAssociationDbObject, MothershipLinkDbObject, MothershipSharedGroupDbObject, MothershipReportDbObject, MothershipBanDbObject, MothershipMuteDbObject
+- Solara: ServerTokenDbObject
+
+## 20. Database Engine (docdb package)
+- Storage: bbolt (Go B+tree), one bucket per collection, keyed by 12-byte ObjectId
+- Encryption: AES-256-GCM with PBKDF2-SHA256 (100k iterations, 32-byte key)
+- Collection naming: "_" + first 7 hex of MD5(typeName) + "_" + lower(typeName)
+- Document codec: LiteDB extended-JSON ($oid, $date, $binary, $numberLong)
+- BsonMapper defaults: TrimWhitespace=true, EmptyStringToNull=true, Id->_id, case-insensitive queries
+
+## 21. Secrets Configuration (10 required)
+- JWT_SECRET, META_APP_SECRET, AUTOMATION_KEY, SERVER_API_KEY, ServerMasterKey
+- QUEST_APP_SECRET, TURN_SECRET, RTC_API_KEY, RTC_API_SECRET, PRODUCTION_DB_PASSWORD
+
+## 22. CLI Tools
+- **a2inject:** DLL injector (LoadLibrary into A2-Win64-Shipping.exe, tails HalcyonA2.log)
+- **pak-editor:** Web UI PAK file editor (.ini files, Oodle compression, backup/restore)
+- **snapshot:** Database backup system (create/list/verify/restore/prune, safety snapshots, EOS state)
+
 ---
 
-## 18. Key Architecture Patterns
+## 23. Key Architecture Patterns
 
 ### Server Identity (SEC-SID)
 - Per-server tokens issued at spin-up, bound to deployment ID + station + box
