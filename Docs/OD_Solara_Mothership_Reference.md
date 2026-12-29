@@ -485,6 +485,37 @@ Fixed kiosk display index to item mappings:
 - STOMP WS: /notifications/v1/{id}/connect, STOMP 1.2 protocol
 - RTC voice: LiveKit HS256 JWT, room "lobby-{lobbyId}", 6hr expiry
 
+## Voice Mutes System (mutes.go)
+- Fleet-wide voice mutes, enforced via game server DLL
+- Voice: client -> Vivox (not through game server), DLL enforces bMutedForAll + bMothershipMuted
+- Game server polls GET /v1/deployments/{id}/mutes every 5s
+- Format: "<player_id>\t<seconds_left>\t<reason>" per line (0 = permanent)
+- Dashboard: GET/POST /api/mutes, POST /api/mutes/{player_id}/unmute
+
+## Title Data System (dashboard_titledata.go)
+- Client downloads once at game start (GET /v1/title-data/client)
+- Known 50451 keys: motd, credits, StationBrowserFlair (JSON), VoipSettings (JSON), BoardTextureUrl1/2/11, ShuttlePosterUrl, ShuttleUrl4/5/6
+- CRUD: GET/PUT/DELETE /api/titledata (master key only)
+- Max 64KB per value, stored row wins over generated board URLs
+
+## Drafter Permissions (drafter_permissions.go)
+- Controls who can use Spec Editor on a station
+- DrafterGrant: user_id, scope (global or station_id), granted_at
+- Game server feed: GET /v1/spec/drafters/{deployment_id} -> "halcyon-drafters-v1\nG|user\nS|user\n"
+- G| = global grant, S| = station-specific grant
+
+## Netvar Overrides (netvar_overrides_file.go)
+- Dashboard pushes game config as files to game servers
+- Config keys: nv.module.<SlotID|*>.<Variable> and nv.world.<path>
+- Written to netvar_overrides/<deploymentId>.txt + _latest.txt
+- Format: v=<SHA1 hash>\nmodule\t<slotid>\t<variable>\t<value>
+- Station config world lines: board/sign images as world netvar overrides
+
+## Fleet Management (fleet.go)
+- Fleet-wide dashboard actions (GAIA plays, notifications, netvar edits)
+- Live window: 3 minutes (deployment heartbeat timeout)
+- ?fleet=1 query param for fleet-wide scope
+
 ## Internal Packages
 - **ares/** (~50 files): Dashboard server (34KB), handlers (25KB), scoped tokens (20KB), spec levels (14KB), sandbox proxy (9KB), auth (8KB), netvar overrides (8KB), gaia (8KB), DTOs (7KB), notify (7KB), match results (7KB), users admin (6KB), fuzzysharp search (11KB), hardening (5KB), drafter perms (5KB), util (5KB), audit (4KB), titledata (4KB), boards (3KB), mutes (3KB), district pops (3KB), drafters (3KB), grants (2KB), station ACL (2KB), fleet (2KB), server tokens (2KB), gamebans (2KB), questrewards (1.9KB), program (361B), plus models/, assets/, testdata/
 - **halcyonsocket/** (7 files + tests): watchdog (24KB), agenthub (14KB), server (12KB), agenthub_security (8KB), security (6KB), netcompat (7KB), models (3KB)
