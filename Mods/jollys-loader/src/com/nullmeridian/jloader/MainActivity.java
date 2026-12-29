@@ -19,17 +19,21 @@ public class MainActivity extends Activity {
 
     private static final String FRIDA_DIR = "/data/local/tmp";
     private static final String GILLA_DIR = "/data/adb/gilla";
-    private static final String FRIDA_SERVER = FRIDA_DIR + "/frida-server";
+    private static final String GILLA_INJECT = GILLA_DIR + "/frida-inject";
     private static final String FRIDA_INJECT = FRIDA_DIR + "/frida-inject";
+    private static final String FRIDA_SERVER = FRIDA_DIR + "/frida-server";
+    private static final String BOOT_SERVICE = "/data/adb/service.d/jl-loader.sh";
+    private static final String WATCHER_SCRIPT = GILLA_DIR + "/watch.sh";
+    private static final String WATCHER_PID = GILLA_DIR + "/jl_watcher.pid";
 
     private static final String OD_HOOK = FRIDA_DIR + "/od_bypass.js";
     private static final String OD_CONFIG = FRIDA_DIR + "/nm_mod_config.json";
     private static final String OD_CMD = FRIDA_DIR + "/nm_mod_cmd.json";
 
-    private static final String GILLA_HOOK = FRIDA_DIR + "/gilla_hooks.js";
-    private static final String GILLA_CONFIG = FRIDA_DIR + "/jl_gilla_config.json";
-    private static final String GILLA_SAFETY = FRIDA_DIR + "/appsafety.js";
-    private static final String GILLA_ROOTHIDE = FRIDA_DIR + "/root_hide.js";
+    private static final String GILLA_HOOK = GILLA_DIR + "/gilla_hooks.js";
+    private static final String GILLA_CONFIG = GILLA_DIR + "/jl_config.json";
+    private static final String GILLA_SAFETY = GILLA_DIR + "/appsafety.js";
+    private static final String GILLA_ROOTHIDE = GILLA_DIR + "/root_hide.js";
 
     private static final String GILLA_PKG = "com.playgilla.gilla";
     private static final String GILLA_ACTIVITY = "com.gilla.guard.GillaGameActivity";
@@ -68,6 +72,7 @@ public class MainActivity extends Activity {
 
     private boolean hasRoot = false;
     private boolean fridaReady = false;
+    private boolean deployed = false;
     private boolean injected = false;
     private String odPackage = null;
 
@@ -85,6 +90,7 @@ public class MainActivity extends Activity {
         exec.execute(() -> {
             checkRoot();
             if (hasRoot) {
+                checkDeployment();
                 deployFrida();
             }
         });
@@ -194,6 +200,25 @@ public class MainActivity extends Activity {
         btnOwnerKickAll.setOnClickListener(v -> sendGillaCmd("kick_all"));
         btnOwnerBanPlayer.setOnClickListener(v -> sendGillaCmd("ban_player"));
         btnOwnerGiveItems.setOnClickListener(v -> sendGillaCmd("give_all_items"));
+
+        // Gilla also has a stop watcher button via long-press on inject
+        btnInject.setOnLongClickListener(v -> {
+            if (currentGame == GameMode.GILLA && injected) {
+                exec.execute(() -> {
+                    su("kill $(cat " + WATCHER_PID + " 2>/dev/null) 2>/dev/null");
+                    su("killall frida-inject 2>/dev/null");
+                    log("Watcher stopped. Gilla hooks cleared on next restart.");
+                    injected = false;
+                    ui(() -> {
+                        btnInject.setText("INJECT INTO GILLA");
+                        btnInject.setEnabled(true);
+                        tvStatus.setText("Status: Watcher stopped");
+                        tvStatus.setTextColor(0xFF00D4FF);
+                    });
+                });
+            }
+            return true;
+        });
     }
 
     private void selectGame(GameMode mode) {
@@ -252,70 +277,93 @@ public class MainActivity extends Activity {
     }
 
     // =================================================================
-    // FRIDA DEPLOYMENT
+    // DEPLOYMENT (TruffleLoader-style)
     // =================================================================
+    private void checkDeployment() {
+        String check = su("ls " + GILLA_INJECT + " 2>/dev/null");
+        boolean injectExists = check != null && check.contains("frida-inject");
+        String watchCheck = su("ls " + WATCHER_SCRIPT + " 2>/dev/null");
+        boolean watchExists = watchCheck != null && watchCheck.contains("watch.sh");
+        deployed = injectExists && watchExists;
+        if (deployed) log("Previous deployment found at " + GILLA_DIR);
+    }
+
     private void deployFrida() {
-        log("Deploying Frida binaries...");
+        log("Deploying to " + GILLA_DIR + "...");
         ui(() -> tvFrida.setText("Frida: Deploying..."));
 
-        boolean serverOk = extractAsset("frida-server", FRIDA_SERVER);
-        boolean injectOk = extractAsset("frida-inject", FRIDA_INJECT);
+        // Create directory structure
+        su("mkdir -p " + GILLA_DIR);
+        su("mkdir -p " + GILLA_DIR + "/scripts");
+        su("mkdir -p /data/adb/service.d");
 
-        // Deploy all hook scripts from assets
-        extractAsset("od_bypass.js", OD_HOOK);
+        // Deploy hook scripts from assets to /data/adb/gilla/
         extractAsset("gilla_hooks.js", GILLA_HOOK);
         extractAsset("appsafety.js", GILLA_SAFETY);
         extractAsset("root_hide.js", GILLA_ROOTHIDE);
+        extractAsset("watch.sh", WATCHER_SCRIPT);
+        extractAsset("od_bypass.js", OD_HOOK);
 
-        if (!serverOk) {
-            String check = su("ls -la " + FRIDA_SERVER + " 2>/dev/null");
+        su("chmod 755 " + WATCHER_SCRIPT);
+        su("chmod 644 " + GILLA_HOOK);
+        su("chmod 644 " + GILLA_SAFETY);
+        su("chmod 644 " + GILLA_ROOTHIDE);
+
+        // Find frida-inject: check existing locations
+        boolean injectOk = false;
+
+        // Check if TruffleLoader already deployed one
+        String check = su("ls " + GILLA_INJECT + " 2>/dev/null");
+        if (check != null && check.contains("frida-inject")) {
+            injectOk = true;
+            log("frida-inject found at " + GILLA_DIR);
+        }
+
+        if (!injectOk) {
+            check = su("ls " + FRIDA_INJECT + " 2>/dev/null");
+            if (check != null && check.contains("frida-inject")) {
+                su("cp " + FRIDA_INJECT + " " + GILLA_INJECT);
+                injectOk = true;
+                log("Copied frida-inject from " + FRIDA_DIR);
+            }
+        }
+
+        if (!injectOk) {
+            check = su("ls " + FRIDA_SERVER + " 2>/dev/null");
             if (check != null && check.contains("frida-server")) {
-                serverOk = true;
-                log("frida-server already on device");
-            }
-        }
-        if (!injectOk) {
-            String check = su("ls -la " + FRIDA_INJECT + " 2>/dev/null");
-            if (check != null && check.contains("frida-inject")) {
-                injectOk = true;
-                log("frida-inject already on device");
+                log("frida-server found, but frida-inject preferred");
             }
         }
 
-        // Also check Gilla's frida-inject location
-        if (!injectOk) {
-            String check = su("ls -la " + GILLA_DIR + "/frida-inject 2>/dev/null");
-            if (check != null && check.contains("frida-inject")) {
-                // Copy it to our standard location
-                su("cp " + GILLA_DIR + "/frida-inject " + FRIDA_INJECT);
-                injectOk = true;
-                log("Using frida-inject from Gilla directory");
-            }
-        }
+        su("chmod 755 " + GILLA_INJECT + " 2>/dev/null");
 
-        su("chmod 755 " + FRIDA_SERVER + " 2>/dev/null");
-        su("chmod 755 " + FRIDA_INJECT + " 2>/dev/null");
-        su("chmod 644 " + OD_HOOK + " 2>/dev/null");
-        su("chmod 644 " + GILLA_HOOK + " 2>/dev/null");
-        su("chmod 644 " + GILLA_SAFETY + " 2>/dev/null");
-        su("chmod 644 " + GILLA_ROOTHIDE + " 2>/dev/null");
+        // Create boot service (auto-start watcher on boot)
+        String bootScript = "#!/system/bin/sh\n"
+            + "# Jollys Loader - Boot Service\n"
+            + "# Auto-starts watcher daemon on device boot\n"
+            + "sleep 10\n"
+            + "nohup " + WATCHER_SCRIPT + " > /dev/null 2>&1 &\n";
+        writeFileViaSu(BOOT_SERVICE, bootScript);
+        su("chmod 755 " + BOOT_SERVICE);
 
-        fridaReady = serverOk || injectOk;
-        boolean finalInject = injectOk;
+        fridaReady = injectOk;
+        deployed = injectOk;
         ui(() -> {
             if (fridaReady) {
-                tvFrida.setText("Frida: Ready" + (finalInject ? " (inject mode)" : " (server mode)"));
+                tvFrida.setText("Frida: Deployed to " + GILLA_DIR);
                 tvFrida.setTextColor(0xFF10B981);
             } else {
-                tvFrida.setText("Frida: Need frida-server or frida-inject");
+                tvFrida.setText("Frida: Need frida-inject binary");
                 tvFrida.setTextColor(0xFFEF4444);
+                log("frida-inject not found on device.");
+                log("Install TruffleLoader first or push frida-inject-arm64");
+                log("to " + GILLA_INJECT);
             }
         });
-        if (fridaReady) log("Frida deployment complete");
-        else {
-            log("Frida binaries not found.");
-            log("Either install TruffleLoader first (provides frida-inject)");
-            log("or run setup_quest.sh from a PC to push frida-server");
+        if (deployed) {
+            log("Deployment complete!");
+            log("Scripts: " + GILLA_DIR);
+            log("Boot service: " + BOOT_SERVICE);
         }
     }
 
@@ -456,110 +504,42 @@ public class MainActivity extends Activity {
         log("=== GILLA INJECTION ===");
         writeGillaConfig();
 
-        // Step 1: Kill old injection if any
+        // Kill old watcher if running
+        su("kill $(cat " + WATCHER_PID + " 2>/dev/null) 2>/dev/null");
         su("killall frida-inject 2>/dev/null");
-        su("killall frida-server 2>/dev/null");
         sleep(500);
 
-        // Step 2: Hook com.oculus.appsafety first (if script exists)
-        String safetyCheck = su("ls " + GILLA_SAFETY + " 2>/dev/null");
-        if (safetyCheck != null && safetyCheck.contains("appsafety")) {
-            String safetyPid = su("pidof " + SAFETY_PKG);
-            if (safetyPid != null && !safetyPid.trim().isEmpty()) {
-                String sPid = safetyPid.trim().split("\\s+")[0];
-                log("Hooking appsafety (PID " + sPid + ")...");
-                su(FRIDA_INJECT + " -p " + sPid + " -s " + GILLA_SAFETY + " --eternalize &");
-                sleep(1000);
-            }
+        // Start the watcher daemon (like TruffleLoader)
+        log("Starting watcher daemon...");
+        su("nohup " + WATCHER_SCRIPT + " > /dev/null 2>&1 &");
+        sleep(2000);
+
+        String watcherPid = su("cat " + WATCHER_PID + " 2>/dev/null");
+        if (watcherPid != null && !watcherPid.trim().isEmpty()) {
+            log("Watcher daemon started (PID " + watcherPid.trim() + ")");
+            log("Auto-injects when Gilla launches");
+        } else {
+            log("Watcher may not have started, check logs at");
+            log(GILLA_DIR + "/jl_watcher.log");
         }
 
-        // Step 3: Hook root hiding
-        String rootCheck = su("ls " + GILLA_ROOTHIDE + " 2>/dev/null");
-        if (rootCheck != null && rootCheck.contains("root_hide")) {
-            log("Root hide script ready");
-        }
-
-        // Step 4: Find or launch Gilla
+        // If Gilla is already running, the watcher will pick it up
         String gillaPid = su("pidof " + GILLA_PKG);
-        if (gillaPid == null || gillaPid.trim().isEmpty()) {
-            log("Launching Gilla...");
-            su("am start -n " + GILLA_PKG + "/" + GILLA_ACTIVITY);
+        if (gillaPid != null && !gillaPid.trim().isEmpty()) {
+            log("Gilla already running, watcher will inject...");
             sleep(5000);
-            gillaPid = su("pidof " + GILLA_PKG);
-        }
-        if (gillaPid == null || gillaPid.trim().isEmpty()) {
-            log("Gilla not running! Could not find process.");
-            ui(() -> { btnInject.setEnabled(true); btnInject.setText("RETRY"); });
-            return;
-        }
-
-        String targetPid = gillaPid.trim().split("\\s+")[0];
-        log("Gilla PID: " + targetPid);
-
-        // Step 5: Wait for libil2cpp.so to be mapped (Unity/IL2CPP)
-        log("Waiting for libil2cpp.so...");
-        boolean il2cppFound = false;
-        for (int i = 0; i < 30; i++) {
-            String maps = su("cat /proc/" + targetPid + "/maps 2>/dev/null | grep libil2cpp");
-            if (maps != null && maps.contains("libil2cpp")) {
-                il2cppFound = true;
-                break;
-            }
-            sleep(1000);
-            if (i % 5 == 4) log("Still waiting for libil2cpp.so... (" + (i + 1) + "s)");
-        }
-        if (!il2cppFound) {
-            log("WARNING: libil2cpp.so not found after 30s, injecting anyway...");
         } else {
-            log("libil2cpp.so loaded!");
-            sleep(2000);
+            log("Gilla not running yet. Launch it and hooks inject automatically.");
         }
 
-        // Step 6: Build the combined hook bundle
-        log("Building hook bundle...");
-        String bundlePath = FRIDA_DIR + "/jl_gilla_bundle.js";
-        StringBuilder bundle = new StringBuilder();
-        bundle.append("// Jollys Loader - Gilla Hook Bundle\n");
-        bundle.append("// Auto-generated at inject time\n\n");
-
-        // Add root_hide first
-        String rootHideContent = su("cat " + GILLA_ROOTHIDE + " 2>/dev/null");
-        if (rootHideContent != null && !rootHideContent.isEmpty()) {
-            bundle.append("// === ROOT HIDE ===\n");
-            bundle.append(rootHideContent).append("\n\n");
-        }
-
-        // Add main gilla hooks
-        String gillaContent = su("cat " + GILLA_HOOK + " 2>/dev/null");
-        if (gillaContent != null && !gillaContent.isEmpty()) {
-            bundle.append("// === GILLA HOOKS ===\n");
-            bundle.append(gillaContent).append("\n\n");
-        }
-
-        // Write the bundle
-        writeFileViaSu(bundlePath, bundle.toString());
-        su("chmod 644 " + bundlePath);
-
-        // Step 7: Inject using frida-inject with V8 runtime
-        String injectExists = su("ls " + FRIDA_INJECT + " 2>/dev/null");
-        if (injectExists != null && injectExists.contains("frida-inject")) {
-            log("Injecting via frida-inject (V8 runtime)...");
-            su(FRIDA_INJECT + " -p " + targetPid + " -s " + bundlePath + " -R v8 --eternalize &");
-        } else {
-            log("No frida-inject, trying frida-server attach...");
-            su(FRIDA_SERVER + " -D &");
-            sleep(2000);
-        }
-
-        sleep(3000);
         injected = true;
         ui(() -> {
-            btnInject.setText("INJECTED (GILLA)");
-            tvStatus.setText("Status: ACTIVE - Gilla hooks running");
+            btnInject.setText("WATCHER ACTIVE");
+            tvStatus.setText("Status: ACTIVE - Auto-inject on Gilla launch");
             tvStatus.setTextColor(0xFF10B981);
         });
-        log("Gilla injection complete!");
-        log("Staff role, cosmetics, owner menu all ACTIVE");
+        log("Watcher is persistent. Survives Gilla restarts.");
+        log("Boot service installed, auto-starts on reboot.");
     }
 
     // =================================================================
