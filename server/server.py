@@ -21,21 +21,21 @@ META_ORG = "Null Meridian"
 PACKAGE_NAME = "com.nullmeridian.compbuild"
 
 RANK_TIERS = [
-    {"name": "Scrap", "min": 0, "max": 999, "icon": "scrap"},
-    {"name": "Bronze", "min": 1000, "max": 1499, "icon": "bronze"},
-    {"name": "Silver", "min": 1500, "max": 1999, "icon": "silver"},
-    {"name": "Gold", "min": 2000, "max": 2499, "icon": "gold"},
-    {"name": "Crystal", "min": 2500, "max": 2999, "icon": "crystal"},
-    {"name": "Stellar", "min": 3000, "max": 99999, "icon": "stellar"},
+    {"name": "Bronze", "min": 0, "max": 999, "icon": "bronze"},
+    {"name": "Silver", "min": 1000, "max": 1499, "icon": "silver"},
+    {"name": "Gold", "min": 1500, "max": 1999, "icon": "gold"},
+    {"name": "Platinum", "min": 2000, "max": 2499, "icon": "platinum"},
+    {"name": "Diamond", "min": 2500, "max": 2999, "icon": "diamond"},
+    {"name": "All Star", "min": 3000, "max": 99999, "icon": "allstar"},
 ]
 
 RANK_BADGE_MAP = {
-    "Scrap": ["BadgeRankedScrapWeekly"],
     "Bronze": ["BadgeRankedBronzeWeekly"],
     "Silver": ["BadgeRankedSilverWeekly"],
     "Gold": ["BadgeRankedGoldWeekly"],
-    "Crystal": ["BadgeRankedCrystalWeekly"],
-    "Stellar": ["BadgeRankedStellarWeekly"],
+    "Platinum": ["BadgeRankedPlatinumWeekly"],
+    "Diamond": ["BadgeRankedDiamondWeekly"],
+    "All Star": ["BadgeRankedAllStarWeekly"],
 }
 
 SEASONS = {
@@ -194,7 +194,7 @@ api_keys = {}
 stations = {}
 news = [
     {"id": "1", "title": "OrionRemake Launch", "body": "Welcome to the arena.", "date": "2026-12-29"},
-    {"id": "2", "title": "Season 1: Ignition", "body": "Compete in ranked to climb from Scrap to Stellar.", "date": "2026-12-29"},
+    {"id": "2", "title": "Season 1: Ignition", "body": "Compete in ranked to climb from Bronze to All Star.", "date": "2026-12-29"},
     {"id": "3", "title": "Multi-Region Support", "body": "NA and EU servers now live.", "date": "2026-12-29"},
 ]
 
@@ -524,8 +524,9 @@ class Handler(BaseHTTPRequestHandler):
                     "wins": p.get("wins", 0),
                     "losses": p.get("losses", 0),
                     "region": p.get("region", "NA"),
+                    "top50": i < 50,
                 })
-            self._send(200, {"entries": entries, "leaderboard": entries, "season": SEASONS["current"]})
+            self._send(200, {"entries": entries, "leaderboard": entries, "season": SEASONS["current"], "top50_cutoff": entries[49]["rating"] if len(entries) >= 50 else 0})
 
         elif route == "/ranked/tiers":
             self._send(200, {"tiers": RANK_TIERS, "badge_map": RANK_BADGE_MAP})
@@ -915,7 +916,7 @@ class Handler(BaseHTTPRequestHandler):
                     "role": "player",
                     "name_color": "default",
                 },
-                "rank": "Scrap",
+                "rank": "Bronze",
             })
 
         elif path == "/auth/login":
@@ -986,7 +987,7 @@ class Handler(BaseHTTPRequestHandler):
                     "role": "player",
                     "name_color": "default",
                 },
-                "rank": "Scrap",
+                "rank": "Bronze",
             })
 
         elif path == "/admin/login":
