@@ -480,6 +480,19 @@ Fixed kiosk display index to item mappings:
 - Settings: allowJoinInProgress, shouldAdvertise, allowReadById, allowJoinViaPresence, allowConferenceRoom, checkSanctions, rejoinAfterKick="open"
 - Platforms filter: allowType ("any" default), allowedPlatformIds[]
 
+### EOS OAuth Token
+- access_token, token_type="bearer", expires_at/in, nonce (optional)
+- features[], organization_id, product_id, sandbox_id, deployment_id
+- product_user_id (optional, created flag), id_token, client_id
+
+### EOS Session Info (Server Browser)
+- id (GUID-N), server_name, ip_address, port, max_players=10
+- bucket="A2_4729", build_id=4729, imgui_port
+- station_id, deployment_id, public_players[]
+
+### TURN Credentials (WebRTC relay)
+- username, password, ttl, uris[] (TURN server URIs)
+
 ### WebSocket Protocol
 - Lobby WS: bearer auth extracts PUID, path detected by IsLobbyPath
 - STOMP WS: /notifications/v1/{id}/connect, STOMP 1.2 protocol
