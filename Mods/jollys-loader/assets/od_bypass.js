@@ -210,23 +210,17 @@ function attachOvrHooks(lib) {
     var getType = Module.findExportByName(lib.name, "ovr_Message_GetType");
     if (getType) {
         Interceptor.attach(getType, {
-            onEnter: function(args) {
-                // Check if this is our fake message
-                try {
-                    this.isFake = args[0].equals(fakeMsg);
-                } catch(e) { this.isFake = false; }
-            },
             onLeave: function(retval) {
-                if (this.isFake && currentFakeType !== 0) {
+                if (isReplayingMsg && currentFakeType !== 0) {
                     retval.replace(ptr(currentFakeType));
-                    log("GetType for FAKE msg -> 0x" + (currentFakeType >>> 0).toString(16));
+                    log("GetType OVERRIDDEN for replayed msg -> 0x" + (currentFakeType >>> 0).toString(16));
                 } else {
                     lastMsgType = retval.toInt32();
                     logv("ovr_Message_GetType -> 0x" + (lastMsgType >>> 0).toString(16));
                 }
             }
         });
-        log("Hooked ovr_Message_GetType (fake-aware)");
+        log("Hooked ovr_Message_GetType (replay-aware)");
     }
 
     var isError = Module.findExportByName(lib.name, "ovr_Message_IsError");
@@ -243,43 +237,41 @@ function attachOvrHooks(lib) {
         hooked.entitlement = true;
     }
 
-    // Also hook GetRequestID for fake messages
+    // Hook GetRequestID for replayed messages
     var getReqId = Module.findExportByName(lib.name, "ovr_Message_GetRequestID");
     if (getReqId) {
         Interceptor.attach(getReqId, {
-            onEnter: function(args) {
-                try { this.isFake = args[0].equals(fakeMsg); } catch(e) { this.isFake = false; }
-            },
             onLeave: function(retval) {
-                if (this.isFake) {
-                    // Return the pending entitlement request ID
+                if (isReplayingMsg) {
                     for (var reqId in pendingFakeResponses) {
                         if (pendingFakeResponses[reqId] === currentFakeType) {
                             retval.replace(ptr(parseInt(reqId)));
-                            log("Matched fake request ID: " + reqId + " for type 0x" + (currentFakeType >>> 0).toString(16));
+                            log("RequestID OVERRIDDEN: " + reqId + " for type 0x" + (currentFakeType >>> 0).toString(16));
                             break;
                         }
                     }
                 }
             }
         });
-        log("Hooked ovr_Message_GetRequestID (fake-aware)");
+        log("Hooked ovr_Message_GetRequestID (replay-aware)");
     }
 
-    // Hook FreeMessage so game doesn't crash freeing our fake
+    // Block FreeMessage on saved real messages (we reuse them)
     var freeMsg = Module.findExportByName(lib.name, "ovr_FreeMessage");
     if (freeMsg) {
         Interceptor.attach(freeMsg, {
             onEnter: function(args) {
-                try {
-                    if (args[0].equals(fakeMsg)) {
-                        log("Blocked ovr_FreeMessage on fake message");
+                var msgAddr = args[0].toString();
+                for (var s = 0; s < savedRealMsgList.length; s++) {
+                    if (msgAddr === savedRealMsgList[s]) {
+                        log("Blocked FreeMessage on saved msg " + msgAddr);
                         args[0] = ptr(0);
+                        return;
                     }
-                } catch(e) {}
+                }
             }
         });
-        log("Hooked ovr_FreeMessage (fake protection)");
+        log("Hooked ovr_FreeMessage (saved msg protection)");
     }
 
     // ENTITLEMENT CHECK: track request
@@ -295,59 +287,50 @@ function attachOvrHooks(lib) {
         });
     }
 
-    // MESSAGE POLL: inject fake messages when offline
-    // The game polls ovr_PopMessage for responses. When offline, all polls
-    // return null and the game times out. We inject fake success messages
-    // so the entitlement/attestation checks pass.
+    // MESSAGE POLL: reuse real messages for entitlement injection
+    // When offline, ovr_PopMessage returns null forever and the game
+    // times out. Strategy: save the first REAL message handle (from
+    // platform init), block its free, then return it again with
+    // GetType overridden to entitlement. Avoids crash from fake
+    // message structures with invalid internal pointers.
     var popMsg = Module.findExportByName(lib.name, "ovr_PopMessage");
     if (popMsg) {
         var nullStreak = 0;
-        var fakeInjected = false;
-        var fakeMsg = Memory.alloc(256);
-        // Write a minimal fake message structure (non-null pointer is enough,
-        // our other hooks on GetType/IsError/GetString handle the values)
-        fakeMsg.writeU64(0x4F56524D); // "OVRM" magic
-        fakeMsg.add(8).writeU64(0);
-
-        // Track which responses the game is waiting for
-        var needsEntitlement = false;
-        var needsAttestation = false;
+        var savedRealMsg = null;
+        var savedRealMsgList = [];
         var fakeEntitlementSent = false;
-        var fakeAttestationSent = false;
         var currentFakeType = 0;
+        var isReplayingMsg = false;
 
         Interceptor.attach(popMsg, {
             onLeave: function(retval) {
-                if (retval.isNull()) {
+                if (!retval.isNull()) {
+                    if (savedRealMsgList.length < 3) {
+                        savedRealMsgList.push(retval.toString());
+                        if (!savedRealMsg) savedRealMsg = ptr(retval.toString());
+                        log("Saved real OVR message: " + retval + " (count: " + savedRealMsgList.length + ")");
+                    }
+                    nullStreak = 0;
+                    isReplayingMsg = false;
+                } else {
                     nullStreak++;
 
-                    // After 200 null polls (~2 seconds), start injecting fakes
-                    if (nullStreak === 200 && !fakeEntitlementSent) {
+                    // After 300 nulls, replay saved real message as entitlement
+                    if (nullStreak === 300 && !fakeEntitlementSent && savedRealMsg) {
                         currentFakeType = MSG_ENTITLEMENT;
-                        retval.replace(fakeMsg);
+                        isReplayingMsg = true;
+                        retval.replace(savedRealMsg);
                         fakeEntitlementSent = true;
-                        log("FAKE MSG INJECTED: Entitlement success (after " + nullStreak + " nulls)");
-                    }
-                    else if (nullStreak === 400 && !fakeAttestationSent) {
-                        currentFakeType = 0x4b34ca3;
-                        retval.replace(fakeMsg);
-                        fakeAttestationSent = true;
-                        log("FAKE MSG INJECTED: Attestation success (after " + nullStreak + " nulls)");
+                        log("REPLAYED real msg as ENTITLEMENT (after " + nullStreak + " nulls)");
                     }
                     else if (nullStreak > 100 && nullStreak % 1000 === 0) {
                         logv("ovr_PopMessage null streak: " + nullStreak + " (offline mode)");
                     }
-                } else {
-                    nullStreak = 0;
                 }
             }
         });
 
-        // Override GetType to return appropriate type for fake messages
-        if (getType) {
-            Interceptor.detach ? null : null; // can't detach, so we modify behavior
-        }
-        log("Hooked ovr_PopMessage (FAKE MESSAGE INJECTION)");
+        log("Hooked ovr_PopMessage (REAL MSG REPLAY)");
     }
 
     // USER ID GETTER: return spoofed ID when offline returns 0
@@ -1705,7 +1688,10 @@ function hookAttestation() {
         } catch(e) {}
     }
 
-    // Hook the OVR attestation function itself
+    // REPLACE the attestation call entirely so it never fires.
+    // The crash was caused by the game trying to read attestation
+    // data from our fake/replayed message. By replacing the function,
+    // the game never starts the attestation check at all.
     var ovrLib = null;
     try { ovrLib = Process.getModuleByName("libovrplatformloader.so"); } catch(e) {}
 
@@ -1713,48 +1699,26 @@ function hookAttestation() {
         var attestFn = Module.findExportByName(ovrLib.name,
             "ovr_DeviceApplicationIntegrity_GetAttestationToken");
         if (attestFn) {
-            Interceptor.attach(attestFn, {
-                onEnter: function(args) {
-                    log("ATTESTATION: ovr_DeviceApplicationIntegrity_GetAttestationToken called");
-                    logv("  arg0 (nonce): " + args[0]);
-                },
-                onLeave: function(retval) {
-                    log("ATTESTATION: Request ID: " + retval);
-                }
-            });
-            log("ATTESTATION: Hooked attestation token request");
+            Interceptor.replace(attestFn, new NativeCallback(function(nonce) {
+                log("ATTESTATION: BLOCKED GetAttestationToken call (replaced with no-op)");
+                return 0;
+            }, "uint64", ["pointer"]));
+            log("ATTESTATION: REPLACED attestation call with no-op");
         }
 
-        // Hook the response handler for attestation messages
-        var getAttestResult = Module.findExportByName(ovrLib.name,
-            "ovr_DeviceApplicationIntegrityResult_GetAttestationToken");
-        if (getAttestResult) {
-            var fakeAttest = Memory.allocUtf8String("eyJhbGciOiJSUzI1NiJ9.eyJhdHRlc3RhdGlvbiI6InBhc3MifQ.fake_offline_token");
-            Interceptor.attach(getAttestResult, {
-                onLeave: function(retval) {
-                    try {
-                        var str = retval.readCString();
-                        if (!str || str === "" || str === "(null)") {
-                            retval.replace(fakeAttest);
-                            log("ATTESTATION: Injected fake attestation token");
-                        }
-                    } catch(e) {
-                        retval.replace(fakeAttest);
-                    }
-                }
-            });
-            log("ATTESTATION: Hooked attestation result getter");
-        }
-
-        // Try alternate names for the result getter
-        var altNames = [
-            "ovr_Message_GetString",
-            "ovr_DeviceApplicationIntegrity_GetAttestationTokenResult"
+        // Also replace any other integrity check functions
+        var integrityFns = [
+            "ovr_DeviceApplicationIntegrity_GetIntegrityToken",
+            "ovr_Application_GetInstallerInfo"
         ];
-        for (var n = 0; n < altNames.length; n++) {
-            var altFn = Module.findExportByName(ovrLib.name, altNames[n]);
-            if (altFn) {
-                log("ATTESTATION: Found alternate: " + altNames[n]);
+        for (var f = 0; f < integrityFns.length; f++) {
+            var fn = Module.findExportByName(ovrLib.name, integrityFns[f]);
+            if (fn) {
+                Interceptor.replace(fn, new NativeCallback(function() {
+                    log("ATTESTATION: BLOCKED integrity check");
+                    return 0;
+                }, "uint64", []));
+                log("ATTESTATION: Replaced " + integrityFns[f]);
             }
         }
     }

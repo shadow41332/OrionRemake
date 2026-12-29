@@ -8,6 +8,169 @@
 
 'use strict';
 
+// =========================================================================
+// FRIDA ANTI-DETECTION (must run FIRST)
+// Gilla has anti-cheat ("FRIDA IS STILL RUNNING") that detects Frida
+// by scanning /proc/self/maps, checking files, and port scanning.
+// =========================================================================
+(function hideFromAntiCheat() {
+    var mapsFds = {};
+
+    // Hook open/openat to track /proc/self/maps file descriptors
+    var openPtr = Module.findExportByName("libc.so", "open");
+    var openatPtr = Module.findExportByName("libc.so", "openat");
+
+    if (openPtr) {
+        Interceptor.attach(openPtr, {
+            onEnter: function(args) {
+                try { this.path = args[0].readCString(); } catch(e) { this.path = null; }
+            },
+            onLeave: function(retval) {
+                if (this.path && this.path.indexOf("/proc/") !== -1 &&
+                    this.path.indexOf("/maps") !== -1) {
+                    var fd = retval.toInt32();
+                    if (fd >= 0) mapsFds[fd] = true;
+                }
+            }
+        });
+    }
+    if (openatPtr) {
+        Interceptor.attach(openatPtr, {
+            onEnter: function(args) {
+                try { this.path = args[1].readCString(); } catch(e) { this.path = null; }
+            },
+            onLeave: function(retval) {
+                if (this.path && this.path.indexOf("/proc/") !== -1 &&
+                    this.path.indexOf("/maps") !== -1) {
+                    var fd = retval.toInt32();
+                    if (fd >= 0) mapsFds[fd] = true;
+                }
+            }
+        });
+    }
+
+    // Filter frida strings from /proc/self/maps reads
+    var readPtr = Module.findExportByName("libc.so", "read");
+    if (readPtr) {
+        Interceptor.attach(readPtr, {
+            onEnter: function(args) {
+                this.fd = args[0].toInt32();
+                this.buf = args[1];
+                this.isMaps = mapsFds[this.fd] || false;
+            },
+            onLeave: function(retval) {
+                if (!this.isMaps) return;
+                var len = retval.toInt32();
+                if (len <= 0) return;
+                try {
+                    var content = this.buf.readCString(len);
+                    if (content.indexOf("frida") !== -1 ||
+                        content.indexOf("gadget") !== -1 ||
+                        content.indexOf("gmain") !== -1 ||
+                        content.indexOf("linjector") !== -1) {
+                        var lines = content.split("\n");
+                        var filtered = [];
+                        for (var i = 0; i < lines.length; i++) {
+                            var line = lines[i].toLowerCase();
+                            if (line.indexOf("frida") === -1 &&
+                                line.indexOf("gadget") === -1 &&
+                                line.indexOf("gmain") === -1 &&
+                                line.indexOf("linjector") === -1) {
+                                filtered.push(lines[i]);
+                            }
+                        }
+                        var clean = filtered.join("\n");
+                        this.buf.writeUtf8String(clean);
+                        retval.replace(ptr(clean.length));
+                    }
+                } catch(e) {}
+            }
+        });
+    }
+
+    // Hide frida files from access() checks
+    var accessPtr = Module.findExportByName("libc.so", "access");
+    if (accessPtr) {
+        Interceptor.attach(accessPtr, {
+            onEnter: function(args) {
+                try {
+                    var path = args[0].readCString();
+                    if (path && (path.indexOf("frida") !== -1 ||
+                        path.indexOf("re.frida") !== -1)) {
+                        args[0] = Memory.allocUtf8String("/nonexistent_path_hide");
+                    }
+                } catch(e) {}
+            }
+        });
+    }
+
+    // Hide "frida" from strstr searches
+    var strstrPtr = Module.findExportByName("libc.so", "strstr");
+    if (strstrPtr) {
+        Interceptor.attach(strstrPtr, {
+            onEnter: function(args) {
+                try { this.needle = args[1].readCString(); } catch(e) { this.needle = null; }
+            },
+            onLeave: function(retval) {
+                if (this.needle && !retval.isNull()) {
+                    var n = this.needle.toLowerCase();
+                    if (n === "frida" || n === "gadget" || n === "gmain" ||
+                        n === "linjector" || n.indexOf("frida") !== -1) {
+                        retval.replace(ptr(0));
+                    }
+                }
+            }
+        });
+    }
+
+    // Block anti-cheat detection threads from guard module
+    var pthreadCreate = Module.findExportByName("libc.so", "pthread_create");
+    if (pthreadCreate) {
+        Interceptor.attach(pthreadCreate, {
+            onEnter: function(args) {
+                try {
+                    var funcAddr = args[2];
+                    var mod = Process.findModuleByAddress(funcAddr);
+                    if (mod && (mod.name.indexOf("guard") !== -1 ||
+                        mod.name.indexOf("Guard") !== -1)) {
+                        console.log("[JL] Blocked anti-cheat thread from: " + mod.name);
+                        args[2] = new NativeCallback(function() { return null; }, "pointer", ["pointer"]);
+                    }
+                } catch(e) {}
+            }
+        });
+    }
+
+    // Java layer anti-detection
+    if (Java.available) {
+        Java.perform(function() {
+            try {
+                var File = Java.use("java.io.File");
+                File.exists.implementation = function() {
+                    var path = this.getAbsolutePath();
+                    if (path.indexOf("frida") !== -1 || path.indexOf("re.frida") !== -1) {
+                        return false;
+                    }
+                    return this.exists();
+                };
+            } catch(e) {}
+
+            try {
+                var Socket = Java.use("java.net.Socket");
+                Socket.$init.overload("java.lang.String", "int").implementation = function(host, port) {
+                    if (port === 27042 || port === 27043) {
+                        console.log("[JL] Blocked frida port check: " + port);
+                        throw Java.use("java.net.ConnectException").$new("Connection refused");
+                    }
+                    return this.$init(host, port);
+                };
+            } catch(e) {}
+        });
+    }
+
+    console.log("[JL] Anti-Frida detection bypass installed");
+})();
+
 const CONFIG_PATH = "/data/local/tmp/jl_gilla_config.json";
 const CMD_PATH = "/data/local/tmp/jl_gilla_config_cmd.json";
 
