@@ -298,14 +298,14 @@ function attachOvrHooks(lib) {
         var nullStreak = 0;
         var savedRealMsg = null;
         var savedRealMsgList = [];
-        var fakeEntitlementSent = false;
+        var replayPhase = 0;
         var currentFakeType = 0;
         var isReplayingMsg = false;
 
         Interceptor.attach(popMsg, {
             onLeave: function(retval) {
                 if (!retval.isNull()) {
-                    if (savedRealMsgList.length < 3) {
+                    if (savedRealMsgList.length < 5) {
                         savedRealMsgList.push(retval.toString());
                         if (!savedRealMsg) savedRealMsg = ptr(retval.toString());
                         log("Saved real OVR message: " + retval + " (count: " + savedRealMsgList.length + ")");
@@ -315,34 +315,93 @@ function attachOvrHooks(lib) {
                 } else {
                     nullStreak++;
 
-                    // After 300 nulls, replay saved real message as entitlement
-                    if (nullStreak === 300 && !fakeEntitlementSent && savedRealMsg) {
+                    // Replay saved messages as different response types.
+                    // The game needs: entitlement, user info, access token.
+                    // Each replay uses the same valid real message structure
+                    // but we override GetType to return the expected type.
+                    if (nullStreak === 200 && replayPhase === 0 && savedRealMsg) {
                         currentFakeType = MSG_ENTITLEMENT;
                         isReplayingMsg = true;
                         retval.replace(savedRealMsg);
-                        fakeEntitlementSent = true;
-                        log("REPLAYED real msg as ENTITLEMENT (after " + nullStreak + " nulls)");
+                        replayPhase = 1;
+                        log("REPLAY #1: ENTITLEMENT (0x186b58b1) after " + nullStreak + " nulls");
                     }
-                    else if (nullStreak > 100 && nullStreak % 1000 === 0) {
-                        logv("ovr_PopMessage null streak: " + nullStreak + " (offline mode)");
+                    else if (nullStreak === 400 && replayPhase === 1 && savedRealMsg) {
+                        currentFakeType = MSG_USER_GET;
+                        isReplayingMsg = true;
+                        retval.replace(savedRealMsg);
+                        replayPhase = 2;
+                        log("REPLAY #2: USER_GET (0x06df8c2f) after " + nullStreak + " nulls");
+                    }
+                    else if (nullStreak === 600 && replayPhase === 2 && savedRealMsg) {
+                        currentFakeType = MSG_USER_TOKEN;
+                        isReplayingMsg = true;
+                        retval.replace(savedRealMsg);
+                        replayPhase = 3;
+                        log("REPLAY #3: USER_TOKEN (0x09a65b9e) after " + nullStreak + " nulls");
+                    }
+                    else if (nullStreak === 800 && replayPhase === 3 && savedRealMsg) {
+                        currentFakeType = MSG_PLATFORM_INIT;
+                        isReplayingMsg = true;
+                        retval.replace(savedRealMsg);
+                        replayPhase = 4;
+                        log("REPLAY #4: PLATFORM_INIT (0x1ad307b4) after " + nullStreak + " nulls");
+                    }
+                    else if (nullStreak > 100 && nullStreak % 2000 === 0) {
+                        logv("ovr_PopMessage null streak: " + nullStreak + " (phase " + replayPhase + ")");
                     }
                 }
             }
         });
 
-        log("Hooked ovr_PopMessage (REAL MSG REPLAY)");
+        log("Hooked ovr_PopMessage (MULTI-PHASE REPLAY)");
     }
 
-    // USER ID GETTER: return spoofed ID when offline returns 0
+    // USER ID GETTER: always return spoofed ID
     var userGetId = Module.findExportByName(lib.name, "ovr_User_GetID");
     if (userGetId) {
         Interceptor.attach(userGetId, {
             onLeave: function(retval) {
-                var id = retval.toInt32();
-                if (id === 0) {
-                    retval.replace(ptr(parseInt(CONFIG.SPOOF_USER_ID)));
-                    log("Spoofed user ID: " + CONFIG.SPOOF_USER_ID);
+                retval.replace(ptr(parseInt(CONFIG.SPOOF_USER_ID)));
+            }
+        });
+        log("ovr_User_GetID -> always " + CONFIG.SPOOF_USER_ID);
+    }
+
+    // USER HANDLE from message: return a non-null handle
+    var msgGetUser = Module.findExportByName(lib.name, "ovr_Message_GetUser");
+    if (msgGetUser) {
+        var fakeUserHandle = Memory.alloc(256);
+        Interceptor.attach(msgGetUser, {
+            onLeave: function(retval) {
+                if (retval.isNull()) {
+                    retval.replace(fakeUserHandle);
+                    log("Injected fake user handle from message");
                 }
+            }
+        });
+        log("Hooked ovr_Message_GetUser (fake handle)");
+    }
+
+    // LOGGED IN USER ID: direct getter
+    var getLoggedInUserId = Module.findExportByName(lib.name, "ovr_GetLoggedInUserID");
+    if (getLoggedInUserId) {
+        Interceptor.replace(getLoggedInUserId, new NativeCallback(function() {
+            return parseInt(CONFIG.SPOOF_USER_ID);
+        }, "uint64", []));
+        log("Replaced ovr_GetLoggedInUserID -> " + CONFIG.SPOOF_USER_ID);
+    }
+
+    // LOCALE: return en_US if null
+    var getLocale = Module.findExportByName(lib.name, "ovr_GetLoggedInUserLocale");
+    if (getLocale) {
+        var fakeLocale = Memory.allocUtf8String("en_US");
+        Interceptor.attach(getLocale, {
+            onLeave: function(retval) {
+                try {
+                    var s = retval.readCString();
+                    if (!s || s === "") retval.replace(fakeLocale);
+                } catch(e) { retval.replace(fakeLocale); }
             }
         });
     }
@@ -420,6 +479,7 @@ function hookMothershipOffline() {
         // Intercept HTTP errors to prevent crash from failed Mothership/Meta API calls
         try {
             var HttpConn = Java.use("java.net.HttpURLConnection");
+            var ConnectEx = Java.use("java.net.ConnectException");
             var origConnect = HttpConn.connect;
             origConnect.implementation = function() {
                 var url = this.getURL().toString();
@@ -429,14 +489,29 @@ function hookMothershipOffline() {
                     url.indexOf("graph.facebook.com") !== -1 ||
                     url.indexOf("platform.meta.com") !== -1) {
                     log("BLOCKED offline HTTP: " + url);
-                    return;
+                    throw ConnectEx.$new("Connection refused (offline bypass)");
                 }
                 return origConnect.call(this);
             };
-            log("HTTP connect interceptor (blocks OD/Meta API offline)");
+            log("HTTP connect interceptor (throws on OD/Meta API)");
         } catch(e) {
             logv("HttpURLConnection.connect hook failed: " + e);
         }
+
+        // Also intercept URL.openConnection to prevent hanging
+        try {
+            var URL = Java.use("java.net.URL");
+            URL.openConnection.overload().implementation = function() {
+                var urlStr = this.toString();
+                if (urlStr.indexOf("oriondrift.net") !== -1 ||
+                    urlStr.indexOf("graph.oculus.com") !== -1 ||
+                    urlStr.indexOf("platform.meta.com") !== -1) {
+                    log("BLOCKED openConnection: " + urlStr);
+                    throw Java.use("java.io.IOException").$new("Offline bypass: " + urlStr);
+                }
+                return this.openConnection();
+            };
+        } catch(e) {}
 
         // Suppress UnknownHostException for OD/Meta domains
         try {
