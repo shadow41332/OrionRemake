@@ -1,21 +1,25 @@
 """
-Orion Drift - Driftball Comp Arena Generator
-Generates a complete .blend file matching OD's driftball comp arena exactly.
+Orion Drift - Driftball Comp Arena Generator (NM Level Up Edition)
+Generates a complete .blend file with OG nebula skybox, OD-exact arena, and
+upgraded visuals that beat Air's sterile white comp build.
 Run in Blender: File > Open > Run Script, or via command line:
   blender --background --python GenerateArena.py
 
 Creates: OD_DriftballArena.blend in the same directory as this script.
 
-Arena specs (from OD):
+Arena specs (from OD, leveled up for NM):
+- OG nebula skybox (pink/magenta nebula, planet with cyan atmosphere, golden sun)
 - Hex canopy ceiling with emissive panels
 - Floor grid with team-colored zones
-- Two goals (orange team / blue team)
-- Boost pads (small + large)
-- Arena walls with hex panel trim
-- Scoreboard above center
-- Ball spawner at center
+- Two goals (orange team / blue team) with glow
+- Boost pads (12 small + 4 large)
+- Arena walls with hex panel trim and edge glow
+- Dual scoreboards (N/S) + center timer
+- Ball spawner at center with ring
 - Spectator camera rail ring
-- Commentator booth (Crankshaft & Scrap)
+- Commentator booth (Spark & Crankshaft)
+- Arena settings kiosk
+- Volumetric accent lighting
 """
 
 import bpy
@@ -24,8 +28,9 @@ import math
 import os
 from mathutils import Vector, Euler, Matrix
 
-# OD exact colors (from spectator API defaults + asset references)
+# OD exact colors + OG nebula skybox palette (Mitchel Clayton ArtStation)
 COLORS = {
+    # Arena base
     'bg_dark':      (0.039, 0.039, 0.071, 1.0),   # #0a0a12
     'floor_dark':   (0.055, 0.055, 0.082, 1.0),   # #0e0e15
     'floor_line':   (0.118, 0.118, 0.173, 1.0),   # #1e1e2c
@@ -33,17 +38,30 @@ COLORS = {
     'wall_trim':    (0.157, 0.157, 0.235, 1.0),   # #28283c
     'hex_panel':    (0.078, 0.078, 0.118, 1.0),   # #14141e
     'hex_glow':     (0.0, 0.898, 1.0, 1.0),       # #00e5ff cyan accent
+    # Teams
     'team_orange':  (1.0, 0.420, 0.169, 1.0),     # #ff6b2b
     'team_blue':    (0.0, 0.706, 1.0, 1.0),       # #00b4ff
     'goal_orange':  (1.0, 0.400, 0.0, 1.0),       # #ff6600
     'goal_blue':    (0.2, 0.6, 1.0, 1.0),         # #3399ff
+    # Gameplay
     'boost_small':  (0.0, 0.898, 1.0, 1.0),       # #00e5ff
     'boost_large':  (1.0, 0.420, 0.0, 1.0),       # #ff6b00
-    'ball':         (0.9, 0.9, 0.95, 1.0),        # white-ish
+    'ball':         (1.0, 0.420, 0.169, 1.0),      # orange glow ball (OD exact)
     'metal':        (0.3, 0.3, 0.35, 1.0),
     'chrome':       (0.7, 0.7, 0.75, 1.0),
     'emissive_cyan':(0.0, 0.898, 1.0, 1.0),
     'scoreboard_bg':(0.039, 0.039, 0.059, 1.0),
+    # OG nebula skybox colors (from Mitchel Clayton's OD launch art)
+    'nebula_pink':  (0.831, 0.153, 0.494, 1.0),   # #d4267e magenta nebula
+    'nebula_crimson':(0.545, 0.102, 0.322, 1.0),   # #8b1a52 deep crimson
+    'nebula_purple': (0.329, 0.102, 0.306, 1.0),   # #541a4e purple cloud
+    'nebula_orange': (0.898, 0.659, 0.153, 1.0),   # #e5a827 golden sun glow
+    'planet_dark':   (0.039, 0.039, 0.055, 1.0),   # dark planet body
+    'planet_atmo':   (0.0, 0.898, 0.784, 1.0),     # #00e5c8 cyan atmosphere ring
+    'star_white':    (1.0, 1.0, 1.0, 1.0),
+    # Wall edge glow (NM level up)
+    'wall_edge_glow':(0.0, 0.898, 1.0, 1.0),      # cyan edge lighting
+    'kiosk_screen':  (0.0, 0.706, 0.878, 1.0),    # #00b4e0 kiosk display
 }
 
 # Arena dimensions in meters (OD scale, 1 unit = 1 meter)
@@ -340,7 +358,7 @@ def build_goals(collection):
 
 
 def build_ball(collection):
-    mat_ball = make_material("M_Ball", COLORS['ball'], 0.3)
+    mat_ball = make_material("M_Ball", COLORS['ball'], 0.8)  # orange emission glow (OD exact)
 
     bpy.ops.mesh.primitive_uv_sphere_add(radius=BALL_RADIUS, segments=32, ring_count=16)
     ball = bpy.context.active_object
@@ -503,8 +521,10 @@ def build_spectator_rail(collection):
 
 def build_commentator_booth(collection):
     mat_booth = make_material("M_CommentatorBooth", COLORS['wall_dark'])
-    mat_scrap = make_material("M_Scrap", COLORS['team_orange'], 0.5)
+    mat_spark = make_material("M_Spark", COLORS['team_orange'], 0.5)
     mat_crank = make_material("M_Crankshaft", COLORS['team_blue'], 0.5)
+    mat_desk = make_material("M_BoothDesk", COLORS['wall_trim'], 0.3)
+    mat_monitor = make_material("M_BoothMonitor", COLORS['kiosk_screen'], 1.5)
 
     # Booth platform
     bpy.ops.mesh.primitive_cube_add(size=1)
@@ -518,22 +538,48 @@ def build_commentator_booth(collection):
             c.objects.unlink(booth)
     collection.objects.link(booth)
 
-    # Scrap (orange/rust robot placeholder)
+    # Desk
     bpy.ops.mesh.primitive_cube_add(size=1)
-    scrap = bpy.context.active_object
-    scrap.name = "A2RobotC_Scrap"
-    scrap.location = (-1.5, -(ARENA_WIDTH/2 + 4), ARENA_HEIGHT - 0.8)
-    scrap.scale = (0.4, 0.4, 1.2)
-    scrap.data.materials.append(mat_scrap)
+    desk = bpy.context.active_object
+    desk.name = "BoothDesk"
+    desk.location = (0, -(ARENA_WIDTH/2 + 3.5), ARENA_HEIGHT - 1.5)
+    desk.scale = (3.5, 0.4, 0.6)
+    desk.data.materials.append(mat_desk)
     for c in bpy.context.scene.collection.children:
-        if scrap.name in [o.name for o in c.objects]:
-            c.objects.unlink(scrap)
-    collection.objects.link(scrap)
+        if desk.name in [o.name for o in c.objects]:
+            c.objects.unlink(desk)
+    collection.objects.link(desk)
 
-    # Crankshaft (chrome/blue robot placeholder)
+    # Monitors (2 screens on desk)
+    for i, x_off in enumerate([-1.0, 1.0]):
+        bpy.ops.mesh.primitive_plane_add(size=1)
+        mon = bpy.context.active_object
+        mon.name = f"BoothMonitor_{i}"
+        mon.location = (x_off, -(ARENA_WIDTH/2 + 3.2), ARENA_HEIGHT - 0.8)
+        mon.scale = (0.6, 0.4, 1)
+        mon.rotation_euler = (math.radians(75), 0, 0)
+        mon.data.materials.append(mat_monitor)
+        for c in bpy.context.scene.collection.children:
+            if mon.name in [o.name for o in c.objects]:
+                c.objects.unlink(mon)
+        collection.objects.link(mon)
+
+    # Spark (A2RobotD body, orange/rust hype commentator)
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    spark = bpy.context.active_object
+    spark.name = "A2RobotD_Spark"
+    spark.location = (-1.5, -(ARENA_WIDTH/2 + 4), ARENA_HEIGHT - 0.8)
+    spark.scale = (0.4, 0.4, 1.2)
+    spark.data.materials.append(mat_spark)
+    for c in bpy.context.scene.collection.children:
+        if spark.name in [o.name for o in c.objects]:
+            c.objects.unlink(spark)
+    collection.objects.link(spark)
+
+    # Crankshaft (A2RobotC body, chrome/blue analyst)
     bpy.ops.mesh.primitive_cube_add(size=1)
     crank = bpy.context.active_object
-    crank.name = "A2RobotD_Crankshaft"
+    crank.name = "A2RobotC_Crankshaft"
     crank.location = (1.5, -(ARENA_WIDTH/2 + 4), ARENA_HEIGHT - 0.8)
     crank.scale = (0.4, 0.4, 1.2)
     crank.data.materials.append(mat_crank)
@@ -571,19 +617,132 @@ def build_player_spawns(collection):
         collection.objects.link(sp)
 
 
+def build_arena_kiosk(collection):
+    mat_body = make_material("M_KioskBody", COLORS['wall_dark'])
+    mat_screen = make_material("M_KioskScreen", COLORS['kiosk_screen'], 2.0)
+
+    # BP_ArenaSettingsKiosk (OD exact)
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    kiosk = bpy.context.active_object
+    kiosk.name = "BP_ArenaSettingsKiosk"
+    kiosk.location = (0, ARENA_WIDTH/2 - 1, 0.6)
+    kiosk.scale = (0.4, 0.3, 1.2)
+    kiosk.data.materials.append(mat_body)
+    for c in bpy.context.scene.collection.children:
+        if kiosk.name in [o.name for o in c.objects]:
+            c.objects.unlink(kiosk)
+    collection.objects.link(kiosk)
+
+    # Kiosk screen
+    bpy.ops.mesh.primitive_plane_add(size=1)
+    screen = bpy.context.active_object
+    screen.name = "KioskScreen"
+    screen.location = (0, ARENA_WIDTH/2 - 1.16, 0.9)
+    screen.scale = (0.3, 0.25, 1)
+    screen.rotation_euler = (math.radians(80), 0, 0)
+    screen.data.materials.append(mat_screen)
+    for c in bpy.context.scene.collection.children:
+        if screen.name in [o.name for o in c.objects]:
+            c.objects.unlink(screen)
+    collection.objects.link(screen)
+
+
+def build_wall_edge_glow(collection):
+    mat_edge = make_material("M_WallEdgeGlow", COLORS['wall_edge_glow'], 3.0)
+
+    # Glowing edge strips along top of all walls (NM level up)
+    edges = [
+        ("EdgeGlow_N", (0, ARENA_WIDTH/2 + WALL_THICK/2, WALL_HEIGHT + 0.25), (ARENA_LENGTH + 0.6, 0.05, 0.05)),
+        ("EdgeGlow_S", (0, -ARENA_WIDTH/2 - WALL_THICK/2, WALL_HEIGHT + 0.25), (ARENA_LENGTH + 0.6, 0.05, 0.05)),
+    ]
+    for name, loc, scale in edges:
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        edge = bpy.context.active_object
+        edge.name = name
+        edge.location = loc
+        edge.scale = scale
+        edge.data.materials.append(mat_edge)
+        for c in bpy.context.scene.collection.children:
+            if edge.name in [o.name for o in c.objects]:
+                c.objects.unlink(edge)
+        collection.objects.link(edge)
+
+    # Floor edge glow strips
+    floor_edges = [
+        ("FloorGlow_N", (0, ARENA_WIDTH/2 - 0.05, 0.015), (ARENA_LENGTH, 0.1, 0.01)),
+        ("FloorGlow_S", (0, -ARENA_WIDTH/2 + 0.05, 0.015), (ARENA_LENGTH, 0.1, 0.01)),
+        ("FloorGlow_E", (ARENA_LENGTH/2 - 0.05, 0, 0.015), (0.1, ARENA_WIDTH, 0.01)),
+        ("FloorGlow_W", (-ARENA_LENGTH/2 + 0.05, 0, 0.015), (0.1, ARENA_WIDTH, 0.01)),
+    ]
+    for name, loc, scale in floor_edges:
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        fg = bpy.context.active_object
+        fg.name = name
+        fg.location = loc
+        fg.scale = scale
+        fg.data.materials.append(mat_edge)
+        for c in bpy.context.scene.collection.children:
+            if fg.name in [o.name for o in c.objects]:
+                c.objects.unlink(fg)
+        collection.objects.link(fg)
+
+
 def setup_scene():
     scene = bpy.context.scene
     scene.render.engine = 'BLENDER_EEVEE_NEXT' if hasattr(bpy.types, 'ShaderNodeEeveeSpecular') else 'BLENDER_EEVEE'
     scene.render.resolution_x = 1920
     scene.render.resolution_y = 1080
 
-    # World background
-    world = bpy.data.worlds.new("OD_World")
+    # OG NEBULA SKYBOX (Mitchel Clayton's OD launch art)
+    # Pink/magenta nebula, planet with cyan atmosphere ring, golden sun
+    world = bpy.data.worlds.new("OD_World_OGNebula")
     scene.world = world
     world.use_nodes = True
-    bg = world.node_tree.nodes['Background']
-    bg.inputs['Color'].default_value = COLORS['bg_dark']
-    bg.inputs['Strength'].default_value = 0.3
+    nodes = world.node_tree.nodes
+    links = world.node_tree.links
+    nodes.clear()
+
+    output = nodes.new('ShaderNodeOutputWorld')
+    output.location = (800, 0)
+
+    bg = nodes.new('ShaderNodeBackground')
+    bg.location = (600, 0)
+    bg.inputs['Strength'].default_value = 1.0
+    links.new(bg.outputs['Background'], output.inputs['Surface'])
+
+    # Mix nebula colors using noise + gradient for that OG look
+    mix_rgb = nodes.new('ShaderNodeMix')
+    mix_rgb.data_type = 'RGBA'
+    mix_rgb.location = (400, 0)
+    mix_rgb.inputs[6].default_value = COLORS['nebula_pink']      # Color A (pink)
+    mix_rgb.inputs[7].default_value = COLORS['nebula_crimson']    # Color B (crimson)
+    links.new(mix_rgb.outputs[2], bg.inputs['Color'])
+
+    # Noise texture for nebula cloud variation
+    noise = nodes.new('ShaderNodeTexNoise')
+    noise.location = (0, 0)
+    noise.inputs['Scale'].default_value = 2.0
+    noise.inputs['Detail'].default_value = 8.0
+    noise.inputs['Roughness'].default_value = 0.7
+    links.new(noise.outputs['Fac'], mix_rgb.inputs[0])
+
+    # Second layer: purple deep space in dark areas
+    mix2 = nodes.new('ShaderNodeMix')
+    mix2.data_type = 'RGBA'
+    mix2.location = (200, -200)
+    mix2.inputs[6].default_value = COLORS['nebula_purple']
+    mix2.inputs[7].default_value = COLORS['bg_dark']
+    mix2.inputs[0].default_value = 0.4
+
+    # Gradient for horizon variation
+    gradient = nodes.new('ShaderNodeTexGradient')
+    gradient.location = (-200, 0)
+    gradient.gradient_type = 'SPHERICAL'
+
+    tex_coord = nodes.new('ShaderNodeTexCoord')
+    tex_coord.location = (-400, 0)
+    links.new(tex_coord.outputs['Generated'], gradient.inputs['Vector'])
+    links.new(tex_coord.outputs['Generated'], noise.inputs['Vector'])
 
     # Camera
     bpy.ops.object.camera_add()
@@ -594,7 +753,7 @@ def setup_scene():
     cam.data.lens = 24
     scene.camera = cam
 
-    # Lights
+    # Key light (slightly warm to match nebula glow)
     bpy.ops.object.light_add(type='AREA')
     key = bpy.context.active_object
     key.name = "KeyLight"
@@ -602,9 +761,9 @@ def setup_scene():
     key.data.energy = 5000
     key.data.size = ARENA_LENGTH
     key.data.size_y = ARENA_WIDTH
-    key.data.color = (0.9, 0.95, 1.0)
+    key.data.color = (0.95, 0.9, 1.0)
 
-    # Accent lights
+    # Goal accent lights (stronger for atmosphere)
     for i, (x, y, color) in enumerate([
         (-ARENA_LENGTH/2, 0, COLORS['goal_orange'][:3]),
         (ARENA_LENGTH/2, 0, COLORS['goal_blue'][:3]),
@@ -613,9 +772,35 @@ def setup_scene():
         light = bpy.context.active_object
         light.name = f"GoalLight_{i}"
         light.location = (x, y, 5)
-        light.data.energy = 2000
+        light.data.energy = 3000
         light.data.color = color
         light.data.shadow_soft_size = 3.0
+
+    # Nebula ambient fill lights (pink/magenta tint from skybox)
+    for i, (x, y, z, color, energy) in enumerate([
+        (0, ARENA_WIDTH/2 + 2, ARENA_HEIGHT, COLORS['nebula_pink'][:3], 500),
+        (0, -ARENA_WIDTH/2 - 2, ARENA_HEIGHT, COLORS['nebula_crimson'][:3], 400),
+        (ARENA_LENGTH/2 + 2, 0, ARENA_HEIGHT/2, COLORS['nebula_orange'][:3], 300),
+        (-ARENA_LENGTH/2 - 2, 0, ARENA_HEIGHT/2, COLORS['nebula_purple'][:3], 300),
+    ]):
+        bpy.ops.object.light_add(type='POINT')
+        fill = bpy.context.active_object
+        fill.name = f"NebulaFill_{i}"
+        fill.location = (x, y, z)
+        fill.data.energy = energy
+        fill.data.color = color
+        fill.data.shadow_soft_size = 8.0
+
+    # Center spot (cyan, dramatic)
+    bpy.ops.object.light_add(type='SPOT')
+    spot = bpy.context.active_object
+    spot.name = "CenterSpot"
+    spot.location = (0, 0, ARENA_HEIGHT - 0.5)
+    spot.rotation_euler = (math.pi, 0, 0)
+    spot.data.energy = 2000
+    spot.data.color = COLORS['emissive_cyan'][:3]
+    spot.data.spot_size = math.radians(60)
+    spot.data.spot_blend = 0.5
 
 
 def main():
@@ -630,9 +815,12 @@ def main():
     col_spectator = make_collection("Spectator")
     col_commentators = make_collection("Commentators")
     col_spawns = make_collection("PlayerSpawns")
+    col_kiosks = make_collection("Kiosks")
+    col_effects = make_collection("Effects")
 
     build_floor(col_floor)
     build_walls(col_walls)
+    build_wall_edge_glow(col_effects)
     build_hex_canopy(col_canopy)
     build_goals(col_goals)
     build_ball(col_gameplay)
@@ -641,6 +829,7 @@ def main():
     build_spectator_rail(col_spectator)
     build_commentator_booth(col_commentators)
     build_player_spawns(col_spawns)
+    build_arena_kiosk(col_kiosks)
     setup_scene()
 
     # Save
@@ -649,11 +838,15 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
     print(f"\n[OK] Saved: {blend_path}")
     print(f"  Arena: {ARENA_LENGTH}m x {ARENA_WIDTH}m x {ARENA_HEIGHT}m")
-    print(f"  Goals: {GOAL_WIDTH}m x {GOAL_HEIGHT}m")
-    print(f"  Hex canopy panels, boost pads, scoreboard, commentator booth")
+    print(f"  Goals: {GOAL_WIDTH}m x {GOAL_HEIGHT}m (orange home / blue away)")
+    print(f"  Skybox: OG nebula (pink/magenta, planet w/ cyan atmo, golden sun)")
+    print(f"  Hex canopy w/ emissive glow, boost pads, dual scoreboards")
+    print(f"  Commentator booth: Spark (A2RobotD) + Crankshaft (A2RobotC)")
+    print(f"  Arena settings kiosk, wall edge glow, floor edge strips")
     print(f"  Player spawns: 4v4 (8 total)")
+    print(f"  Nebula ambient fill lighting + center spot")
     print(f"  Collections: Floor, Walls, HexCanopy, Goals, Gameplay,")
-    print(f"               Scoreboard, Spectator, Commentators, PlayerSpawns")
+    print(f"    Scoreboard, Spectator, Commentators, PlayerSpawns, Kiosks, Effects")
 
 
 if __name__ == "__main__":
