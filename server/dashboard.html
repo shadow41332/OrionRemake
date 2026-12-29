@@ -124,6 +124,11 @@ input:focus,select:focus{border-color:var(--accent)}
 .user-row .u-name{font-weight:600;font-size:.85rem;flex:1}
 .user-row .u-role{font-size:.65rem;font-weight:700;padding:2px 6px;border-radius:3px;text-transform:uppercase}
 .user-row .u-rating{font-size:.8rem;color:var(--text2)}
+.user-row .u-rank{font-size:.75rem;font-weight:700;letter-spacing:.5px}
+.user-row .u-meta{font-size:.65rem;color:var(--text2);font-family:monospace;background:var(--bg3);padding:1px 5px;border-radius:3px}
+.user-row .u-cosm{font-size:.75rem;color:var(--text2)}
+.u-dev-tag{font-size:.55rem;font-weight:800;color:var(--gold);background:rgba(255,215,0,0.15);padding:1px 4px;border-radius:2px;margin-left:4px;vertical-align:middle}
+.btn-give{background:var(--accent)!important;color:#fff!important}
 .user-row .u-dft{font-size:.8rem;color:var(--gold)}
 .user-row .u-actions{display:flex;gap:4px;flex-shrink:0}
 .btn-sm{padding:4px 8px;font-size:.65rem;font-weight:700;border:none;border-radius:4px;text-transform:uppercase;letter-spacing:.3px;transition:all .15s}
@@ -660,17 +665,25 @@ function renderAdminUsers() {
     const online = p.online !== false;
     const roleColors = { admin: 'background:var(--red);color:#fff', dev: 'background:var(--accent);color:#fff', mod: 'background:var(--green);color:#fff', player: 'background:var(--bg4);color:var(--text2)' };
     const nameColor = p.name_color && p.name_color !== 'default' ? getColorHex(p.name_color) : '#e2e8f0';
+    const rankColors = { Dirt: '#C4956A', Stone: '#B0B8C4', Shine: '#E8C840', Elite: '#6ECFCF', Legend: '#9B6DBF', 'All Star': '#E0607E' };
+    const rankColor = rankColors[p.rank] || '#888';
+    const metaTag = p.meta_id ? `<span class="u-meta" title="Meta ID: ${p.meta_id}">${p.meta_id.slice(0,6)}...</span>` : '';
+    const devTag = p.is_dev_account ? '<span class="u-dev-tag">DEV</span>' : '';
     return `<div class="user-row">
       <div class="u-status ${online ? 'online' : 'offline'}"></div>
-      <div class="u-name" style="color:${nameColor}">${esc(name)}</div>
+      <div class="u-name" style="color:${nameColor}">${esc(name)} ${devTag}</div>
+      ${metaTag}
+      <div class="u-rank" style="color:${rankColor}">${p.rank || 'Dirt'} ${p.rank_division || ''}</div>
       <div class="u-role" style="${roleColors[role] || roleColors.player}">${role}</div>
       <div class="u-rating">${p.rating || 1000} ELO</div>
       <div class="u-dft">${p.driftium || 0} DFT</div>
+      <div class="u-cosm">${p.cosmetics_owned || 0} items</div>
       <div class="u-actions">
         <button class="btn-sm btn-mute" onclick="adminAction('mute','${p.player_id}','${esc(name)}')">MUTE</button>
         <button class="btn-sm btn-kick" onclick="adminAction('kick','${p.player_id}','${esc(name)}')">KICK</button>
         <button class="btn-sm btn-ban" onclick="adminAction('ban','${p.player_id}','${esc(name)}')">BAN</button>
         <button class="btn-sm btn-reward" onclick="adminAction('reward','${p.player_id}','${esc(name)}')">DFT</button>
+        <button class="btn-sm btn-give" onclick="adminAction('give','${p.player_id}','${esc(name)}')">GIVE</button>
         <button class="btn-sm btn-tag" onclick="adminAction('color','${p.player_id}','${esc(name)}')">TAG</button>
         <button class="btn-sm btn-role" onclick="adminAction('role','${p.player_id}','${esc(name)}')">ROLE</button>
         <button class="btn-sm btn-cosm" onclick="adminAction('allcosm','${p.player_id}','${esc(name)}')">ALL</button>
@@ -769,9 +782,12 @@ function adminAction(action, pid, name) {
       <option value="player">Player</option><option value="mod">Moderator</option>
       <option value="dev">Developer</option><option value="admin">Admin</option>
     </select>`;
+  } else if (action === 'give') {
+    t.textContent = 'Give Cosmetic to ' + name;
+    b.innerHTML = `<label>Cosmetic ID</label><input id="m-cosm-id" placeholder="e.g. WearableHelmetFaceFace"><p style="color:var(--text2);font-size:.75rem;margin-top:8px">Or give a category:</p><select id="m-cosm-cat"><option value="">-- Pick category --</option><option value="all">ALL COSMETICS</option><option value="faceFace">All FaceFace items</option><option value="Face">All Face items</option><option value="Helmet">All Helmets</option><option value="Chassis">All Chassis</option><option value="Eyes">All Eyes</option><option value="Pattern">All Patterns</option><option value="Antenna">All Antennas</option><option value="Wearable">All Wearables</option><option value="Badge">All Badges</option></select>`;
   } else if (action === 'allcosm') {
     t.textContent = 'Give ALL Cosmetics to ' + name + '?';
-    b.innerHTML = `<p style="color:var(--text2);font-size:.85rem">This will give all 1,201 cosmetics to this player for free.</p>`;
+    b.innerHTML = `<p style="color:var(--text2);font-size:.85rem">This will give every cosmetic to this player for free.</p>`;
   }
   document.getElementById('modal').classList.add('show');
 }
@@ -835,6 +851,23 @@ async function confirmModal() {
       r = await api('POST', '/admin/set_nametag', { player_id: pid, color: gv('m-color') }, true);
     } else if (modalAction === 'role') {
       r = await api('POST', '/admin/set_role', { player_id: pid, role: gv('m-role') }, true);
+    } else if (modalAction === 'give') {
+      const cosmId = gv('m-cosm-id');
+      const cat = gv('m-cosm-cat');
+      if (cat === 'all') {
+        r = await api('POST', '/dev/panel', { action: 'give_all_cosmetics', target_player_id: pid }, true);
+      } else if (cat === 'faceFace') {
+        for (const ff of ['BadgeFaceFace','WearableAntennaFaceFace','WearableAntennaJackOFaceFace','EyesBlinkFaceFace','WearableHelmetFaceFace','PatternFaceFaceHearts','ColorPresetFaceFaceHearts']) {
+          await api('POST', '/dev/panel', { action: 'give_cosmetic', target_player_id: pid, item_id: ff }, true);
+        }
+        r = { success: true };
+      } else if (cat) {
+        r = await api('POST', '/dev/panel', { action: 'give_category', target_player_id: pid, category: cat }, true);
+      } else if (cosmId) {
+        r = await api('POST', '/dev/panel', { action: 'give_cosmetic', target_player_id: pid, item_id: cosmId }, true);
+      } else {
+        toast('Pick a cosmetic or category', 'error'); closeModal(); return;
+      }
     } else if (modalAction === 'allcosm') {
       r = await api('POST', '/dev/panel', { action: 'give_all_cosmetics', target_player_id: pid }, true);
     } else if (modalAction === 'give-cosmetic') {

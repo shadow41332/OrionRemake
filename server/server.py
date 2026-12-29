@@ -798,16 +798,25 @@ class Handler(BaseHTTPRequestHandler):
             player_list = []
             online_tokens = set(sessions.values())
             for pid, p in players.items():
+                tier = get_rank_tier(p.get("rating", 1000))
                 player_list.append({
                     "player_id": pid,
                     "display_name": p.get("display_name", "Unknown"),
                     "username": p.get("username", ""),
+                    "meta_id": p.get("meta_id", ""),
                     "rating": p.get("rating", 1000),
+                    "rank": tier["name"],
+                    "rank_division": get_rank_division(p.get("rating", 1000)),
                     "wins": p.get("wins", 0),
                     "losses": p.get("losses", 0),
+                    "goals": p.get("goals", 0),
+                    "assists": p.get("assists", 0),
                     "driftium": p.get("currency", 1000),
+                    "cosmetics_owned": len(p.get("owned_cosmetics", [])),
                     "role": p.get("role", "player"),
                     "name_color": p.get("name_color", "default"),
+                    "is_dev_account": p.get("is_dev_account", False),
+                    "show_rank": p.get("show_rank", True),
                     "online": pid in online_tokens,
                     "region": p.get("region", "NA"),
                 })
@@ -1439,6 +1448,25 @@ class Handler(BaseHTTPRequestHandler):
                     target["owned_cosmetics"] = [c["item_id"] for c in ALL_COSMETICS]
                 log_audit("dev_give_all_cosmetics", p["display_name"], target["display_name"], f"All {len(ALL_COSMETICS)}")
                 self._send(200, {"success": True, "to": target["display_name"], "total": len(ALL_COSMETICS)})
+
+            elif action == "give_category":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                category = body.get("category", "")
+                cat_items = [c["item_id"] for c in ALL_COSMETICS if c["category"] == category]
+                if not cat_items:
+                    self._send(404, {"error": f"no items in category: {category}"})
+                    return
+                with lock:
+                    owned = target.setdefault("owned_cosmetics", [])
+                    added = 0
+                    for item_id in cat_items:
+                        if item_id not in owned:
+                            owned.append(item_id)
+                            added += 1
+                log_audit("dev_give_category", p["display_name"], target["display_name"], f"{category}: +{added} items")
+                self._send(200, {"success": True, "to": target["display_name"], "category": category, "added": added, "total_in_cat": len(cat_items)})
 
             elif action == "give_goal_fx":
                 if not target:
