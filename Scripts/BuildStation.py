@@ -58,20 +58,35 @@ def build_welcome():
 # 3. CUSTOMIZATION KIOSKS - Head, Shoulder, Heartcore, Back, Arms, Color
 # ===========================================================================
 def build_customization_kiosks():
-    log("--- Section 3: Customization Kiosks ---")
+    log("--- Section 3: Customization Kiosks (OD-exact) ---")
 
     kiosk_radius = 800
     import math
 
+    # OD uses BP_SharedCustomizationKiosk for all cosmetic categories
+    # Cosmetic mesh metadata from DT_CosmeticMeshMetaData
+    # Color system uses ReplayCosmeticMaterialMetadata: baseColor, maskColor1-3, maskAtlasUVOffsets, logoAtlasUVOffsets
     categories = [
-        {"name": "Head",         "items": ["Helmet_Default", "Helmet_Viper", "Helmet_Nova", "Helmet_Crux", "Helmet_Dusk"]},
-        {"name": "Shoulder",     "items": ["Shoulder_Default", "Shoulder_Plated", "Shoulder_Spike", "Shoulder_Drift"]},
-        {"name": "Heartcore",    "items": ["Heartcore_Default", "Heartcore_Prism", "Heartcore_Blaze", "Heartcore_Void"]},
-        {"name": "Back",         "items": ["Back_Default", "Back_Jetpack", "Back_Cape", "Back_Thrusters"]},
-        {"name": "Arms",         "items": ["Arms_Default", "Arms_Gauntlet", "Arms_Sleek", "Arms_Heavy"]},
-        {"name": "Color",        "items": ["Palette_Primary", "Palette_Secondary", "Palette_Accent", "Palette_Mask1", "Palette_Mask2", "Palette_Mask3"]},
-        {"name": "GoalExplosion","items": ["GE_Kapow", "GE_Mainframe", "GE_Medusae", "GE_Crystal", "GE_Void"]},
+        {"name": "Head",         "bp": "BP_SharedCustomizationKiosk",
+         "items": ["SM_COS_CrankshaftHelmetA", "SM_COS_SparkHelmetA", "COS_SM_Aristobot", "Helmet_Default"]},
+        {"name": "Chest",        "bp": "BP_SharedCustomizationKiosk",
+         "items": ["SM_COS_CrankshaftChestA", "SM_COS_SparkChestA", "Chest_Default"]},
+        {"name": "Shoulder",     "bp": "BP_SharedCustomizationKiosk",
+         "items": ["SM_COS_CrankshaftShoulderPadA", "SM_COS_SparkShoulderPadA", "Shoulder_Default"]},
+        {"name": "Forearm",      "bp": "BP_SharedCustomizationKiosk",
+         "items": ["SM_COS_CrankshaftForearmA", "SM_COS_SparkForearmA", "Forearm_Default"]},
+        {"name": "Color",        "bp": "BP_SharedCustomizationKiosk",
+         "items": ["baseColor", "maskColor1", "maskColor2", "maskColor3", "14Color_Spookitty", "14Fade"]},
+        {"name": "GoalExplosion","bp": "BP_SharedCustomizationKiosk",
+         "items": ["BP_VFX_TackleBallGoal01a", "GE_Kapow", "GE_Mainframe", "GE_Medusae"]},
+        {"name": "Pattern",      "bp": "BP_SharedCustomizationKiosk",
+         "items": ["T_Thumbnail_PatternFlux", "T_Thumbnail_PatternSparkle", "T_Thumbnail_PatternSparkleEmissive"]},
     ]
+
+    # Place main customization kiosk and cosmetic preview renderer
+    preview_renderer = ELL.spawn_actor_from_class(unreal.StaticMeshActor, V(0, 0, 0))
+    preview_renderer.set_actor_label("BP_PlayerRenderer_CosmeticPreview")
+    preview_renderer.tags = ["OD: BP_PlayerRenderer_CosmeticPreview. Central 3D mannequin showing current loadout. Rotates, responds to VR hand interaction"]
 
     for i, cat in enumerate(categories):
         angle = (2 * math.pi / len(categories)) * i
@@ -79,24 +94,24 @@ def build_customization_kiosks():
         y = kiosk_radius * math.sin(angle)
 
         kiosk = ELL.spawn_actor_from_class(unreal.StaticMeshActor, V(x, y, 0))
-        kiosk.set_actor_label(f"Kiosk_{cat['name']}")
+        kiosk.set_actor_label(f"{cat['bp']}_{cat['name']}")
         kiosk.set_actor_scale3d(V(2, 2, 3))
-        kiosk.tags = [f"Customization kiosk: {cat['name']}", f"Items: {','.join(cat['items'])}"]
+        kiosk.tags = [f"OD: {cat['bp']} for {cat['name']} category", f"Items: {','.join(cat['items'])}"]
 
         label = ELL.spawn_actor_from_class(unreal.StaticMeshActor, V(x, y, 320))
         label.set_actor_label(f"KioskLabel_{cat['name']}")
-        label.tags = [f"Hologram label: {cat['name'].upper()}", "Excluded font, category icon"]
+        label.tags = [f"Hologram label: {cat['name'].upper()}", "Orbitron font, category icon"]
 
         preview = ELL.spawn_actor_from_class(unreal.StaticMeshActor, V(x, y, 180))
         preview.set_actor_label(f"KioskPreview_{cat['name']}")
-        preview.tags = ["3D preview mannequin showing equipped item", "Rotates slowly, VR hand interact to browse"]
+        preview.tags = ["3D preview: DT_CosmeticMeshMetaData lookup, shows equipped item on mannequin"]
 
         pad = ELL.spawn_actor_from_class(unreal.StaticMeshActor, V(x, y, -40))
         pad.set_actor_label(f"KioskPad_{cat['name']}")
         pad.set_actor_scale3d(V(4, 4, 0.5))
-        pad.tags = ["Floor pad with category color glow"]
+        pad.tags = ["Floor pad with category color glow, hex grid pattern"]
 
-    log(f"  Placed {len(categories)} kiosks with labels, previews, and pads ({len(categories) * 4} actors)")
+    log(f"  Placed {len(categories)} kiosks + cosmetic preview renderer ({len(categories) * 4 + 1} actors)")
 
 # ===========================================================================
 # 4. ORION ARRAY BROWSER - Terminal panel for browsing loadouts
@@ -148,14 +163,26 @@ def build_queue_terminal():
     log("--- Section 6: Queue Terminal ---")
 
     queue_elements = [
-        {"name": "Queue_Terminal",        "pos": V(-400, 600, 0),   "scale": V(3, 0.5, 4), "note": "Matchmaking terminal, NM branded"},
-        {"name": "Queue_Screen",          "pos": V(-400, 605, 160), "scale": V(2.5, 0.1, 3), "note": "UMG screen: queue status, player count, region"},
-        {"name": "Queue_RankedButton",    "pos": V(-350, 605, 250), "note": "RANKED queue button, shows current rank tier"},
-        {"name": "Queue_CasualButton",    "pos": V(-350, 605, 180), "note": "CASUAL queue button"},
-        {"name": "Queue_PrivateButton",   "pos": V(-350, 605, 110), "note": "PRIVATE match button, enter room code"},
-        {"name": "Queue_RegionDisplay",   "pos": V(-400, 605, 350), "note": "Region selector: NA / EU / ASIA"},
-        {"name": "Queue_PlayerCount",     "pos": V(-400, 605, 380), "note": "Live player count display"},
-        {"name": "Queue_FloorPad",        "pos": V(-400, 600, -40), "scale": V(5, 5, 0.5), "note": "Floor pad, pulses when in queue"},
+        {"name": "BP_DriftballMatchmaker_Kiosk", "pos": V(-400, 600, 0),  "scale": V(3, 0.5, 4),
+         "note": "OD: BP_DriftballMatchmaker_Kiosk. Main matchmaking terminal for Driftball comp"},
+        {"name": "Queue_Screen",          "pos": V(-400, 605, 160), "scale": V(2.5, 0.1, 3),
+         "note": "UMG screen: queue status, player count, region, estimated wait time"},
+        {"name": "Queue_RankedButton",    "pos": V(-350, 605, 250),
+         "note": "RANKED queue button, shows current rank tier and MMR"},
+        {"name": "Queue_CasualButton",    "pos": V(-350, 605, 180),
+         "note": "CASUAL queue button"},
+        {"name": "Queue_PrivateButton",   "pos": V(-350, 605, 110),
+         "note": "PRIVATE match button, enter room code"},
+        {"name": "Queue_RegionDisplay",   "pos": V(-400, 605, 350),
+         "note": "Region selector: NA / EU / ASIA. Uses api.oriondrift.net /v1/fleets"},
+        {"name": "Queue_PlayerCount",     "pos": V(-400, 605, 380),
+         "note": "Live player count display"},
+        {"name": "Queue_FloorPad",        "pos": V(-400, 600, -40), "scale": V(5, 5, 0.5),
+         "note": "Floor pad, pulses when in queue, team color when match found"},
+        {"name": "BP_SettingsAndSafetyKiosk", "pos": V(-500, 700, 0), "scale": V(2, 0.5, 3),
+         "note": "OD: BP_SettingsAndSafetyKiosk. Settings and safety/moderation panel near queue"},
+        {"name": "BP_Station_Nameplate",  "pos": V(-400, 600, 400),
+         "note": "OD: BP_Station_Nameplate. Player nameplate display above kiosk"},
     ]
 
     for elem in queue_elements:
@@ -219,17 +246,31 @@ def build_leaderboard():
 # 9. SHOP / DRIFTIUM STORE - Cosmetics storefront
 # ===========================================================================
 def build_shop():
-    log("--- Section 9: Driftium Shop ---")
+    log("--- Section 9: Sparks Supplies (OD Shop) ---")
 
     shop_elements = [
-        {"name": "Shop_Storefront",       "pos": V(-800, 0, 0),    "scale": V(4, 0.5, 5), "note": "Driftium shop storefront panel"},
-        {"name": "Shop_Screen",           "pos": V(-800, 5, 160),  "scale": V(3.5, 0.1, 4), "note": "UMG shop screen: featured items, daily rotation"},
-        {"name": "Shop_Title",            "pos": V(-800, 5, 420),  "note": "DRIFTIUM SHOP header, currency icon"},
-        {"name": "Shop_FeaturedSlot1",    "pos": V(-900, 5, 280),  "note": "Featured item slot 1, 3D preview"},
-        {"name": "Shop_FeaturedSlot2",    "pos": V(-700, 5, 280),  "note": "Featured item slot 2, 3D preview"},
-        {"name": "Shop_DailyRotation",    "pos": V(-800, 5, 100),  "note": "Daily rotation row: 4 items cycling every 24h"},
-        {"name": "Shop_BalanceDisplay",   "pos": V(-800, 5, 450),  "note": "Your Driftium balance display"},
-        {"name": "Shop_FloorPad",         "pos": V(-800, 0, -40),  "scale": V(6, 4, 0.5), "note": "Shop floor pad with Driftium accent color"},
+        {"name": "BP_SharedIAPKiosk",         "pos": V(-800, 0, 0),    "scale": V(4, 0.5, 5),
+         "note": "SPARKS SUPPLIES main IAP kiosk (OD: BP_SharedIAPKiosk). Driftium shop storefront"},
+        {"name": "SparksSupplies_Logo",       "pos": V(-800, 5, 420),
+         "note": "SM_TKB_SparkySuppliesLogo: shop logo sign. T_SparksSupplies_Logo texture, MI_SHP_SparkysSuppliesLogo material"},
+        {"name": "SparksSupplies_LogoAnim",   "pos": V(-800, 5, 450),
+         "note": "SM_TKB_SparkySuppliesLogo_Animated2: animated logo, spins/glows. MI_CLB_SparkysSuppliesLogo_Annimated1, MI_TKB_SparkysSuppliesLogo_Annimated materials"},
+        {"name": "BP_SharedIAPBundleKiosk",   "pos": V(-900, 0, 0),    "scale": V(3, 0.5, 4),
+         "note": "Bundle kiosk (OD: BP_SharedIAPBundleKiosk). Shows discounted bundles"},
+        {"name": "BP_SharedATMKiosk",         "pos": V(-700, 0, 0),    "scale": V(2, 0.5, 3),
+         "note": "ATM kiosk for Driftium purchase (OD: BP_SharedATMKiosk). Also BP_SharedATMKiosk_Hypercubes variant"},
+        {"name": "BP_TrialItemKiosk",         "pos": V(-600, 100, 0),  "scale": V(2, 0.5, 3),
+         "note": "Trial item kiosk (OD: BP_TrialItemKiosk). Try before you buy, timed cosmetics"},
+        {"name": "SparksSupplies_Screen",     "pos": V(-800, 5, 160),  "scale": V(3.5, 0.1, 4),
+         "note": "UMG shop screen: featured items, daily rotation, Driftium prices"},
+        {"name": "SparksSupplies_Welcome",    "pos": V(-800, 100, 100),
+         "note": "Audio: Play_Sparks_Supplies_Welcome_01 through _20 (20 welcome voice lines). Play_Amb_SparksSupplies ambient. Stop_Spark_SparksSupplies to stop"},
+        {"name": "SparksSupplies_FloorPad",   "pos": V(-800, 0, -40),  "scale": V(8, 6, 0.5),
+         "note": "Shop floor with hex lights: BP_LF_TKB_Hex_HF_Cool, BP_LF_TKB_Hex_HF_Blue, BP_LF_TKB_Hex_HF_Orange. BP_LF_TKB_CeilingLight_01a"},
+        {"name": "SparksSupplies_BalanceDisplay", "pos": V(-800, 5, 380),
+         "note": "Driftium balance display, MI_DriftiumKioskA material, MI_CosmeticsKioskIAP for item prices"},
+        {"name": "SparksSupplies_NewEyes",    "pos": V(-800, 200, 100),
+         "note": "GAIA announcement: Play_GAIA_Sarah_Announcements_SparksSupplies_NewEyes_01-04 (new cosmetic eyes available)"},
     ]
 
     for elem in shop_elements:
@@ -239,7 +280,7 @@ def build_shop():
             a.set_actor_scale3d(elem["scale"])
         a.tags = [elem["note"]]
 
-    log(f"  Placed Driftium shop ({len(shop_elements)} elements)")
+    log(f"  Placed Sparks Supplies shop ({len(shop_elements)} elements)")
 
 # ===========================================================================
 # 10. STATION AMBIENCE - Lighting, particles, audio zones
@@ -278,9 +319,10 @@ def build_npcs():
     npc_elements = [
         {"name": "NPC_PracticeDummy",     "pos": V(300, 300, 0),   "note": "Practice dummy for testing hit mechanic, takes hits and shows damage numbers"},
         {"name": "NPC_TutorialBot",       "pos": V(-300, -300, 0), "note": "Tutorial bot NPC, guides new players, speech bubble UI"},
-        {"name": "NPC_Scrap",             "pos": V(200, -800, 0),  "note": "Scrap commentator character model, standing pose near broadcast booth"},
-        {"name": "NPC_Crankshaft",        "pos": V(-200, -800, 0), "note": "Crankshaft commentator character model, standing pose near broadcast booth"},
-        {"name": "NPC_BroadcastBooth",    "pos": V(0, -900, 0),    "scale": V(4, 3, 3), "note": "Commentator broadcast booth structure with desk and monitors"},
+        {"name": "NPC_Spark",             "pos": V(200, -800, 0),  "note": "Spark (A2RobotD body): hype commentator, orange/rust, SM_COS_SparkHelmetA. Standing near booth"},
+        {"name": "NPC_Crankshaft",        "pos": V(-200, -800, 0), "note": "Crankshaft (A2RobotC body): analyst commentator, chrome/blue, SM_COS_CrankshaftHelmetA, SM_COS_CrankshaftMicA"},
+        {"name": "NPC_BroadcastBooth",    "pos": V(0, -900, 0),    "scale": V(4, 3, 3), "note": "Commentator broadcast booth with desk and monitors"},
+        {"name": "NPC_SparksSupplies",    "pos": V(-800, 100, 0),  "note": "Sparks Supplies shop NPC. Play_Sparks_Supplies_Welcome_01-20 (20 voice lines) on player approach"},
     ]
 
     for elem in npc_elements:
@@ -334,10 +376,18 @@ def build_dashboard_terminal():
     log("--- Section 13: Dashboard Terminal ---")
 
     dash_elements = [
-        {"name": "Dashboard_Terminal",    "pos": V(700, -400, 0),   "scale": V(2, 0.5, 3), "note": "Staff-only dashboard access terminal, requires admin auth"},
-        {"name": "Dashboard_Screen",      "pos": V(700, -395, 120), "scale": V(1.8, 0.1, 2.5), "note": "Dashboard render target, shows dashboard.html via CEF/UMG"},
-        {"name": "Dashboard_AuthPanel",   "pos": V(700, -395, 300), "note": "Auth panel: enter admin password to unlock"},
-        {"name": "Dashboard_StaffBadge",  "pos": V(700, -395, 340), "note": "STAFF ONLY hologram badge, red accent"},
+        {"name": "BP_A2LCKTablet",        "pos": V(700, -400, 0),   "scale": V(2, 0.5, 3),
+         "note": "OD: BP_A2LCKTablet (LCKTabletOD plugin). Staff dashboard tablet. LCKDisplayMat/LCKDisplayMat_Inst materials, LCK_Tablet_UIElements_Button_TopSelector, LCK_Tablet_UIElements_Monitor"},
+        {"name": "Dashboard_Screen",      "pos": V(700, -395, 120), "scale": V(1.8, 0.1, 2.5),
+         "note": "Dashboard render target. OD uses A2StationDashboardClient subsystem with Admin/EventHost/Debug/Moderation permission levels"},
+        {"name": "Dashboard_AuthPanel",   "pos": V(700, -395, 300),
+         "note": "Auth panel: LckButtonMat/LckButtonMat_Inst for button materials. Admin password required"},
+        {"name": "Dashboard_StaffBadge",  "pos": V(700, -395, 340),
+         "note": "STAFF ONLY hologram badge, red accent. Only visible to users with roleColor set"},
+        {"name": "BP_ArenaSettingsKiosk",  "pos": V(800, -400, 0),   "scale": V(2, 0.5, 3),
+         "note": "OD: BP_ArenaSettingsKiosk. Arena configuration panel for admins. BP_DriftballControlPanel for in-match settings"},
+        {"name": "BP_ArenaModerationPanel","pos": V(600, -400, 0),   "scale": V(2, 0.5, 3),
+         "note": "OD: BP_ArenaModerationPanel. Moderation tools: kick, ban, mute, timeout. LE_BP_ArenaModerationPanel level editor variant"},
     ]
 
     for elem in dash_elements:

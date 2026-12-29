@@ -172,13 +172,13 @@ html, body { width: 1920px; height: 1080px; background: var(--bg); font-family: 
   display: flex; align-items: center; justify-content: center;
   font-size: 20px; flex-shrink: 0;
 }
-.commentator-avatar.scrap { background: #2a1a0a; border-color: #ff8800; }
+.commentator-avatar.spark { background: #2a1a0a; border-color: #ff8800; }
 .commentator-avatar.crankshaft { background: #0a1a2a; border-color: #44aaff; }
 .commentator-name {
   font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: 12px;
   text-transform: uppercase; letter-spacing: 1px; white-space: nowrap;
 }
-.commentator-name.scrap-name { color: #ff8800; }
+.commentator-name.spark-name { color: #ff8800; }
 .commentator-name.crankshaft-name { color: #44aaff; }
 .commentator-text {
   font-size: 15px; line-height: 1.4; color: var(--text);
@@ -289,9 +289,9 @@ html, body { width: 1920px; height: 1080px; background: var(--bg); font-family: 
 
 <!-- Commentator Bar -->
 <div class="commentator-bar hidden" id="commentatorBar">
-  <div class="commentator-avatar scrap" id="commentatorAvatar">S</div>
+  <div class="commentator-avatar spark" id="commentatorAvatar">S</div>
   <div>
-    <div class="commentator-name scrap-name" id="commentatorName">SCRAP</div>
+    <div class="commentator-name spark-name" id="commentatorName">SPARK</div>
   </div>
   <div class="commentator-text" id="commentatorText"></div>
 </div>
@@ -338,13 +338,13 @@ let state = {
   events: [],
 };
 
-// --- COMMENTATOR SYSTEM (Scrap & Crankshaft) ---
+// --- COMMENTATOR SYSTEM (Spark & Crankshaft) ---
 const COMMENTATORS = {
-  scrap: {
-    name: 'SCRAP',
+  spark: {
+    name: 'SPARK',
     avatar: 'S',
-    avatarClass: 'scrap',
-    nameClass: 'scrap-name',
+    avatarClass: 'spark',
+    nameClass: 'spark-name',
     lines: {
       goal: [
         "SCORE! Did you see that?! My circuits can't take it!",
@@ -452,7 +452,7 @@ function getRandomLine(commentator, event) {
 }
 
 function pickCommentator() {
-  return Math.random() < 0.55 ? 'scrap' : 'crankshaft';
+  return Math.random() < 0.55 ? 'spark' : 'crankshaft';
 }
 
 function showComment(commentator, text) {
@@ -503,7 +503,7 @@ function triggerComment(event, extraData) {
 // --- DUAL COMMENTATOR (both react) ---
 function triggerDualComment(event, extraData) {
   const first = pickCommentator();
-  const second = first === 'scrap' ? 'crankshaft' : 'scrap';
+  const second = first === 'spark' ? 'crankshaft' : 'spark';
   const line1 = getRandomLine(first, event);
   const line2 = getRandomLine(second, event);
   if (line1) showComment(first, line1);
