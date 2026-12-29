@@ -1,6 +1,7 @@
 """
-OrionRemake Arena - Blender Generator v2
+OrionRemake Arena - Blender Generator v3
 Matches the OD comp build visual style from reference videos.
+v3: hex wireframe canopy ceiling, improved wall capping, cyan grid lines.
 
 HOW TO USE:
 1. Open Blender (3.6+ or 4.x)
@@ -15,7 +16,8 @@ HOW TO USE:
    - Import Uniform Scale: 100 (Blender m -> UE cm)
 
 Arena: Rounded rectangle, white floor with team color patterns,
-glass walls, stadium platforms, OD lamp posts, bulky goals with domes.
+glass walls, stadium platforms, hex canopy ceiling, OD lamp posts,
+hexagonal tunnel goals with domes.
 """
 
 import bpy
@@ -48,6 +50,7 @@ goals_col = col("Goals", arena_col)
 struct_col = col("Structures", arena_col)
 boost_col = col("BoostPads", arena_col)
 lamps_col = col("LampPosts", arena_col)
+canopy_col = col("HexCanopy", arena_col)
 
 # ========== DIMENSIONS (meters) ==========
 ARENA_LENGTH = 50.0
@@ -111,6 +114,10 @@ mat_boost_ring = make_mat("Boost_Ring", (0.0, 0.95, 1.0, 1), 5.0, 0.3, 0.1)
 # Station
 mat_screen = make_mat("Screen_Blue", (0.1, 0.4, 0.8, 1), 3.0, 0, 0.1)
 mat_magenta_bar = make_mat("Magenta_Bar", (0.9, 0.0, 0.7, 1), 2.0, 0.3, 0.2)
+
+# Canopy
+mat_canopy_beam = make_mat("Canopy_Beam", (0.08, 0.1, 0.14, 1), 0, 0.95, 0.35)
+mat_canopy_edge = make_mat("Canopy_Edge_Cyan", (0.0, 0.7, 0.9, 1), 3.0, 0.3, 0.15)
 
 
 # ========== HELPERS ==========
@@ -710,6 +717,85 @@ def build_truss():
         link_to(cb, struct_col)
 
 
+# ========== HEXAGONAL WIREFRAME CANOPY ==========
+def build_hex_canopy():
+    """OD signature hex mesh ceiling above the arena."""
+    canopy_z = LAMP_HEIGHT + 3.5
+    hex_size = 2.4
+    beam_radius = 0.04
+    edge_radius = 0.025
+
+    half_l = ARENA_LENGTH / 2 + PLATFORM_WIDTH + 2
+    half_w = ARENA_WIDTH / 2 + PLATFORM_WIDTH + 2
+
+    # hex grid spacing
+    dx = hex_size * 1.5
+    dy = hex_size * math.sqrt(3)
+
+    cols = int(half_l * 2 / dx) + 2
+    rows = int(half_w * 2 / dy) + 2
+
+    drawn_edges = set()
+    idx = 0
+
+    for col_i in range(-cols, cols + 1):
+        for row_i in range(-rows, rows + 1):
+            cx = col_i * dx
+            cy = row_i * dy + (col_i % 2) * dy / 2
+
+            if abs(cx) > half_l + 1 or abs(cy) > half_w + 1:
+                continue
+
+            for k in range(6):
+                a1 = math.pi / 3 * k
+                a2 = math.pi / 3 * (k + 1)
+                x1 = cx + hex_size * math.cos(a1)
+                y1 = cy + hex_size * math.sin(a1)
+                x2 = cx + hex_size * math.cos(a2)
+                y2 = cy + hex_size * math.sin(a2)
+
+                if abs(x1) > half_l + 3 or abs(y1) > half_w + 3:
+                    continue
+                if abs(x2) > half_l + 3 or abs(y2) > half_w + 3:
+                    continue
+
+                # deduplicate shared edges between adjacent hexagons
+                edge_key = (round(min(x1, x2) * 10), round(min(y1, y2) * 10),
+                            round(max(x1, x2) * 10), round(max(y1, y2) * 10))
+                if edge_key in drawn_edges:
+                    continue
+                drawn_edges.add(edge_key)
+
+                mid_x = (x1 + x2) / 2
+                mid_y = (y1 + y2) / 2
+                seg_len = math.sqrt((x2 - x1)**2 + (y2 - y1)**2)
+                seg_angle = math.atan2(y2 - y1, x2 - x1)
+
+                # dark structural beam
+                bpy.ops.mesh.primitive_cylinder_add(
+                    radius=beam_radius, depth=seg_len,
+                    location=(mid_x, mid_y, canopy_z))
+                b = bpy.context.active_object
+                b.name = f"Hex_Beam_{idx}"
+                b.rotation_euler.y = math.pi / 2
+                b.rotation_euler.z = seg_angle
+                b.data.materials.append(mat_canopy_beam)
+                link_to(b, canopy_col)
+
+                # cyan edge glow (thinner, slightly below)
+                bpy.ops.mesh.primitive_cylinder_add(
+                    radius=edge_radius, depth=seg_len,
+                    location=(mid_x, mid_y, canopy_z - 0.05))
+                e = bpy.context.active_object
+                e.name = f"Hex_Edge_{idx}"
+                e.rotation_euler.y = math.pi / 2
+                e.rotation_euler.z = seg_angle
+                e.data.materials.append(mat_canopy_edge)
+                link_to(e, canopy_col)
+
+                idx += 1
+
+
 # ========== PLAYER SPAWNS (markers) ==========
 def build_spawns():
     team_a_spawns = [(8, -4), (8, 4), (16, -7), (16, 7)]
@@ -745,27 +831,29 @@ def build_spawns():
 
 # ========== BUILD EVERYTHING ==========
 print("=" * 50)
-print("Building OrionRemake Comp Arena v2...")
+print("Building OrionRemake Comp Arena v3...")
 print("=" * 50)
 
 build_floor()
-print("  [1/9] Floor with team color zones")
+print("  [1/10] Floor with team color zones")
 build_walls()
-print("  [2/9] Glass walls with glow strips")
+print("  [2/10] Glass walls with glow strips")
 build_platforms()
-print("  [3/9] Stadium platforms with magenta glow")
+print("  [3/10] Stadium platforms with magenta glow")
 build_lamps()
-print("  [4/9] OD-style lamp posts")
+print("  [4/10] OD-style lamp posts")
 build_goals()
-print("  [5/9] Bulky goals with glow domes")
+print("  [5/10] Hex tunnel goals with glow domes")
 build_boost_pads()
-print("  [6/9] Boost pads (8 total)")
+print("  [6/10] Boost pads (8 total)")
 build_station()
-print("  [7/9] Station kiosk")
+print("  [7/10] Station kiosk")
 build_scoreboard()
-print("  [8/9] Scoreboard")
+print("  [8/10] Scoreboard")
 build_truss()
-print("  [9/9] Truss ring")
+print("  [9/10] Truss ring")
+build_hex_canopy()
+print("  [10/10] Hexagonal wireframe canopy")
 build_spawns()
 print("  [+] Spawn markers")
 
@@ -788,11 +876,11 @@ bg.inputs["Color"].default_value = (0.01, 0.005, 0.03, 1)
 bg.inputs["Strength"].default_value = 0.5
 
 print("")
-print("=== OrionRemake Comp Arena v2 COMPLETE ===")
+print("=== OrionRemake Comp Arena v3 COMPLETE ===")
 print("50m x 30m rounded arena")
-print("White floor, cyan/magenta team zones, glass walls")
-print("Stadium platforms, OD lamp posts, bulky goals with domes")
-print("8 boost pads, station kiosk, scoreboard, truss ring")
+print("White floor, cyan/purple team zones, glass walls")
+print("Stadium platforms, OD lamp posts, hex tunnel goals with domes")
+print("Hex wireframe canopy ceiling, 8 boost pads, station, scoreboard")
 print("")
 print("EXPORT: File > Export > FBX")
 print("  Scale: 1.0, Apply Transform: ON")
