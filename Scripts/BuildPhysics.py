@@ -4,7 +4,7 @@ Run in UE5: Tools > Execute Python Script > select this file
 
 Creates the full competitive Driftball game framework:
   - VR Pawn physics config (gravity, thrusters, braking, push-off)
-  - Driftball disc entity with grab/throw physics
+  - Driftball disc entity with hit/slap physics (NO grab/throw)
   - Goal trigger volumes with score detection
   - Boost pads with impulse zones
   - Game state manager (rounds, 5:00 timer, overtime)
@@ -41,10 +41,11 @@ PUSHOFF_SPEED_3 = 50.0
 PUSHOFF_SPEED_4 = 0.0
 
 # Ball/disc physics
-BALL_SPEED_LIMIT_HOLDING = 450.0
 BALL_CLAMP_SPEED_GRABBED = 2000.0
 SHOULD_CLAMP_SPEED_GRABBED = False
 THRUSTER_CAUSES_DEACCEL = True
+BALL_SMALL_ANGLE_START = 60.0
+BALL_MAX_STRENGTH = 50.0
 
 # Boost
 BOOST_ECONOMY_ENABLED = True
@@ -63,6 +64,19 @@ ARENA_LENGTH = 5000.0
 ARENA_WIDTH = 3000.0
 GOAL_WIDTH = 350.0
 GOAL_HEIGHT = 400.0
+
+# Sideline camera dimensions (from OD spectator source)
+ARENA_MAX = (2271.0, 3300.0, 1350.0)
+ARENA_MIN = (-2271.0, -3300.0, -100.0)
+SIDELINE_X_OFFSET = 2100.0
+SIDELINE_MIN_Z = 300.0
+SIDELINE_MAX_Z = 1115.0
+SIDELINE_MAX_Y = 1300.0
+
+# Haptics (Meta Touch Pro)
+HAPTICS_PCM_BATCH_SIZE = 72
+HAPTICS_SAMPLE_RATE = 2000  # Hz
+HAPTICS_RENDER_MODE = "Synthesis"
 
 CUBE = "/Engine/BasicShapes/Cube"
 SPHERE = "/Engine/BasicShapes/Sphere"

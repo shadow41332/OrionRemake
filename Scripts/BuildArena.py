@@ -4,7 +4,8 @@ Run in UE5: Tools > Execute Python Script > select this file
 Compatible with UE 5.9 Python API
 
 ACTUAL OD ASSET REFERENCES throughout.
-3 sections: OG Arena (ARES comp), NEW ARENAS (Anvil + community), STORMS FARM (secret)
+4 sections: OG Arena (ARES comp), NEW ARENAS (Anvil + community),
+            STORMS FARM (secret), 2v2 MINI ARENA (behind spawn)
 """
 
 import unreal
@@ -39,13 +40,28 @@ OD_ASSETS = {
     "GoalC":            "/Game/Driftball/Meshes/GoalC",
     "GoalD":            "/Game/Driftball/Meshes/GoalD",
     "GoalStatic":       "/Game/Driftball/Meshes/GoalStaticMesh",
+    "GoalFrame":        "/Game/Driftball/Meshes/SM_GoalFrame_A",
+    "GoalNet":          "/Game/Driftball/Meshes/SM_GoalNet_A",
     # Boost Pads
     "BoostLarge":       "/Game/Driftball/Meshes/SM_TKB_ArenaBoostLargeA",
     "BoostSmall":       "/Game/Driftball/Meshes/SM_TKB_ArenaBoostSmallA",
+    "BoostPadBase":     "/Game/Driftball/Meshes/SM_BoostPad_Base",
+    "BoostPadRing":     "/Game/Driftball/Meshes/SM_BoostPad_Ring",
     # Shields
     "ShieldA":          "/Game/Driftball/Meshes/SM_TKB_ArenaShieldA",
     "ShieldB":          "/Game/Driftball/Meshes/SM_TKB_ArenaShieldB",
     "ShieldC3":         "/Game/Driftball/Meshes/SM_TKB_ArenaShieldC3",
+    # Scoreboard
+    "ScoreboardFrame":  "/Game/Driftball/Meshes/SM_Scoreboard_Frame",
+    # Station
+    "StationFloor":     "/Game/Station/Meshes/SM_Station_Floor",
+    "StationWall":      "/Game/Station/Meshes/SM_Station_Wall_A",
+    "StationCeiling":   "/Game/Station/Meshes/SM_Station_Ceiling",
+    # Player / Ball
+    "RobotD":           "/Game/Characters/Meshes/SK_A2RobotD",
+    "Driftball":        "/Game/Driftball/Meshes/SM_BallTackleBallA01",
+    "Handball":         "/Game/Driftball/Meshes/SM_HandBallA_v02",
+    "Heartball":        "/Game/Driftball/Meshes/SM_A2HeartBallA01",
     # Skybox
     "SkySphere":        "/Game/Environment/Meshes/SM_SkySphere_225",
     # Fallback
@@ -68,10 +84,16 @@ OD_BLUEPRINTS = {
     # Arena Walls
     "BP_ArenaWall":             "/Game/Driftball/Blueprints/BP_ArenaWall",
     "BP_HalfArenaWall":         "/Game/Driftball/Blueprints/BP_HalfArenaWall",
-    # Ball
+    # Ball / Disc
     "BP_ZDriftBall":            "/Game/Driftball/Blueprints/BP_ZDriftBall",
     "BP_ZDriftBallRenderer":    "/Game/Driftball/Blueprints/BP_ZDriftBallRenderer",
     "BP_ZDriftBallSpawner":     "/Game/Driftball/Blueprints/BP_ZDriftBallSpawner",
+    "BP_DiscEntity":            "/Game/Driftball/Blueprints/BP_DiscEntity",
+    "BP_DiscSyncHelper":        "/Game/Driftball/Blueprints/BP_DiscSyncHelper",
+    "BP_BallSpawner":           "/Game/Driftball/Blueprints/BP_BallSpawner",
+    # Boost Pads
+    "BP_BoostPad":              "/Game/Driftball/Blueprints/BP_BoostPad_Omnidirectional",
+    "BP_BoostPad_0G":           "/Game/Driftball/Blueprints/BP_BoostPad_Omnidirectional_0G",
     # Scoreboard
     "BP_ScoreboardA":           "/Game/Driftball/Blueprints/BP_ScoreboardA",
     "BP_ScoreboardSideboard":   "/Game/Driftball/Blueprints/BP_ScoreboardA_Sideboard",
@@ -80,6 +102,8 @@ OD_BLUEPRINTS = {
     "BP_DriftballControlPanel": "/Game/Driftball/Blueprints/BP_DriftballControlPanel",
     "BP_ArenaModerationPanel":  "/Game/Station/Blueprints/BP_ArenaModerationPanel",
     "BP_DriftballMatchmaker":   "/Game/Driftball/Blueprints/BP_DriftballMatchmaker_Kiosk",
+    "BP_StationBrowserKiosk":   "/Game/Station/Blueprints/BP_Station_Browser_Kiosk",
+    "BP_TeamColorZone":         "/Game/Driftball/Blueprints/BP_A2TeamColorZoneActor",
     # Skybox
     "BP_Skybox":                "/Game/Environment/Blueprints/BP_Skybox",
     # Lighting

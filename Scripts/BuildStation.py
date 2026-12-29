@@ -139,25 +139,60 @@ def build_array_browser():
     log("  Placed Array Browser terminal (5 elements)")
 
 # ===========================================================================
-# 5. LRU CAM - In-game recording device
+# 5. LRU CAM (LIV CAM) - Wrist tablet camera system
+#    From Air's build video: wrist-mounted tablet with CAMERA and SAFETY tabs.
+#    CAMERA tab: SELFIE/FIRST/THIRD person modes, FOV 80, SMOOTHNESS 0.0,
+#    FOLLOW NO, FOLLOW DISTANCE 2.0. HIDE button top right.
+#    "HOLD A/X TO REQUEST RES-Q BOT" in red text at bottom.
 # ===========================================================================
 def build_lru_cam():
-    log("--- Section 5: LRU Cam ---")
+    log("--- Section 5: LRU Cam (Wrist Tablet) ---")
 
     lru_elements = [
-        {"name": "LRUCam_Pickup",       "pos": V(-500, -400, 100), "note": "LRU Cam pickup point, grab to equip handheld camera"},
-        {"name": "LRUCam_Display",       "pos": V(-500, -400, 200), "note": "Display stand showing LRU Cam model"},
-        {"name": "LRUCam_InfoPanel",     "pos": V(-500, -350, 200), "note": "Info panel: FOV slider (default 80), follow distance (2.0)"},
-        {"name": "LRUCam_SDButton",      "pos": V(-500, -350, 170), "note": "SD button for standard definition toggle"},
-        {"name": "LRUCam_RecordButton",  "pos": V(-500, -350, 140), "note": "RECORD button, red when active"},
+        # Wrist tablet body (attaches to player's left wrist in VR)
+        {"name": "WristTablet_Body",         "pos": V(-500, -400, 120), "scale": V(0.8, 0.5, 0.05),
+         "note": "OD: BP_A2LCKTablet. Wrist-mounted tablet, appears when player looks at wrist"},
+        {"name": "WristTablet_Screen",        "pos": V(-500, -400, 123), "scale": V(0.75, 0.45, 0.01),
+         "note": "Tablet screen render target. UMG widget displayed on surface"},
+        # Camera tab UI elements
+        {"name": "WristTablet_CameraTab",     "pos": V(-500, -420, 130),
+         "note": "CAMERA tab button (active tab). Switches to camera controls"},
+        {"name": "WristTablet_SafetyTab",     "pos": V(-500, -380, 130),
+         "note": "SAFETY tab button. Switches to safety/comfort settings"},
+        {"name": "WristTablet_HideButton",    "pos": V(-500, -360, 130),
+         "note": "HIDE button (top right). Dismisses tablet overlay"},
+        # Camera mode buttons (SELFIE / FIRST / THIRD)
+        {"name": "WristTablet_Btn_Selfie",    "pos": V(-500, -430, 115),
+         "note": "SELFIE mode button. Front-facing camera view of player robot"},
+        {"name": "WristTablet_Btn_First",     "pos": V(-500, -400, 115),
+         "note": "FIRST person mode button. Default VR view"},
+        {"name": "WristTablet_Btn_Third",     "pos": V(-500, -370, 115),
+         "note": "THIRD person mode button. Chase cam behind player"},
+        # Camera settings sliders
+        {"name": "WristTablet_FOV",           "pos": V(-500, -420, 105),
+         "note": "FIELD OF VIEW slider. Default: 80. Range ~40-110"},
+        {"name": "WristTablet_Smoothness",    "pos": V(-500, -420, 95),
+         "note": "SMOOTHNESS slider. Default: 0.0. Camera follow smoothing"},
+        {"name": "WristTablet_Follow",        "pos": V(-500, -420, 85),
+         "note": "FOLLOW toggle. Default: NO. Camera auto-follows ball"},
+        {"name": "WristTablet_FollowDist",    "pos": V(-500, -420, 75),
+         "note": "FOLLOW DISTANCE slider. Default: 2.0 meters"},
+        # RES-Q Bot prompt
+        {"name": "WristTablet_ResQPrompt",    "pos": V(-500, -400, 65),
+         "note": "Red text: HOLD A/X TO REQUEST RES-Q BOT. Appears when out of bounds"},
+        # Station display stand for LRU cam demo
+        {"name": "LRUCam_DisplayStand",       "pos": V(-500, -400, 200), "scale": V(1.5, 1.0, 0.1),
+         "note": "Display stand in station showing wrist tablet preview"},
     ]
 
     for elem in lru_elements:
         a = ELL.spawn_actor_from_class(unreal.StaticMeshActor, elem["pos"])
         a.set_actor_label(elem["name"])
+        if "scale" in elem:
+            a.set_actor_scale3d(elem["scale"])
         a.tags = [elem["note"]]
 
-    log("  Placed LRU Cam station (5 elements)")
+    log(f"  Placed LRU Cam / Wrist Tablet ({len(lru_elements)} elements)")
 
 # ===========================================================================
 # 6. QUEUE TERMINAL - Matchmaking kiosk
@@ -459,7 +494,7 @@ def main():
     build_leaderboard()         # 8. Leaderboard wall
     build_shop()                # 9. Driftium shop
     build_ambience()            # 10. Station ambience
-    build_npcs()                # 11. NPCs (Scrap, Crankshaft, practice dummy)
+    build_npcs()                # 11. NPCs (Spark, Crankshaft, practice dummy)
     build_portals()             # 12. Portal doors
     build_dashboard_terminal()  # 13. Dashboard terminal
 
