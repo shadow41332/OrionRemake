@@ -497,13 +497,167 @@ def build_hud():
 
 
 # ============================================================
-#  8. MATERIALS (Team Colors)
+#  8. ANNOUNCER SYSTEM
+# ============================================================
+
+def build_announcer():
+    log("=== [8/11] Announcer System ===")
+
+    ann = editor.spawn_actor_from_class(
+        unreal.TargetPoint, unreal.Vector(0, 0, -470))
+    if ann:
+        ann.set_actor_label("ANNOUNCER_MANAGER")
+        ann.tags.append("Announcer")
+        ann.tags.append("VoiceSystem")
+
+    events = [
+        "Countdown_3", "Countdown_2", "Countdown_1", "Countdown_GO",
+        "Goal_TeamA", "Goal_TeamB",
+        "Overtime", "FinalRound",
+        "RoundStart", "RoundEnd",
+        "MatchStart", "MatchEnd",
+        "Winner_TeamA", "Winner_TeamB",
+        "BallReset", "BallSpawned",
+        "FirstBlood", "HatTrick",
+        "OneMinuteWarning", "ThirtySeconds", "TenSeconds",
+    ]
+
+    for evt in events:
+        pt = editor.spawn_actor_from_class(
+            unreal.TargetPoint, unreal.Vector(0, 0, -480))
+        if pt:
+            pt.set_actor_label(f"Voice_{evt}")
+            pt.tags.append("VoiceLine")
+            pt.tags.append(evt)
+
+    try:
+        audio_src = editor.spawn_actor_from_class(
+            unreal.AmbientSound, unreal.Vector(0, 0, 600))
+        if audio_src:
+            audio_src.set_actor_label("Announcer_Speaker")
+            audio_src.tags.append("AnnouncerAudio")
+    except:
+        pass
+
+    log("  Announcer manager + 21 voice triggers")
+    log("  Countdown, Goals, Overtime, Round/Match, Time warnings")
+
+
+# ============================================================
+#  9. SPECTATOR SYSTEM
+# ============================================================
+
+def build_spectator():
+    log("=== [9/11] Spectator System ===")
+
+    half_l = ARENA_LENGTH / 2.0
+    half_w = ARENA_WIDTH / 2.0
+
+    try:
+        spec_start = editor.spawn_actor_from_class(unreal.PlayerStart,
+            unreal.Vector(0, -half_w - 800, 1000))
+        if spec_start:
+            spec_start.set_actor_label("Spawn_Spectator")
+            spec_start.tags.append("Spectator")
+            spec_start.tags.append("SpectatorSpawn")
+            spec_start.set_actor_rotation(unreal.Rotator(-30, 90, 0), False)
+    except:
+        pass
+
+    cameras = [
+        ("Cam_Overhead",    unreal.Vector(0, 0, 1500),             unreal.Rotator(-90, 0, 0)),
+        ("Cam_SidelineR",   unreal.Vector(0, -half_w - 600, 500),  unreal.Rotator(-15, 90, 0)),
+        ("Cam_SidelineL",   unreal.Vector(0, half_w + 600, 500),   unreal.Rotator(-15, -90, 0)),
+        ("Cam_GoalA",       unreal.Vector(half_l + 400, 0, 300),   unreal.Rotator(-10, 180, 0)),
+        ("Cam_GoalB",       unreal.Vector(-half_l - 400, 0, 300),  unreal.Rotator(-10, 0, 0)),
+        ("Cam_CornerHigh",  unreal.Vector(half_l + 200, -half_w - 200, 800), unreal.Rotator(-35, 135, 0)),
+        ("Cam_BirdEye",     unreal.Vector(0, -200, 2000),          unreal.Rotator(-80, 90, 0)),
+    ]
+
+    for cam_name, cam_loc, cam_rot in cameras:
+        try:
+            cam = editor.spawn_actor_from_class(unreal.CameraActor, cam_loc)
+            if cam:
+                cam.set_actor_label(cam_name)
+                cam.set_actor_rotation(cam_rot, False)
+                cam.tags.append("SpectatorCam")
+        except:
+            pass
+
+    for anchor_name, feature in [
+        ("Spec_Minimap", "Minimap"),
+        ("Spec_BallPossession", "BallPossession"),
+        ("Spec_RosterLeft", "TeamRosterA"),
+        ("Spec_RosterRight", "TeamRosterB"),
+        ("Spec_PlayerStats", "PlayerStats"),
+    ]:
+        pt = editor.spawn_actor_from_class(
+            unreal.TargetPoint, unreal.Vector(0, 0, -490))
+        if pt:
+            pt.set_actor_label(anchor_name)
+            pt.tags.append("SpectatorHUD")
+            pt.tags.append(feature)
+
+    log("  Spectator spawn (elevated)")
+    log("  7 fixed cameras: overhead, sidelines, goals, corner, bird's eye")
+    log("  Spec HUD: minimap, rosters, ball possession, stats")
+
+
+# ============================================================
+#  10. VFX FRAMEWORK
+# ============================================================
+
+def build_vfx():
+    log("=== [10/11] VFX Framework ===")
+
+    half_l = ARENA_LENGTH / 2.0
+    half_w = ARENA_WIDTH / 2.0
+
+    for team, x_sign in [("TeamA", 1), ("TeamB", -1)]:
+        gx = x_sign * (half_l - 15)
+        fx = editor.spawn_actor_from_class(
+            unreal.TargetPoint, unreal.Vector(gx, 0, GOAL_HEIGHT / 2))
+        if fx:
+            fx.set_actor_label(f"VFX_GoalExplosion_{team}")
+            fx.tags.append("VFX_GoalExplosion")
+            fx.tags.append(team)
+
+    trail = editor.spawn_actor_from_class(
+        unreal.TargetPoint, unreal.Vector(0, 0, 200))
+    if trail:
+        trail.set_actor_label("VFX_BallTrail")
+        trail.tags.append("VFX_BallTrail")
+
+    pads = [
+        (half_l * 0.35, -half_w * 0.35), (half_l * 0.35,  half_w * 0.35),
+        (-half_l * 0.35, -half_w * 0.35), (-half_l * 0.35,  half_w * 0.35),
+        (0, -half_w * 0.65), (0,  half_w * 0.65),
+        (half_l * 0.65, 0), (-half_l * 0.65, 0),
+    ]
+    for i, (px, py) in enumerate(pads):
+        bfx = editor.spawn_actor_from_class(
+            unreal.TargetPoint, unreal.Vector(px, py, 20))
+        if bfx:
+            bfx.set_actor_label(f"VFX_BoostActivate_{i}")
+            bfx.tags.append("VFX_BoostActivate")
+
+    cd_fx = editor.spawn_actor_from_class(
+        unreal.TargetPoint, unreal.Vector(0, 0, 400))
+    if cd_fx:
+        cd_fx.set_actor_label("VFX_Countdown")
+        cd_fx.tags.append("VFX_Countdown")
+
+    log("  Goal explosions (2), ball trail, 8 boost VFX, countdown VFX")
+
+
+# ============================================================
+#  11. MATERIALS (Team Colors)
 # ============================================================
 
 def build_materials():
     """Create team color materials and arena accent materials."""
 
-    log("=== [8/8] Team Color Materials ===")
+    log("=== [11/11] Team Color Materials ===")
 
     # We can't create material assets easily from Python,
     # but we document what needs to be created manually
@@ -576,6 +730,12 @@ def build_all():
     log("")
     build_hud()
     log("")
+    build_announcer()
+    log("")
+    build_spectator()
+    log("")
+    build_vfx()
+    log("")
     build_materials()
 
     log("")
@@ -593,6 +753,9 @@ def build_all():
     log("  - Game state manager (best of 5, 5:00 timer)")
     log("  - Floating VR scoreboard with suspension cables")
     log("  - Ball kill plane below arena")
+    log("  - Announcer system (21 voice triggers)")
+    log("  - Spectator system (7 cameras + spec HUD anchors)")
+    log("  - VFX framework (goal explosions, ball trail, boost FX, countdown)")
     log("")
     log("NEXT STEPS (Blueprint wiring):")
     log("  1. Create BP_VRPawn Blueprint:")
