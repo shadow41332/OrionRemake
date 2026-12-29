@@ -369,7 +369,110 @@ CLIENT_ID    = "xyza7891wH5ksxQFbH850JkfRrnz4RGe"
 
 ---
 
-## 5. Key Architecture Patterns
+## 5. Scoped Tokens System (dashboard_scoped_tokens.go)
+- Fine-grained API access tokens for the dashboard
+- Prefix: `sdt1_` + 32 random bytes hex
+- Stored as SHA-256 hashes (secret shown once at creation)
+- 21 permission types: fleets.view, stats.read, users.read, users.ban, users.mute, users.inventory, catalog.read, stations.read, stations.config, stations.manage, stations.delete, stations.events, stations.roles, stations.gaia, stations.notify, spec.read, spec.write, drafters.read, drafters.write, sessions.read, sessions.write
+- Station scoping: tokens can be limited to specific stations or "*" for all
+- Expiry: by days or minutes (Discord sign-in gets short-lived per-session tokens)
+- Last-used tracking (at most once per minute)
+- Master key (DASHBOARD_ADMIN_KEY) required to create/list/revoke tokens
+- Route permission mapping table covers all /api/* endpoints
+
+## 6. Sandbox S3 Cache (sandbox_proxy.go)
+- Caches Axiom's S3 sandbox content (ScrapRun trap bundles, sandbox projects)
+- Upstream: `https://a2-sandboxprojects.s3.us-east-2.amazonaws.com/`
+- Game server DLL rewrites S3 URLs to backend (`/sandboxprojects/<path>`)
+- Reason: game's libcurl can't verify Amazon's certificates
+- Cache dir: `sandbox_cache/` under working dir
+- 64MB max per object, only 200 responses cached
+- Dashboard tab shows all cached objects + request stats
+
+## 7. Title Data System (dashboard_titledata.go + titledata_boards.go)
+- Key/value store for client configuration, downloaded once at game start
+- Known keys from 50451 client (IDA + asset export):
+  - `motd`: Message of the day (hangar spawn text sign)
+  - `credits`: Settings & Safety menu credit names
+  - `StationBrowserFlair`: JSON for "NEW" badges per game-mode tile
+  - `VoipSettings`: Voice chat tuning (SsrTriggerPercentage)
+  - `BoardTextureUrl1`, `BoardTextureUrl2`, `BoardTextureUrl11`: Promo boards
+  - `ShuttlePosterUrl`, `ShuttleUrl4-6`: Hangar shuttle posters
+  - `BoardTextureUrl7-14`: Additional board slots
+- Board images from station config are auto-injected as title data
+- Station selection: SOLARA_TITLEDATA_STATION env, or newest online deployment with boards
+
+## 8. Drafter Permissions (drafter_permissions.go)
+- Controls who can use the Spec Editor (level creation tool)
+- Scopes: "global" (all stations) or specific station ID
+- User IDs: 1-128 chars of [A-Za-z0-9_-]
+- Feed format: `halcyon-drafters-v1\n` + `G|<userId>` (global) or `S|<userId>` (station)
+- Game server fetches at `GET /v1/spec/drafters/{deployment_id}`
+
+## 9. Dashboard Security (dashboard_hardening.go)
+- SEC-DASH-1: Per-IP brute force throttling (10 failures in 5 min = 15 min lockout)
+- SEC-DASH-2: Security headers (CSP, X-Frame-Options DENY, no-store on /api/*)
+- SEC-DASH-3: Generated secrets written to 0600 files, not console/logs
+- SEC-DASH-4: Startup warnings for weak keys or disabled enforcement
+- SEC-DASH-5: Optional DASHBOARD_BIND_ADDRESS (127.0.0.1 for local-only)
+
+## 10. EOS Observability (observability.go)
+- Telemetry ring buffer: 1000 events max, newest last
+- WebSocket client monitor: 200 sessions max, 500 messages per session
+- Tracks: session ID, path, connected/disconnected timestamps, message direction/command/headers/body
+
+## 11. EOS Player Data Storage (gateway_playerdata.go)
+- Files stored flat on disk: `playerdata/{deploymentId}/{productUserId}/{filename}`
+- Access endpoint returns "presigned" URLs pointing back at the gateway
+- Read/write through separate /data/ endpoints
+- MD5 hash + last modified reported for existing files
+- Path traversal protection (security review finding F1)
+
+## 12. RTC / Voice (rtc.go)
+- LiveKit-style HS256 room tokens for voice chat
+- Server: `ws://94.72.120.104:7880`
+- Room names: `lobby-{lobbyId}`
+- Tokens: 6-hour expiry, canPublish + canSubscribe
+- Secrets from env: RTC_API_KEY, RTC_API_SECRET
+
+## 13. HalcyonSocket Security (agenthub_security.go + security.go)
+- **Agent authentication:** Token-based (kind "agent") or IP allowlist (SOLARA_AGENT_ALLOWED_IPS)
+- **Line size cap:** 64KB per protocol line (prevents memory exhaustion)
+- **Box-name hijack protection:** New connection claiming existing box name requires valid token or same IP
+- **Launch ownership tracking:** Only the connection that received a spinup can report its result
+- **Heartbeat re-validation:** Agent tokens checked on every heartbeat, revoked = disconnect
+- **Spin-up input validation:** Regex validation for map, region, box, name, args
+- **Denied flags:** execcmds, exec, run, abslog, userdir, serverapikey, dashboardapikey, registerip, backendhost, etc.
+- **Control surface auth:** All :9095 HTTP routes require admin credential
+
+## 14. Mothership Shared Groups (sharedgroup.go)
+- Key/value data store shared between players (PlayFab-style)
+- CRUD: create, get, update (merge/remove keys), delete
+- Member management: add/remove members per group
+- Used for shared game state across players
+
+## 15. Mothership Moderation Exports (bans_export.go + mutes_export.go)
+- **Bans:** ActiveBans lists all unexpired bans, includes Meta ID + username resolution
+- **LiftBans:** Sets ExpiresAt=now, resolves across linked accounts
+- **Mutes:** Stored in MothershipMuteDbObject, with optional reason in separate collection
+- **ActiveMutes:** Newest first, includes seconds_left calculation
+- **AddMute:** Replaces existing active mute, 0=permanent, max 525600 minutes (1 year)
+- **LiftMutes:** Deletes mute + its note
+
+## 16. Mothership Static Content (static.go)
+- Serves static.aa-mothership.com objects (midnight redirects traffic here)
+- Embedded files: index.json, TOS0302.txt, PrivacyPolicy0302.txt
+- Exact bytes from live CDN (2026-10-31), matching ETags and timestamps
+
+## 17. Per-Server Identity (serverid_auth.go)
+- Server tokens (kind "server") accepted alongside static SERVER_API_KEY
+- Static key works in compat mode (with deprecation warning)
+- SOLARA_REQUIRE_SERVER_TOKENS=1 rejects static keys entirely
+- Route labels sanitize paths (digits replaced with "*")
+
+---
+
+## 18. Key Architecture Patterns
 
 ### Server Identity (SEC-SID)
 - Per-server tokens issued at spin-up, bound to deployment ID + station + box

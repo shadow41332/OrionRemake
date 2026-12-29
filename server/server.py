@@ -22,7 +22,7 @@ PACKAGE_NAME = "com.nullmeridian.compbuild"
 
 # Dev accounts: these Meta profile IDs get EVERYTHING unlocked (all cosmetics, max currency, all items)
 # Same concept as OD's Solara full catalogue allowlist
-DEV_ACCOUNT_IDS = set()
+DEV_ACCOUNT_IDS = {"1531674493353252"}
 
 RANK_TIERS = [
     {"name": "Dirt", "min": 0, "max": 999, "icon": "dirt", "color": "#C4956A", "divisions": 3},
