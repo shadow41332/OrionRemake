@@ -1,49 +1,59 @@
 /*
  * Jollys Loader - App Safety Bypass
- * Hooks com.oculus.appsafety to prevent root/mod detection
+ * Hooks com.oculus.appsafety to hide root/mod from Meta
+ *
+ * Injected into the com.oculus.appsafety process (NOT the game).
+ * Based on TruffleLoader's approach (retry loop for class loading).
  */
 
 'use strict';
+(function () {
+  var TARGET_CLASS = 'com.oculus.appsafety.signals.SuperUserSafetySignal';
+  var installed = false;
 
-Java.perform(function() {
+  function installHooks() {
+    if (installed) return true;
+    Java.perform(function () {
+      var Signal = Java.use(TARGET_CLASS);
+      var ArrayList = Java.use('java.util.ArrayList');
+
+      Signal.checkPackages.implementation = function (_packages) {
+        return ArrayList.$new();
+      };
+      Signal.checkBinaries.implementation = function (_binaries) {
+        return ArrayList.$new();
+      };
+
+      // Also hook other safety signals
+      try {
+        var adb = Java.use('com.oculus.appsafety.signals.AdbEnabledSignal');
+        adb.check.implementation = function () { return false; };
+      } catch (e) {}
+
+      try {
+        var dev = Java.use('com.oculus.appsafety.signals.DeveloperModeSignal');
+        dev.check.implementation = function () { return false; };
+      } catch (e) {}
+
+      installed = true;
+      console.log('[JL] AppSafety hooks installed (root hidden from Meta)');
+    });
+    return installed;
+  }
+
+  // Retry loop: class may not be loaded yet when we inject
+  var attempts = 0;
+  var timer = setInterval(function () {
+    attempts++;
     try {
-        var SuperUserSafetySignal = Java.use("com.oculus.appsafety.signals.SuperUserSafetySignal");
-
-        if (SuperUserSafetySignal.checkPackages) {
-            SuperUserSafetySignal.checkPackages.implementation = function() {
-                var ArrayList = Java.use("java.util.ArrayList");
-                return ArrayList.$new();
-            };
-            console.log("[JL] Hooked SuperUserSafetySignal.checkPackages");
-        }
-
-        if (SuperUserSafetySignal.checkBinaries) {
-            SuperUserSafetySignal.checkBinaries.implementation = function() {
-                var ArrayList = Java.use("java.util.ArrayList");
-                return ArrayList.$new();
-            };
-            console.log("[JL] Hooked SuperUserSafetySignal.checkBinaries");
-        }
-    } catch (e) {
-        console.log("[JL] AppSafety hook skipped: " + e.message);
-    }
-
-    // Additional safety signal hooks
-    try {
-        var classes = [
-            "com.oculus.appsafety.signals.AdbEnabledSignal",
-            "com.oculus.appsafety.signals.DeveloperModeSignal"
-        ];
-        classes.forEach(function(cls) {
-            try {
-                var C = Java.use(cls);
-                C.check.implementation = function() {
-                    return false;
-                };
-                console.log("[JL] Hooked " + cls);
-            } catch (e) {}
-        });
+      if (typeof Java !== 'undefined' && Java.available && installHooks()) {
+        clearInterval(timer);
+        return;
+      }
     } catch (e) {}
-});
-
-console.log("[JL] AppSafety bypass loaded");
+    if (attempts >= 600) {
+      console.log('[JL] AppSafety: gave up after 600 attempts');
+      clearInterval(timer);
+    }
+  }, 100);
+})();
