@@ -300,7 +300,7 @@ def build_shop():
         {"name": "DailyRotation_Sign",        "pos": V(-920, -250, 150),
          "note": "DAILY ROTATION sign: 6 ITEMS - TODAY ONLY. Daily rotating shop items"},
         {"name": "DriftiumInfo_Board",        "pos": V(-920, 300, 150), "scale": V(1, 0.1, 2),
-         "note": "Info board: WIN MATCHES (earn Driftium with 6+ players), DAILY ITEMS (six items, new every day), YOURS TO KEEP (buy once, use at every station), YOUR DRIFTIUM balance"},
+         "note": "EARN DRIFTIUM info board (yellow header, gold bordered panel): WIN MATCHES - Earn Driftium by winning a match with at least 6 players in the arena, DAILY ITEMS - Six items out front new ones every day, YOURS TO KEEP - What you buy is yours on every station, YOUR DRIFTIUM: [balance]. Hexagonal D icon on each row."},
     ]
 
     for elem in shop_elements:
@@ -384,9 +384,9 @@ def build_portals():
     portal_radius = 1800
     portals = [
         {"name": "Portal_DriftballWest", "angle": 0,
-         "note": "4v4 DRIFTBALL WEST entrance (from Air's build). Gold/blue banner '4v4 DRIFTBALL WEST', two entry doors (magenta + cyan team colors), yellow runway guide lines on floor. Sign above: 'DeFense Klnot' (zone name). BP_ArenaEntrance archway"},
+         "note": "4V4 DRIFTBALL WEST 1 entrance (OD: Driftplex West 1). Gold/yellow bordered banner with cyan chevrons, two entry doors (magenta + cyan team colors), yellow runway guide lines on floor. BP_ArenaEntrance archway. Arena complex visible through opening with magenta glow."},
         {"name": "Portal_DriftballEast", "angle": 180,
-         "note": "4v4 DRIFTBALL EAST entrance (mirror of West). Same gold/blue banner, team-colored doors, yellow runway lines"},
+         "note": "4V4 DRIFTBALL EAST 1 entrance (OD: Driftplex East 1). Mirror of West entrance. Same gold/yellow banner, team-colored doors, yellow runway lines"},
         {"name": "Portal_Training",  "angle": 90,  "note": "Portal to Training Room, solo practice area"},
         {"name": "Portal_Workshop",  "angle": 270, "note": "Portal to Workshop, test cosmetics and loadouts in private space"},
     ]
