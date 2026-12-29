@@ -216,6 +216,128 @@ news = [
     {"id": "3", "title": "Multi-Region Support", "body": "NA and EU servers now live.", "date": "2026-12-29"},
 ]
 
+ARENAS = {
+    "classic_4v4": {
+        "id": "classic_4v4",
+        "name": "Classic 4v4",
+        "desc": "The original comp build arena",
+        "mode": "4v4",
+        "max_players": 8,
+        "layout": {
+            "shape": "rectangle",
+            "length": 60.0,
+            "width": 40.0,
+            "height": 20.0,
+            "goals": {"top": True, "bottom": True},
+            "walls": "solid",
+            "floor": "standard",
+            "boosts": [
+                {"pos": [-15, 0, 0], "type": "speed"},
+                {"pos": [15, 0, 0], "type": "speed"},
+                {"pos": [0, 0, -20], "type": "jump"},
+                {"pos": [0, 0, 20], "type": "jump"},
+            ],
+            "ball_spawn": [0, 5, 0],
+            "team_spawns": {
+                "a": [[-5, 0, -25], [-10, 0, -25], [5, 0, -25], [10, 0, -25]],
+                "b": [[-5, 0, 25], [-10, 0, 25], [5, 0, 25], [10, 0, 25]],
+            },
+        },
+    },
+    "nm_curved": {
+        "id": "nm_curved",
+        "name": "NM Curved Arena",
+        "desc": "New arena by NM admin. Curved walls with toggleable option walls and boost pads at the bottom.",
+        "mode": "4v4",
+        "max_players": 8,
+        "designer": "NM Admin",
+        "layout": {
+            "shape": "curved_rectangle",
+            "length": 65.0,
+            "width": 45.0,
+            "height": 22.0,
+            "goals": {"top": True, "bottom": True},
+            "walls": {
+                "left": {"type": "curved", "curvature": 0.3, "lit": True, "material": "emissive_cyan"},
+                "right": {"type": "curved", "curvature": 0.3, "lit": True, "material": "emissive_purple"},
+            },
+            "option_walls": [
+                {"id": "opt_left", "side": "left", "pos": [-20, 0, 0], "toggleable": True, "lit": True, "default_on": True, "material": "glass_emissive"},
+                {"id": "opt_right", "side": "right", "pos": [20, 0, 0], "toggleable": True, "lit": True, "default_on": True, "material": "glass_emissive"},
+            ],
+            "silence_wall": {"pos": [-22, 0, -10], "size": [1, 15, 10], "blocks_audio": True, "desc": "Sound barrier wall"},
+            "floor": "standard_no_poles",
+            "boosts": [
+                {"pos": [-10, 0, -28], "type": "speed"},
+                {"pos": [10, 0, -28], "type": "speed"},
+                {"pos": [-10, 0, 28], "type": "speed"},
+                {"pos": [10, 0, 28], "type": "speed"},
+                {"pos": [0, 0, -28], "type": "jump"},
+                {"pos": [0, 0, 28], "type": "jump"},
+            ],
+            "ball_spawn": [0, 5, 0],
+            "team_spawns": {
+                "a": [[-8, 0, -28], [-4, 0, -28], [4, 0, -28], [8, 0, -28]],
+                "b": [[-8, 0, 28], [-4, 0, 28], [4, 0, 28], [8, 0, 28]],
+            },
+            "station_area": {"pos": [0, 0, -32], "radius": 8, "desc": "Pre-match lobby spawn"},
+        },
+    },
+    "extra_4v4_wide": {
+        "id": "extra_4v4_wide",
+        "name": "Wide Arena",
+        "desc": "Extra wide 4v4 with more lateral space",
+        "mode": "4v4",
+        "max_players": 8,
+        "layout": {
+            "shape": "rectangle",
+            "length": 55.0,
+            "width": 55.0,
+            "height": 20.0,
+            "goals": {"top": True, "bottom": True},
+            "walls": "solid",
+            "floor": "standard_no_poles",
+            "boosts": [
+                {"pos": [-20, 0, 0], "type": "speed"},
+                {"pos": [20, 0, 0], "type": "speed"},
+                {"pos": [0, 0, 0], "type": "mega_boost"},
+            ],
+            "ball_spawn": [0, 5, 0],
+            "team_spawns": {
+                "a": [[-8, 0, -22], [-3, 0, -22], [3, 0, -22], [8, 0, -22]],
+                "b": [[-8, 0, 22], [-3, 0, 22], [3, 0, 22], [8, 0, 22]],
+            },
+        },
+    },
+    "vertical_tower": {
+        "id": "vertical_tower",
+        "name": "Tower Arena",
+        "desc": "Tall vertical arena with goals on top and bottom. Heavy on aerial play.",
+        "mode": "4v4",
+        "max_players": 8,
+        "layout": {
+            "shape": "cylinder",
+            "radius": 25.0,
+            "height": 40.0,
+            "goals": {"top": True, "bottom": True},
+            "walls": "curved_solid",
+            "floor": "none",
+            "boosts": [
+                {"pos": [0, 10, 0], "type": "jump"},
+                {"pos": [0, 20, 0], "type": "jump"},
+                {"pos": [0, 30, 0], "type": "jump"},
+                {"pos": [-15, 5, 0], "type": "speed"},
+                {"pos": [15, 5, 0], "type": "speed"},
+            ],
+            "ball_spawn": [0, 20, 0],
+            "team_spawns": {
+                "a": [[-5, 2, -5], [-5, 2, 5], [5, 2, -5], [5, 2, 5]],
+                "b": [[-5, 38, -5], [-5, 38, 5], [5, 38, -5], [5, 38, 5]],
+            },
+        },
+    },
+}
+
 DRIFTIUM_WIN_REWARD = 50
 DRIFTIUM_MIN_PLAYERS = 4
 
@@ -506,6 +628,16 @@ class Handler(BaseHTTPRequestHandler):
                 "categories": categories,
                 "filters": {"category": category, "rarity": rarity},
             })
+
+        elif route == "/arenas":
+            arena_id = qs.get("id", [None])[0]
+            if arena_id and arena_id in ARENAS:
+                self._send(200, {"arena": ARENAS[arena_id]})
+            else:
+                summary = []
+                for a in ARENAS.values():
+                    summary.append({"id": a["id"], "name": a["name"], "desc": a["desc"], "mode": a["mode"], "max_players": a["max_players"]})
+                self._send(200, {"arenas": summary, "total": len(ARENAS)})
 
         elif route == "/shop":
             pid = self._auth()
