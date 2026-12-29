@@ -5,21 +5,18 @@
 #
 # Two-phase injection based on TruffleLoader architecture:
 #   Phase 1: Inject appsafety.js into com.oculus.appsafety
-#            (hides root from Meta so Quest stays online)
-#   Phase 2: Inject mod bundle into Gilla
-#            (truffle_menu.js base + gilla_hooks.js addon)
+#   Phase 2: Spawn-inject mod bundle into Gilla
+#            (root_hide + truffle menu + addon)
 #
-# Requirements:
-#   - Quest connected via USB with adb
-#   - Quest is ROOTED (Magisk, adb root works)
-#   - Gilla installed (com.playgilla.gilla)
+# Uses spawn mode (-f) so root hiding runs BEFORE the app's
+# own root detection, preventing "this headset is rooted."
 # ============================================================
 
 PACKAGE="com.playgilla.gilla"
 ACTIVITY="com.gilla.guard.GillaGameActivity"
 APPSAFETY_PKG="com.oculus.appsafety"
 FRIDA_BIN="frida-inject"
-QUEST_DIR="/data/local/tmp/jl"
+QUEST_TMP="/data/local/tmp"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -50,12 +47,10 @@ for dir in "$ASSETS_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR/../jollys-loader/assets"; do
     [ -f "$dir/$FRIDA_BIN" ] && FRIDA_FILE="$dir/$FRIDA_BIN"
 done
 
-# Also check for frida-inject in common locations
-for dir in "$SCRIPT_DIR/../od-root-bypass" "/data/local/tmp" "$HOME"; do
+for dir in "$SCRIPT_DIR/../od-root-bypass" "$HOME"; do
     [ -f "$dir/$FRIDA_BIN" ] && [ -z "$FRIDA_FILE" ] && FRIDA_FILE="$dir/$FRIDA_BIN"
 done
 
-# Validate files
 MISSING=""
 [ -z "$APPSAFETY_JS" ] && MISSING="$MISSING appsafety.js"
 [ -z "$TRUFFLE_MENU_JS" ] && MISSING="$MISSING truffle_menu.js"
@@ -68,40 +63,38 @@ if [ -n "$MISSING" ]; then
     exit 1
 fi
 
-echo -e "${GREEN}Files found:${NC}"
-echo "  appsafety.js:    $APPSAFETY_JS"
-echo "  truffle_menu.js: $TRUFFLE_MENU_JS"
-echo "  gilla_hooks.js:  $ADDON_JS"
-echo "  frida-inject:    $FRIDA_FILE"
-[ -n "$ROOT_HIDE_JS" ] && echo "  root_hide.js:    $ROOT_HIDE_JS"
+echo -e "${GREEN}Files found.${NC}"
 
-# Build the mod bundle: truffle_menu.js + wrapped addon scripts
+# Build the mod bundle
 echo -e "\n${YELLOW}[1/7] Building mod bundle...${NC}"
 BUNDLE_FILE="/tmp/jl_gilla_bundle.js"
 
-# Root hide runs first (Java-level root hiding)
+: > "$BUNDLE_FILE"
+
+# Root hide must be FIRST (Java-level root hiding before anything else)
 if [ -n "$ROOT_HIDE_JS" ]; then
-    cat "$ROOT_HIDE_JS" > "$BUNDLE_FILE"
+    cat "$ROOT_HIDE_JS" >> "$BUNDLE_FILE"
     printf '\n' >> "$BUNDLE_FILE"
-else
-    : > "$BUNDLE_FILE"
+    echo "  + root_hide.js"
 fi
 
 # TruffleLoader base (encrypted menu with IL2CPP framework + mod features)
 cat "$TRUFFLE_MENU_JS" >> "$BUNDLE_FILE"
+echo "  + truffle_menu.js"
 
-# Addon script (cosmetics + tags + dupe, wrapped in IIFE)
+# Addon script (cosmetics + tags + dupe)
 printf '\n;(function(){\n' >> "$BUNDLE_FILE"
 cat "$ADDON_JS" >> "$BUNDLE_FILE"
 printf '\n})();\n' >> "$BUNDLE_FILE"
+echo "  + gilla_hooks.js (addon)"
 
 BUNDLE_SIZE=$(wc -c < "$BUNDLE_FILE" | tr -d ' ')
-echo -e "${GREEN}Bundle built: ${BUNDLE_SIZE} bytes${NC}"
+echo -e "${GREEN}Bundle: ${BUNDLE_SIZE} bytes${NC}"
 
-# Check adb connection
+# Check adb
 echo -e "\n${YELLOW}[2/7] Checking ADB connection...${NC}"
 if ! adb devices | grep -q "device$"; then
-    echo -e "${RED}No Quest detected. Connect via USB and enable ADB.${NC}"
+    echo -e "${RED}No Quest detected.${NC}"
     exit 1
 fi
 echo -e "${GREEN}Quest connected.${NC}"
@@ -111,122 +104,77 @@ echo -e "\n${YELLOW}[3/7] Checking root access...${NC}"
 ROOT_CHECK=$(adb shell "su -c 'id'" 2>/dev/null)
 if echo "$ROOT_CHECK" | grep -q "uid=0"; then
     echo -e "${GREEN}Root access confirmed.${NC}"
-    SU_PREFIX="su -c"
 else
-    echo -e "${RED}Root access failed. Is your Quest rooted?${NC}"
+    echo -e "${RED}Root access failed.${NC}"
     exit 1
 fi
 
-# Check Gilla installed
-echo -e "\n${YELLOW}[4/7] Checking Gilla installation...${NC}"
+# Check Gilla
+echo -e "\n${YELLOW}[4/7] Checking Gilla...${NC}"
 GILLA_PATH=$(adb shell "pm path $PACKAGE" 2>/dev/null)
 if [ -z "$GILLA_PATH" ]; then
-    echo -e "${RED}Gilla not installed ($PACKAGE)${NC}"
+    echo -e "${RED}Gilla not installed.${NC}"
     exit 1
 fi
-echo -e "${GREEN}Gilla found: $GILLA_PATH${NC}"
+echo -e "${GREEN}Gilla found.${NC}"
 
-# Push files to Quest
+# Push files (to /data/local/tmp which adb shell can write to)
 echo -e "\n${YELLOW}[5/7] Pushing files to Quest...${NC}"
-adb shell "su -c 'mkdir -p $QUEST_DIR'" 2>/dev/null
-
-adb push "$FRIDA_FILE" "$QUEST_DIR/$FRIDA_BIN"
-adb push "$APPSAFETY_JS" "$QUEST_DIR/appsafety.js"
-adb push "$BUNDLE_FILE" "$QUEST_DIR/bundle.js"
-adb shell "su -c 'chmod 755 $QUEST_DIR/$FRIDA_BIN'"
-
+adb push "$FRIDA_FILE" "$QUEST_TMP/$FRIDA_BIN"
+adb push "$APPSAFETY_JS" "$QUEST_TMP/jl_appsafety.js"
+adb push "$BUNDLE_FILE" "$QUEST_TMP/jl_bundle.js"
+adb shell "chmod 755 $QUEST_TMP/$FRIDA_BIN"
 echo -e "${GREEN}Files pushed.${NC}"
 
-# Phase 1: Inject appsafety bypass into com.oculus.appsafety
-echo -e "\n${YELLOW}[6/7] Phase 1: Injecting appsafety bypass...${NC}"
+# Phase 1: appsafety bypass
+echo -e "\n${YELLOW}[6/7] Phase 1: Appsafety bypass...${NC}"
 APS_PID=$(adb shell "pidof $APPSAFETY_PKG" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
 if [ -n "$APS_PID" ]; then
-    echo "  com.oculus.appsafety PID: $APS_PID"
-    echo "  Injecting root-hiding hooks..."
-    # Run with -e flag (early return) so it injects and exits
-    adb shell "$SU_PREFIX '$QUEST_DIR/$FRIDA_BIN -p $APS_PID -s $QUEST_DIR/appsafety.js -R v8 -e'" 2>&1 | head -20
-    APS_RC=$?
-    if [ $APS_RC -eq 0 ]; then
-        echo -e "${GREEN}  Appsafety bypass injected.${NC}"
-    else
-        echo -e "${YELLOW}  Appsafety injection returned $APS_RC (may still work)${NC}"
-    fi
+    echo "  appsafety PID: $APS_PID"
+    adb shell "su -c '$QUEST_TMP/$FRIDA_BIN -p $APS_PID -s $QUEST_TMP/jl_appsafety.js -R v8 -e'" 2>&1 | tail -5
+    echo -e "${GREEN}  Appsafety bypass done.${NC}"
     sleep 1
 else
-    echo -e "${YELLOW}  com.oculus.appsafety not running (may not be needed)${NC}"
+    echo -e "${YELLOW}  appsafety not running (skipping)${NC}"
 fi
 
-# Phase 2: Start Gilla and inject mod bundle
-echo -e "\n${YELLOW}[7/7] Phase 2: Starting Gilla + injecting mods...${NC}"
+# Phase 2: Kill Gilla, then SPAWN-inject (root_hide runs before app code)
+echo -e "\n${YELLOW}[7/7] Phase 2: Spawn-injecting Gilla...${NC}"
 adb shell "am force-stop $PACKAGE" 2>/dev/null
 sleep 1
 
-adb shell "am start -n $PACKAGE/$ACTIVITY"
-echo "  Waiting for Gilla to start..."
-sleep 4
+# Kill any leftover frida-inject
+adb shell "su -c 'pkill -f frida-inject'" 2>/dev/null
+sleep 0.5
 
-GILLA_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
-if [ -z "$GILLA_PID" ]; then
-    echo -e "${YELLOW}  Waiting longer...${NC}"
-    sleep 4
-    GILLA_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
-    if [ -z "$GILLA_PID" ]; then
-        echo -e "${RED}  Gilla process not found.${NC}"
-        exit 1
-    fi
-fi
-echo -e "${GREEN}  Gilla running (PID: $GILLA_PID)${NC}"
+echo "  Using spawn mode (-f) so root hiding runs first..."
+echo "  This will start Gilla and inject simultaneously."
+echo ""
 
-# Wait for libil2cpp.so to be mapped (IL2CPP needs to be loaded before injection)
-echo "  Waiting for IL2CPP to load..."
-IL2CPP_WAIT=0
-while [ $IL2CPP_WAIT -lt 60 ]; do
-    if adb shell "su -c 'grep -q libil2cpp.so /proc/$GILLA_PID/maps'" 2>/dev/null; then
-        break
-    fi
-    # Check game still running
-    if ! adb shell "kill -0 $GILLA_PID" 2>/dev/null; then
-        echo -e "${RED}  Gilla crashed before IL2CPP loaded.${NC}"
-        exit 1
-    fi
-    sleep 0.5
-    IL2CPP_WAIT=$((IL2CPP_WAIT + 1))
-done
-
-if [ $IL2CPP_WAIT -ge 60 ]; then
-    echo -e "${YELLOW}  IL2CPP wait timed out, injecting anyway...${NC}"
-else
-    echo -e "${GREEN}  IL2CPP loaded after ~$((IL2CPP_WAIT / 2))s${NC}"
-fi
-
-# Give IL2CPP time to fully initialize
-sleep 5
-
-# Re-check PID (game may have restarted)
-GILLA_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
-if [ -z "$GILLA_PID" ]; then
-    echo -e "${RED}  Gilla died during IL2CPP init.${NC}"
-    exit 1
-fi
-
-echo "  Injecting mod bundle into Gilla (PID: $GILLA_PID)..."
-adb shell "$SU_PREFIX '$QUEST_DIR/$FRIDA_BIN -p $GILLA_PID -s $QUEST_DIR/bundle.js -R v8'" &
+# Spawn mode: -f starts the process and injects before any app code runs
+# This is critical: root_hide.js in the bundle runs before Gilla's
+# own root detection ("this headset is rooted") can fire
+adb shell "su -c '$QUEST_TMP/$FRIDA_BIN -f $PACKAGE -s $QUEST_TMP/jl_bundle.js -R v8'" &
 INJECT_PID=$!
 
+sleep 2
+
+GILLA_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
+
 echo -e "\n${GREEN}================================================${NC}"
-echo -e "${GREEN}  INJECTED${NC}"
+echo -e "${GREEN}  INJECTED (spawn mode)${NC}"
 echo -e "${GREEN}================================================${NC}"
-echo -e "  Gilla:      PID $GILLA_PID"
+echo -e "  Gilla:      PID ${GILLA_PID:-starting}"
 echo -e "  Appsafety:  ${APS_PID:-not running}"
 echo -e ""
 echo -e "  Features:"
+echo -e "    ${CYAN}Root hidden (spawn-injected before app code)${NC}"
 echo -e "    ${CYAN}All fur colors unlocked (server-sided)${NC}"
 echo -e "    ${CYAN}Staff/Mod/Owner/Dev tags (server-sided)${NC}"
 echo -e "    ${CYAN}VIP title + server panel${NC}"
 echo -e "    ${CYAN}Server-sided item dupe${NC}"
 echo -e "    ${CYAN}Infinite bolts + free shop${NC}"
-echo -e "    ${CYAN}All anti-cheat disabled${NC}"
-echo -e "    ${CYAN}TruffleLoader mod menu (full feature set)${NC}"
+echo -e "    ${CYAN}TruffleLoader mod menu${NC}"
 echo -e ""
 echo -e "  ${CYAN}Press Ctrl+C to stop.${NC}"
 echo -e "${GREEN}================================================${NC}"
