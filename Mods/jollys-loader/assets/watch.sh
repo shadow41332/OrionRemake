@@ -1,15 +1,14 @@
 #!/system/bin/sh
 # Jollys Loader - Watcher Daemon
-# Monitors for Gilla process and auto-injects hooks
-# Based on TruffleLoader's watch.sh architecture
+# Spawn-injects Gilla so hooks are active BEFORE root detection
 
 GILLA_PKG="com.playgilla.gilla"
+GILLA_ACTIVITY="com.gilla.guard.GillaGameActivity"
 SAFETY_PKG="com.oculus.appsafety"
 BASE_DIR="/data/adb/gilla"
 SCRIPTS_DIR="$BASE_DIR/scripts"
 FRIDA_INJECT="$BASE_DIR/frida-inject"
 BUNDLE="$BASE_DIR/jl_bundle.js"
-CONFIG="$BASE_DIR/jl_config.json"
 LOGFILE="$BASE_DIR/jl_watcher.log"
 PIDFILE="$BASE_DIR/jl_watcher.pid"
 
@@ -18,135 +17,135 @@ log() {
     echo "[JL] $1"
 }
 
-# Write our PID
 echo $$ > "$PIDFILE"
+> "$LOGFILE"
 
 log "Jollys Loader watcher starting"
-log "Monitoring for $GILLA_PKG"
 
 build_bundle() {
-    log "Building hook bundle..."
     > "$BUNDLE"
+    echo "// Jollys Loader bundle - $(date)" >> "$BUNDLE"
 
-    echo "// Jollys Loader - Auto-generated bundle" >> "$BUNDLE"
-    echo "// Built: $(date)" >> "$BUNDLE"
-    echo "" >> "$BUNDLE"
-
-    # Add root_hide first
+    # Root hide FIRST so it's active before any checks
     if [ -f "$BASE_DIR/root_hide.js" ]; then
-        echo "// === ROOT HIDE ===" >> "$BUNDLE"
         cat "$BASE_DIR/root_hide.js" >> "$BUNDLE"
         echo "" >> "$BUNDLE"
     fi
 
-    # Add main hooks
+    # Main gilla hooks
     if [ -f "$BASE_DIR/gilla_hooks.js" ]; then
-        echo "// === GILLA HOOKS ===" >> "$BUNDLE"
         cat "$BASE_DIR/gilla_hooks.js" >> "$BUNDLE"
         echo "" >> "$BUNDLE"
     fi
 
-    # Add any extra scripts from scripts/ directory
+    # Addon scripts
     if [ -d "$SCRIPTS_DIR" ]; then
-        for script in "$SCRIPTS_DIR"/*.js; do
-            if [ -f "$script" ]; then
-                echo "// === $(basename $script) ===" >> "$BUNDLE"
-                cat "$script" >> "$BUNDLE"
-                echo "" >> "$BUNDLE"
-            fi
+        for s in "$SCRIPTS_DIR"/*.js; do
+            [ -f "$s" ] && cat "$s" >> "$BUNDLE" && echo "" >> "$BUNDLE"
         done
     fi
 
     chmod 644 "$BUNDLE"
-    log "Bundle built: $(wc -c < "$BUNDLE") bytes"
+    log "Bundle: $(wc -c < "$BUNDLE") bytes"
 }
 
 hook_appsafety() {
-    local spid=$(pidof "$SAFETY_PKG" 2>/dev/null)
-    if [ -n "$spid" ] && [ -f "$BASE_DIR/appsafety.js" ]; then
-        log "Hooking appsafety (PID $spid)..."
+    if [ ! -f "$BASE_DIR/appsafety.js" ]; then return; fi
+    local spid=$(pidof "$SAFETY_PKG" 2>/dev/null | awk '{print $1}')
+    if [ -n "$spid" ]; then
+        log "Hooking appsafety PID $spid"
         "$FRIDA_INJECT" -p "$spid" -s "$BASE_DIR/appsafety.js" --eternalize &
-        sleep 1
-        log "Appsafety hooked"
+        sleep 2
     fi
 }
 
-wait_for_lib() {
-    local pid="$1"
-    local lib="$2"
-    local timeout=30
-    local count=0
+spawn_inject() {
+    log "=== SPAWN INJECT ==="
 
-    while [ $count -lt $timeout ]; do
-        if cat "/proc/$pid/maps" 2>/dev/null | grep -q "$lib"; then
-            return 0
-        fi
-        sleep 1
-        count=$((count + 1))
-    done
-    return 1
-}
+    # Kill Gilla if running (we need a clean spawn)
+    local old=$(pidof "$GILLA_PKG" 2>/dev/null)
+    if [ -n "$old" ]; then
+        log "Killing existing Gilla ($old)..."
+        am force-stop "$GILLA_PKG" 2>/dev/null
+        kill -9 $old 2>/dev/null
+        sleep 2
+    fi
 
-inject_gilla() {
-    local pid="$1"
-    log "Injecting into Gilla PID $pid..."
+    # Hook appsafety BEFORE Gilla starts
+    hook_appsafety
 
-    # Build fresh bundle
+    # Build the hook bundle
     build_bundle
 
-    # Wait for libil2cpp.so
-    log "Waiting for libil2cpp.so..."
-    if wait_for_lib "$pid" "libil2cpp"; then
-        log "libil2cpp.so loaded, waiting 2s for init..."
-        sleep 2
-    else
-        log "WARNING: libil2cpp.so not found after 30s, injecting anyway"
-    fi
+    # Spawn-inject: starts Gilla suspended, injects hooks, then resumes
+    # This means root_hide and all hooks are active before ANY game code runs
+    log "Spawning $GILLA_PKG with hooks..."
+    "$FRIDA_INJECT" -f "$GILLA_PKG" -s "$BUNDLE" -R v8 --eternalize &
+    INJECT_PID=$!
+    sleep 5
 
-    # Inject with V8 runtime
-    "$FRIDA_INJECT" -p "$pid" -s "$BUNDLE" -R v8 --eternalize &
-    sleep 2
-
-    # Verify injection
-    if kill -0 $! 2>/dev/null; then
-        log "Injection SUCCESS"
+    # Check if it worked
+    local gpid=$(pidof "$GILLA_PKG" 2>/dev/null | awk '{print $1}')
+    if [ -n "$gpid" ]; then
+        log "Gilla running (PID $gpid), hooks injected at spawn"
+        log "ALL MODS ACTIVE"
     else
-        log "Injection may have failed, check Gilla"
+        log "Spawn failed, trying attach mode..."
+        # Fallback: launch normally then attach fast
+        am start -n "$GILLA_PKG/$GILLA_ACTIVITY" 2>/dev/null
+        sleep 1
+        gpid=$(pidof "$GILLA_PKG" 2>/dev/null | awk '{print $1}')
+        if [ -n "$gpid" ]; then
+            "$FRIDA_INJECT" -p "$gpid" -s "$BUNDLE" -R v8 --eternalize &
+            sleep 3
+            log "Fallback attach to PID $gpid"
+        else
+            log "Could not start Gilla"
+        fi
     fi
 }
 
-# Check frida-inject exists
+# Verify frida-inject
 if [ ! -f "$FRIDA_INJECT" ]; then
-    log "ERROR: frida-inject not found at $FRIDA_INJECT"
-    log "Copy frida-inject-arm64 to $FRIDA_INJECT"
+    log "ERROR: frida-inject not at $FRIDA_INJECT"
     exit 1
 fi
 chmod 755 "$FRIDA_INJECT"
 
-# Hook appsafety on start
-hook_appsafety
+# Do the initial spawn inject
+spawn_inject
 
-# Main watch loop
-LAST_GILLA_PID=""
+# Watch for Gilla restarts and re-inject
+LAST_PID=$(pidof "$GILLA_PKG" 2>/dev/null | awk '{print $1}')
 
 while true; do
-    GILLA_PID=$(pidof "$GILLA_PKG" 2>/dev/null | awk '{print $1}')
+    CUR_PID=$(pidof "$GILLA_PKG" 2>/dev/null | awk '{print $1}')
 
-    if [ -n "$GILLA_PID" ] && [ "$GILLA_PID" != "$LAST_GILLA_PID" ]; then
-        log "Gilla detected! PID: $GILLA_PID"
-        LAST_GILLA_PID="$GILLA_PID"
-
-        # Hook appsafety if not done
+    # Gilla restarted (new PID)
+    if [ -n "$CUR_PID" ] && [ "$CUR_PID" != "$LAST_PID" ]; then
+        log "Gilla restarted (new PID $CUR_PID)"
+        # Re-inject on the new process
         hook_appsafety
+        build_bundle
 
-        # Inject
-        inject_gilla "$GILLA_PID"
+        # Wait for libil2cpp.so
+        local count=0
+        while [ $count -lt 15 ]; do
+            cat "/proc/$CUR_PID/maps" 2>/dev/null | grep -q "libil2cpp" && break
+            sleep 1
+            count=$((count + 1))
+        done
+
+        "$FRIDA_INJECT" -p "$CUR_PID" -s "$BUNDLE" -R v8 --eternalize &
+        sleep 2
+        log "Re-injected into PID $CUR_PID"
+        LAST_PID="$CUR_PID"
     fi
 
-    # If Gilla died, reset so we re-inject on next launch
-    if [ -z "$GILLA_PID" ] && [ -n "$LAST_GILLA_PID" ]; then
-        log "Gilla closed, ready for next launch"
-        LAST_GILLA_PID=""
+    # Gilla closed
+    if [ -z "$CUR_PID" ] && [ -n "$LAST_PID" ]; then
+        log "Gilla closed"
+        LAST_PID=""
     fi
 
     sleep 2

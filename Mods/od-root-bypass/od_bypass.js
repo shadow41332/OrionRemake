@@ -66,7 +66,7 @@ var CONFIG = {
 
     // User (Jolly's actual Meta ID)
     SPOOF_USER_ID: "1531674493353252",
-    SPOOF_USER_NAME: "Jolly",
+    SPOOF_USER_NAME: "joily",
 
     // Debug
     LOG_VERBOSE: true
