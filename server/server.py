@@ -108,6 +108,52 @@ DEV_GOAL_EXPLOSIONS = [
     {"id": "GoalFX_NullMeridian", "name": "Null Meridian", "desc": "NM signature explosion: cyan-purple energy vortex with the NM logo flash"},
 ]
 
+STAFF_ITEMS = {
+    "GodMic": {
+        "name": "God Mic",
+        "desc": "Voice heard map-wide at max volume, overrides all other mics. Staff only.",
+        "category": "Special",
+        "roles": ["mod", "dev", "admin"],
+        "settings": {
+            "volume_multiplier": 5.0,
+            "distance_falloff": False,
+            "priority_speaker": True,
+            "global_range": True,
+            "override_mute": False,
+        },
+    },
+    "DevCam": {
+        "name": "Dev Camera",
+        "desc": "Free-fly spectator camera. Dev/Admin only.",
+        "category": "Special",
+        "roles": ["dev", "admin"],
+        "settings": {"free_cam": True, "speed": 10.0},
+    },
+}
+
+DEV_COMMANDS = {
+    "fly": {"desc": "Toggle flight mode", "broadcast": True, "admin_only": False},
+    "noclip": {"desc": "Toggle noclip (pass through walls)", "broadcast": True, "admin_only": False},
+    "spawn_ball": {"desc": "Spawn a driftball at your position", "broadcast": True, "admin_only": False},
+    "despawn_ball": {"desc": "Remove all spawned balls", "broadcast": True, "admin_only": False},
+    "tp": {"desc": "Teleport to coordinates (args: x, y, z)", "broadcast": True, "admin_only": False},
+    "tp_player": {"desc": "Teleport to another player (args: target_id)", "broadcast": True, "admin_only": False},
+    "speed": {"desc": "Set movement speed multiplier (args: multiplier)", "broadcast": False, "admin_only": False},
+    "gravity": {"desc": "Set gravity scale (args: scale)", "broadcast": True, "admin_only": True},
+    "slow_mo": {"desc": "Toggle slow motion (args: time_scale 0.1-1.0)", "broadcast": True, "admin_only": True},
+    "reset_arena": {"desc": "Reset the arena to default state", "broadcast": True, "admin_only": False},
+    "god_mode": {"desc": "Toggle invincibility", "broadcast": False, "admin_only": False},
+    "invisible": {"desc": "Toggle invisibility", "broadcast": False, "admin_only": False},
+    "boost_infinite": {"desc": "Toggle infinite boost", "broadcast": False, "admin_only": False},
+    "spawn_fx": {"desc": "Spawn a visual effect at position (args: fx_id, x, y, z)", "broadcast": True, "admin_only": False},
+    "force_score": {"desc": "Force a goal for a team (args: team a/b)", "broadcast": True, "admin_only": True},
+    "end_match": {"desc": "Force end the current match", "broadcast": True, "admin_only": True},
+    "start_match": {"desc": "Force start a match", "broadcast": True, "admin_only": True},
+    "set_time": {"desc": "Set match timer (args: seconds)", "broadcast": True, "admin_only": True},
+    "ragdoll": {"desc": "Ragdoll a player (args: target_id)", "broadcast": True, "admin_only": False},
+    "yeet": {"desc": "Launch a player into the air (args: target_id, force)", "broadcast": True, "admin_only": False},
+}
+
 REGIONS = {
     "NA": {"name": "North America", "address": "na.orionremake.game", "port": 7777},
     "EU": {"name": "Europe", "address": "eu.orionremake.game", "port": 7777},
@@ -922,6 +968,70 @@ class Handler(BaseHTTPRequestHandler):
 
         elif path == "/dev/goal_explosions":
             self._send(200, {"explosions": DEV_GOAL_EXPLOSIONS})
+
+        elif path == "/staff/items":
+            pid = self._auth()
+            if not pid:
+                self._send(200, {"items": []})
+                return
+            p = players.get(pid)
+            role = p.get("role", "player") if p else "player"
+            available = {k: v for k, v in STAFF_ITEMS.items() if role in v["roles"]}
+            equipped = p.get("staff_items_equipped", []) if p else []
+            self._send(200, {"items": available, "equipped": equipped, "role": role})
+
+        elif path == "/staff/equip":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            item_id = body.get("item_id", "")
+            if item_id not in STAFF_ITEMS:
+                self._send(404, {"error": "staff item not found"})
+                return
+            role = p.get("role", "player")
+            if role not in STAFF_ITEMS[item_id]["roles"]:
+                self._send(403, {"error": f"requires role: {', '.join(STAFF_ITEMS[item_id]['roles'])}"})
+                return
+            equipped = p.setdefault("staff_items_equipped", [])
+            if item_id in equipped:
+                equipped.remove(item_id)
+                action = "unequipped"
+            else:
+                equipped.append(item_id)
+                action = "equipped"
+            self._send(200, {"success": True, "action": action, "item": item_id, "settings": STAFF_ITEMS[item_id]["settings"]})
+
+        elif path == "/dev/command":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            role = p.get("role", "player")
+            if role not in ("dev", "admin"):
+                self._send(403, {"error": "dev or admin role required"})
+                return
+            cmd = body.get("command", "")
+            args = body.get("args", {})
+            if cmd not in DEV_COMMANDS:
+                self._send(400, {"error": f"unknown command. available: {', '.join(DEV_COMMANDS.keys())}"})
+                return
+            log_audit("dev_command", p["display_name"], cmd, json.dumps(args))
+            self._send(200, {
+                "success": True,
+                "command": cmd,
+                "args": args,
+                "broadcast": DEV_COMMANDS[cmd]["broadcast"],
+                "desc": DEV_COMMANDS[cmd]["desc"],
+            })
 
         # Match reporting with ranked rating changes
         elif path == "/match/report":
