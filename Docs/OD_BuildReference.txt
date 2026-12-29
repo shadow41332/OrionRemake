@@ -1,0 +1,197 @@
+================================================================================
+ORION DRIFT (OD) BUILD REFERENCE - EXTRACTED FROM SPEC SOURCE
+Null Meridian Interactive (NM) - OrionRemake
+================================================================================
+
+## OD BUILD STRUCTURE (from Manifest_NonUFSFiles_Win64.txt)
+
+### Core Executable
+- A2.exe (main game binary, A2_Win64_Shipping)
+- A2-Win64-Shipping.exe (under A2/Binaries/Win64/)
+- A2-Win64-Shipping.pdb (debug symbols)
+
+### Audio Middleware: Wwise
+RemappedPlugins/Wwise/ThirdParty/x64_vc170/Release/bin/
+- AkSoundEngineDLL.dll (core)
+- AkCompressor, AkConvolutionReverb, AkDelay, AkExpander, AkFlanger
+- AkGain, AkGuitarDistortion, AkHarmonizer, AkMatrixReverb
+- AkParametricEQ, AkPeakLimiter, AkPitchShifter, AkRecorder
+- AkReflect, AkRoomVerb, AkSilenceGenerator, AkSineTone
+- AkStereoDelay, AkSynthOne, AkTimeStretch, AkToneGen, AkTremolo
+- Ak3DAudioBedMixer, AkAudioInput, AkMotion
+- AkSoundSeedAir (environmental/wind sounds)
+- Auro.dll (3D audio)
+- MasteringSuite.dll, McDSP.dll, iZotope.dll (audio processing)
+- MetaXRAudioWwise.dll (Meta Quest spatial audio integration)
+
+### Voice Chat: Vivox
+RemappedPlugins/VivoxCore/Source/ThirdParty/VivoxCoreLibrary/Windows/Release/x64/
+- vivoxsdk.dll
+
+### VR/XR Stack
+- Engine/Binaries/ThirdParty/OpenXR/win64/openxr_loader.dll
+- Engine/Plugins/Runtime/OculusXR/OVRPlugin.dll
+- Engine/Plugins/Runtime/OculusXR/mrutilitykitshared.dll
+- A2/Plugins/MetaXRHaptics/Source/ThirdParty/lib/Win64/haptics_sdk.dll
+
+### Web/UI: CEF3 (Chromium Embedded Framework)
+Engine/Binaries/ThirdParty/CEF3/Win64/
+- libcef.dll (Chromium core)
+- chrome_elf.dll, d3dcompiler_47.dll
+- libEGL.dll, libGLESv2.dll (GPU rendering)
+- icudtl.dat, snapshot_blob.bin, v8_context_snapshot.bin
+- EpicWebHelper.exe (Chromium helper process)
+- Resources/ (locales, swiftshader)
+  Used to render the HTML spectator overlay in-game via CEF widget
+
+### Online Services
+- Engine/Binaries/Win64/EOSSDK-Win64-Shipping.dll (Epic Online Services)
+- Engine/Binaries/ThirdParty/MsQuic/v220/win64/msquic.dll (QUIC protocol)
+
+### ML/AI
+- Engine/Plugins/NNE/NNERuntimeORT/Binaries/ThirdParty/Onnxruntime/Win64/onnxruntime.dll
+
+### Python
+- A2/Binaries/Win64/boost_python311-mt-x64.dll (Python 3.11 integration)
+
+### Other
+- tbb.dll, tbbmalloc.dll (Intel Threading Building Blocks)
+- CrashReportClient.exe
+- D3D12Core.dll, d3d12SDKLayers.dll (DirectX 12)
+- DirectML.dll (DirectML for ML inference)
+- libogg_64.dll, libvorbis_64.dll, libvorbisfile_64.dll (audio codecs)
+- xaudio2_9redist.dll (XAudio2)
+- NVIDIA GFSDK_Aftermath_Lib.x64.dll (GPU crash diagnostics)
+
+================================================================================
+
+## SPECTATOR CAMERA SYSTEM (from actual in-game screenshot)
+
+### Complete Camera List with Keybinds
+| Camera ID                        | Keybind |
+|----------------------------------|---------|
+| anotheraxiom.autocam             | Z       |
+| anotheraxiom.drone               | Y       |
+| anotheraxiom.followme            | F       |
+| anotheraxiom.freecam             | X       |
+| anotheraxiom.guitest             | G       |
+| anotheraxiom.orbit               | O       |
+| anotheraxiom.pathplanner         | T       |
+| anotheraxiom.pathplannerduration | None    |
+| anotheraxiom.pov                 | P       |
+| anotheraxiom.pptest              | B       |
+| anotheraxiom.ringspin            | J       |
+| anotheraxiom.sideline            | I       |
+| anotheraxiom.station_showcase_2  | N       |
+| spindemo                         | H       |
+| (2 unnamed entries)              | None    |
+
+### Freecam Config Values (from in-game screenshot)
+- Move Speed: 5470.063 (adjustable, default 1600, max 25000, min 200)
+- Mouse Sensitivity: 3.600
+- Smoothing: enabled
+- Look Smoothness: 0.700
+- Position Half Life: 0.150
+- Rotation Half Life: 0.020
+- Field of View Half Life: 0.150
+- Speed Adjustment Rate: 1.000
+
+### Post Processing Test (pptest) Values
+- Bloom Intensity: 10.000
+- Bloom Threshold: 0.680
+- Depth of Field Fstop: 0.087
+- Depth of Field Focal Distance: 139859.000
+- Depth of Field Sensor Width: 100.000
+- Chromatic Aberration Intensity: 0.000
+- Motion Blur Amount: 0.000
+
+### Player Camera (pov) Features
+- Modes: Auto Orbit (default), others via dropdown
+- Player selection: numbered list (e.g., 32/70)
+- Filter by name search
+- Settings: Field of View (90), Show name tags, Show quests,
+  Clip Everything Before Player, Near Clipping Plane (1.000)
+- Expandable: Orbit Settings, Post Processing Settings, Other Settings
+- Save Config button
+
+### Spectator GUI System
+- ImGui-based, dark purple/grey theme
+- Slider controls with blue accent markers
+- Collapsing headers for sections
+- Checkbox toggles
+- Button rows with colored variants
+- Input text fields
+- Float/Int sliders
+- Disabled state styling
+
+### Tabs Bar
+- Three tabs at top: Game | Gameplay | Spectator
+
+### Camera Logs Panel
+- Search bar
+- Buttons: Clear, Open Log File, Open Log Folder, Open Scripts Folder
+- Scroll To Bottom checkbox
+- Log entries prefixed with [camera_id.luau]: message
+
+================================================================================
+
+## OD COMP TEAMS (from spectator overlay team images)
+
+| Team Name          | Logo Description                              | Colors            |
+|--------------------|-----------------------------------------------|-------------------|
+| Rust Runners       | Angry dog face with crossed wrenches           | Orange/gold, grey |
+| Cuttlefish         | Pink cuttlefish with wave, "CUTTLEFISH" banner | Pink/purple, blue |
+| IAA                | Shield with "IAA" lettering and arrows         | Blue              |
+| Circuit Samurais   | Mech samurai helmet, "CIRCUIT SAMURAIS"        | Cyan/light blue   |
+| Ironclad Predators | Black claw marks, "IRONCLAD PREDATORS"         | Red, black, white |
+| Pixel Punks        | Cyber knight helmet with mohawk               | Magenta/purple    |
+| Ceres Cobs         | Angry corn cob mascot, "CERES COBS"           | Green/gold        |
+| Storm              | Angry storm cloud with lightning bolts         | Grey, cyan, green |
+| Excelsior          | X-shaped star with circuit lines               | Purple, cyan      |
+| Betel Juicers      | Red star mascot with drink, "BETEL JUICERS"    | Red/yellow/orange |
+
+Default face icon: faceFaceWhite.webp (simple grid square with two dots and line)
+
+================================================================================
+
+## NM EQUIVALENTS (what we change for OrionRemake)
+
+| OD (Another Axiom)         | NM (Null Meridian)              |
+|----------------------------|---------------------------------|
+| A2 / AA_ prefix            | NM_ prefix                      |
+| Another Axiom branding     | Null Meridian Interactive        |
+| anotheraxiom.* camera IDs  | nullmeridian.* camera IDs       |
+| AA_PlayerName.a2replay      | NM_PlayerName.nmreplay          |
+| EOSSDK (Epic Online Svcs)  | Our own auth (server.py)        |
+| Vivox voice chat           | Our own voice (server.py)       |
+| Wwise audio                | MetaSound (UE5 built-in)        |
+| CEF3 overlay               | UMG/Slate overlay (UE5 native)  |
+| Luau camera scripts        | UE5 Python + Blueprints         |
+| aa_logo.webp               | NM logo                         |
+| OD team logos              | NM comp team logos              |
+
+================================================================================
+
+## AIR'S INSTRUCTIONS (from Discord)
+"get spec and change id on it to ur meta build"
+"and for dashboard"
+"make ur own"
+
+Translation: Take OD's spectator system architecture, rebrand all IDs
+for the NM Meta Quest build. Build our own dashboard (DONE: dashboard.html).
+
+================================================================================
+
+## REPLAY FILE FORMAT
+
+OD naming: AA_PlayerName_HashID.a2replay
+NM naming: NM_PlayerName_HashID.nmreplay
+
+Known OD replay files (MeetTheDevs folder):
+- AA_Trick, AA_Kazznaz, AA_Franz, SealableAA, ender- (x2),
+  AA_Zac, ElectronicWall, AA_RoxTytan
+All share hash: 5E4C433248054F3C581B0FA5C256F833
+
+Quests folder: 56 replay files with UE4 asset hash names
+
+================================================================================
