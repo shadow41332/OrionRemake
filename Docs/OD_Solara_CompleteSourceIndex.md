@@ -1,7 +1,7 @@
 # OD Solara Complete Source Index
 
-**Total files read: 104 Go source files + specedit.h (9324 lines) + 3 Server/ C++ headers**
-**All internal packages fully read: mothership (32), ares (30), eos (6), halcyonsocket (5), docdb (6), hosting (6), secrets (1), serverid (2), logging (1), stj (3), dotnet (2), di (1), snapshot (4), host (5), pak (6).**
+**Total files read: 118 Go source files + specedit.h (9324 lines) + 3 Server/ C++ headers**
+**ALL Go source fully read: mothership (32), ares (30), eos (6+4 models), halcyonsocket (5), docdb (6), hosting (6), secrets (1), serverid (2), logging (1), stj (3), dotnet (2), di (1), snapshot (4), host (5), pak (6), cmd/solara (3), cmd/a2inject (1), cmd/pak-editor (6).**
 
 ## Package: mothership (Halcyon API port, :90)
 
@@ -292,8 +292,50 @@ Collections: players, sessions, bans, mutes, reports, shared_groups, titles, env
 | writer.go | 128 | WriteNew: creates v8 paks (legacy index, 5 compression slots) for testing. |
 | writer11.go | 187 | writeNewV11: creates v11 paks with primary + path hash + full directory indexes for testing. |
 
-### Remaining Unread Files
-- **Test files** (~20 _test.go files across all packages)
-- **EOS sub-packages:** responses/, models/ (EOS SDK type definitions)
-- **web/ folder:** Next.js dashboard frontend
-- **cmd/ folder:** CLI entry points
+## Package: eos/models (EOS SDK Data Types)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| misc.go | 100 | EosOAuthTokenResponse (bearer token, org/product/sandbox/deployment IDs), EosSessionInfo (server browser entry, default bucket "A2_4729" build 4729), EosTelemetryRequest/Event, EosTurnCredentialsResponse (TURN relay creds). |
+| matchmaking.go | 140 | EosFilterCriterion (key/op/value), EosFilterRequest (default maxResults=100), EosMatchmakingResponse/Session (full session state: players, settings, attributes), EosSessionAttributes (SERVERNAME_s, ADDRESS_s, PUBLICPORT_s, BUILDUNIQUEID_l, BANTICHEATPROTECTED_b=true, BISDEDICATED_b=true). |
+| lobby.go | 170 | EosLobbyFilterRequest, EosLobbyResponse/Session (bucket "main", maxPublicPlayers=10, ownerPlatformId=4000, per-member MemberData, Lock token for mutations), EosLobbySettings (shouldAdvertise=true, allowMigration=true, rejoinAfterKick="open"), EosLobbyPlatforms (allowType="any"), EosLobbyMemberEntry (platformId=4000, platform="other"), EosLobbyCreateRequest/UpdateRequest. |
+| dict.go | 110 | Insertion-ordered Dict[V] (Dictionary<string,V>), Set/TryGetValue/ContainsKey/Remove/Count/Clone, MarshalSTJ/UnmarshalSTJ. WriteElement/CompactElement for JsonElement.WriteTo reproduction. |
+
+## Command: cmd/solara (Main CLI Entry)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| main.go | 100 | CLI dispatcher: `solara [serve]` (default), `solara import-litedb`, `solara check-secrets`. Subcommand registry for extensible commands. serve(): host.Build(config) then Run, clean shutdown on SIGINT/SIGTERM. |
+| cmd_snapshot.go | 240 | `solara snapshot create/list/verify/restore/prune` CLI. Database lock detection (bbolt exclusive), offline-only CLI operations (live snapshots via scheduler). Full interactive restore with safety snapshot. |
+| cmd_servertoken.go | 240 | `solara server-token issue/list/revoke/prune` and `solara agent-token issue/list/revoke` CLI. Database lock detection with 10s timeout. Token printed exactly once at issue (hash-only storage). |
+
+## Command: cmd/a2inject (DLL Injector)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| main.go | 160 | Windows x64 DLL injector for HalcyonA2.dll into A2-Win64-Shipping.exe. LoadLibrary remote thread injection. Injects a COPY to avoid file locks during rebuilds. tailLog: watches %TEMP%\HalcyonA2.log for server-flip and crash markers. Default DLL path: C:\Users\drych\ProjectDrift\Solara\build\47031\x64\Release\HalcyonA2.dll. |
+
+## Command: cmd/pak-editor (Local PAK Config Editor)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| main.go | 80 | Entry point: local HTTP server on 127.0.0.1 (random port), session token auth, Oodle DLL auto-detection, opens browser automatically. Graceful shutdown waits for running saves. |
+| server.go | 380 | HTTP API + embedded UI server. Routes: POST /api/scan, GET /api/file, POST /api/validate, POST /api/save, GET /api/jobs/{id}, GET /api/backups, POST /api/restore, GET/POST /api/settings. DNS rebinding protection (127.0.0.1/localhost only). Security headers. Session token via X-Session-Token. One save/restore at a time (channel semaphore). |
+| scan.go | 155 | Scan: resolves user path to Content/Paks/*.pak files (up to 6 levels deep). describePak: version, entries, config .ini files, Oodle requirement detection. Config file priority: DefaultEngine.ini, DefaultGame.ini first. |
+| settings.go | 130 | Oodle DLL management: settings.json persistence (%APPDATA%\pak-editor\), DLL resolution chain (settings > PAK_EDITOR_OODLE_DLL env > exe-dir), hot-reload on settings change. |
+| jobs.go | 50 | Background job manager for save/restore operations. Phase-weighted progress (writing 0-45%, verifying 45-85%, backing-up 85-97%, swapping 97-100%). |
+| ui.go | 15 | Embedded React UI via go:embed all:ui (built from web/pak-editor). |
+
+## Remaining
+
+### Web Frontends (TypeScript/React, not Go)
+- **web/dashboard/**: Next.js dashboard frontend (components/, app/, lib/, public/, tests/)
+- **web/pak-editor/**: Vite + React PAK editor UI (src/)
+
+### EOS Responses (JSON seed data)
+- **eos/responses/matchmaking.json**: Empty session seed (must stay empty in production)
+- **eos/responses/default_endpoints.json**: EOS endpoint configuration (~26KB)
+- **eos/responses/custom_endpoints.json**: Custom EOS endpoint overrides (~26KB)
+
+### Test Files
+- ~20 _test.go files across all packages (lower priority)
