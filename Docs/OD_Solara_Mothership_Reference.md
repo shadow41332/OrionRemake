@@ -529,6 +529,30 @@ Fixed kiosk display index to item mappings:
 - Live window: 3 minutes (deployment heartbeat timeout)
 - ?fleet=1 query param for fleet-wide scope
 
+## Game Bans (dashboard_gamebans.go)
+- Mothership-level bans (separate from station ban list)
+- GET /api/game_bans, POST /api/game_bans (player_id, duration_minutes, reason)
+- POST /api/game_bans/{player_id}/unban
+- Duration 0 = permanent
+
+## Inventory Grants (dashboard_grants.go)
+- Dashboard give/take cosmetics and currency
+- GET /api/catalog/items (grantable 50451 catalogue)
+- GET/POST /api/users/{user_id}/inventory, DELETE .../inventory/{item_id}
+- Max quantity: 2,000,000,000. Grants apply at player's next login
+- user_id: Meta account id OR Mothership player id
+
+## Quest Rewards (questrewards.go)
+- Game server forwards quest completion events to StationDb
+- Only "on_permanent_quest_cosmetic_grant" is processed
+- Trusted server credential required (player keys cannot self-grant)
+- Maps quest_id + reward_version to item grants via OD_QuestRewards_50451.tsv
+
+## Station ACL (station_acl.go)
+- Config key: "acl.whitelist" (comma/semicolon/newline separated usernames)
+- Pushed to EOS gateway on every config change + at startup
+- Empty whitelist = station visible to everyone
+
 ## Internal Packages
 - **ares/** (~50 files): Dashboard server (34KB), handlers (25KB), scoped tokens (20KB), spec levels (14KB), sandbox proxy (9KB), auth (8KB), netvar overrides (8KB), gaia (8KB), DTOs (7KB), notify (7KB), match results (7KB), users admin (6KB), fuzzysharp search (11KB), hardening (5KB), drafter perms (5KB), util (5KB), audit (4KB), titledata (4KB), boards (3KB), mutes (3KB), district pops (3KB), drafters (3KB), grants (2KB), station ACL (2KB), fleet (2KB), server tokens (2KB), gamebans (2KB), questrewards (1.9KB), program (361B), plus models/, assets/, testdata/
 - **halcyonsocket/** (7 files + tests): watchdog (24KB), agenthub (14KB), server (12KB), agenthub_security (8KB), security (6KB), netcompat (7KB), models (3KB)
