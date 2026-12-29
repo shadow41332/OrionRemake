@@ -135,6 +135,35 @@ STAFF_ITEMS = {
     },
 }
 
+# Spectator Bot (the little robot camera from the screenshot)
+# Controlled via PC companion app, staff only
+spectator_bots = {}  # owner_pid -> bot config
+
+SPECTATOR_DEFAULTS = {
+    "face": "default",
+    "ball_trail_color": "#FFFFFF",
+    "ball_trail_style": "solid",
+    "goal_explosion": "",
+    "name_visible": True,
+    "name_label": "",
+    "follow_mode": "free",       # free, follow_player, follow_ball, orbit
+    "follow_target": "",          # player_id when follow_player
+    "camera_mode": "third_person", # first_person, third_person
+    "attached_to_player": "",     # player_id if held by someone
+    "can_be_picked_up": True,     # only owner can pick up
+}
+
+SPECTATOR_FACES = [
+    "default", "happy", "angry", "sad", "sleepy", "shocked", "cool",
+    "heart_eyes", "skull", "robot", "alien", "ghost", "fire", "ice",
+    "glitch", "void", "nm_logo", "star", "diamond", "crown",
+]
+
+SPECTATOR_TRAIL_STYLES = [
+    "solid", "dashed", "dotted", "rainbow", "fire", "ice", "plasma",
+    "sparkle", "neon", "ghost", "glitch",
+]
+
 DEV_COMMANDS = {
     "fly": {"desc": "Toggle flight mode", "broadcast": True, "admin_only": False},
     "noclip": {"desc": "Toggle noclip (pass through walls)", "broadcast": True, "admin_only": False},
@@ -1074,6 +1103,314 @@ class Handler(BaseHTTPRequestHandler):
                 owned.append(item_id)
             log_audit("staff_claim", p["display_name"], item_id, "Free (staff perk)")
             self._send(200, {"success": True, "claimed": item_id, "category": item["category"]})
+
+        elif path == "/dev/panel":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            role = p.get("role", "player")
+            if role not in ("dev", "admin"):
+                self._send(403, {"error": "dev panel is dev/admin only"})
+                return
+            action = body.get("action", "")
+            target_id = body.get("target_id", "")
+            target = players.get(target_id) if target_id else None
+
+            if action == "give_driftium":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                amount = int(body.get("amount", 0))
+                with lock:
+                    target["currency"] = target.get("currency", 0) + amount
+                log_audit("dev_give_driftium", p["display_name"], target["display_name"], f"+{amount} DFT")
+                self._send(200, {"success": True, "gave": amount, "to": target["display_name"], "new_balance": target["currency"]})
+
+            elif action == "give_cosmetic":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                item_id = body.get("item_id", "")
+                with lock:
+                    owned = target.setdefault("owned_cosmetics", [])
+                    if item_id not in owned:
+                        owned.append(item_id)
+                log_audit("dev_give_cosmetic", p["display_name"], target["display_name"], item_id)
+                self._send(200, {"success": True, "gave": item_id, "to": target["display_name"]})
+
+            elif action == "give_all_cosmetics":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                with lock:
+                    target["owned_cosmetics"] = [c["item_id"] for c in ALL_COSMETICS]
+                log_audit("dev_give_all_cosmetics", p["display_name"], target["display_name"], f"All {len(ALL_COSMETICS)}")
+                self._send(200, {"success": True, "to": target["display_name"], "total": len(ALL_COSMETICS)})
+
+            elif action == "give_goal_fx":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                fx_id = body.get("goal_explosion", "")
+                with lock:
+                    granted = target.setdefault("granted_goal_explosions", [])
+                    if fx_id not in granted:
+                        granted.append(fx_id)
+                log_audit("dev_give_goal_fx", p["display_name"], target["display_name"], fx_id)
+                self._send(200, {"success": True, "gave": fx_id, "to": target["display_name"]})
+
+            elif action == "give_all_goal_fx":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                all_fx = [e["id"] for e in DEV_GOAL_EXPLOSIONS]
+                with lock:
+                    target["granted_goal_explosions"] = all_fx
+                log_audit("dev_give_all_goal_fx", p["display_name"], target["display_name"], f"All {len(all_fx)}")
+                self._send(200, {"success": True, "to": target["display_name"], "total": len(all_fx)})
+
+            elif action == "set_role":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                new_role = body.get("role", "player")
+                if new_role not in PLAYER_ROLES:
+                    self._send(400, {"error": "invalid role"})
+                    return
+                with lock:
+                    target["role"] = new_role
+                    rd = PLAYER_ROLES[new_role]
+                    if rd["name_color"] != "default":
+                        target["name_color"] = rd["name_color"]
+                        target.setdefault("owned_name_colors", ["default"])
+                        if rd["name_color"] not in target["owned_name_colors"]:
+                            target["owned_name_colors"].append(rd["name_color"])
+                log_audit("dev_set_role", p["display_name"], target["display_name"], new_role)
+                self._send(200, {"success": True, "to": target["display_name"], "role": new_role})
+
+            elif action == "give_god_mic":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                with lock:
+                    equipped = target.setdefault("staff_items_equipped", [])
+                    if "GodMic" not in equipped:
+                        equipped.append("GodMic")
+                log_audit("dev_give_god_mic", p["display_name"], target["display_name"], "GodMic")
+                self._send(200, {"success": True, "to": target["display_name"], "item": "GodMic"})
+
+            elif action == "give_staff_item":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                item_id = body.get("item_id", "")
+                if item_id not in STAFF_ITEMS:
+                    self._send(404, {"error": "staff item not found"})
+                    return
+                with lock:
+                    equipped = target.setdefault("staff_items_equipped", [])
+                    if item_id not in equipped:
+                        equipped.append(item_id)
+                log_audit("dev_give_staff_item", p["display_name"], target["display_name"], item_id)
+                self._send(200, {"success": True, "to": target["display_name"], "item": item_id})
+
+            elif action == "set_name_color":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                color = body.get("color", "default")
+                with lock:
+                    target["name_color"] = color
+                    target.setdefault("owned_name_colors", ["default"])
+                    if color not in target["owned_name_colors"]:
+                        target["owned_name_colors"].append(color)
+                log_audit("dev_set_name_color", p["display_name"], target["display_name"], color)
+                self._send(200, {"success": True, "to": target["display_name"], "color": color})
+
+            elif action == "take_driftium":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                amount = int(body.get("amount", 0))
+                with lock:
+                    target["currency"] = max(0, target.get("currency", 0) - amount)
+                log_audit("dev_take_driftium", p["display_name"], target["display_name"], f"-{amount} DFT")
+                self._send(200, {"success": True, "took": amount, "from": target["display_name"], "new_balance": target["currency"]})
+
+            elif action == "reset_player":
+                if not target:
+                    self._send(404, {"error": "target not found"})
+                    return
+                with lock:
+                    target["rating"] = 1000
+                    target["wins"] = 0
+                    target["losses"] = 0
+                    target["streak"] = 0
+                    target["currency"] = 0
+                    target["xp"] = 0
+                    target["level"] = 1
+                    target["owned_cosmetics"] = []
+                    target["granted_goal_explosions"] = []
+                log_audit("dev_reset_player", p["display_name"], target["display_name"], "Full reset")
+                self._send(200, {"success": True, "reset": target["display_name"]})
+
+            elif action == "list_players":
+                player_list = []
+                for pid2, p2 in players.items():
+                    player_list.append({
+                        "id": pid2,
+                        "name": p2.get("display_name", ""),
+                        "role": p2.get("role", "player"),
+                        "online": pid2 in sessions.values(),
+                        "rating": p2.get("rating", 1000),
+                        "driftium": p2.get("currency", 0),
+                    })
+                self._send(200, {"players": player_list})
+
+            else:
+                actions = "give_driftium, give_cosmetic, give_all_cosmetics, give_goal_fx, give_all_goal_fx, set_role, give_god_mic, give_staff_item, set_name_color, take_driftium, reset_player, list_players"
+                self._send(400, {"error": f"unknown action. available: {actions}"})
+
+        elif path == "/spectator/spawn":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            p = players.get(pid)
+            if not p or p.get("role", "player") not in ("mod", "dev", "admin"):
+                self._send(403, {"error": "staff only"})
+                return
+            config = dict(SPECTATOR_DEFAULTS)
+            config["owner"] = pid
+            config["owner_name"] = p.get("display_name", "")
+            config["name_label"] = p.get("display_name", "") + "'s Spec"
+            for key in body:
+                if key in SPECTATOR_DEFAULTS:
+                    config[key] = body[key]
+            if body.get("face") and body["face"] in SPECTATOR_FACES:
+                config["face"] = body["face"]
+            if body.get("ball_trail_style") and body["ball_trail_style"] in SPECTATOR_TRAIL_STYLES:
+                config["ball_trail_style"] = body["ball_trail_style"]
+            with lock:
+                spectator_bots[pid] = config
+            log_audit("spectator_spawn", p["display_name"], "", f"Face: {config['face']}")
+            self._send(200, {"success": True, "bot": config})
+
+        elif path == "/spectator/configure":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            if pid not in spectator_bots:
+                self._send(404, {"error": "no spectator bot spawned, use /spectator/spawn first"})
+                return
+            bot = spectator_bots[pid]
+            for key in body:
+                if key in SPECTATOR_DEFAULTS:
+                    bot[key] = body[key]
+            if body.get("face") and body["face"] in SPECTATOR_FACES:
+                bot["face"] = body["face"]
+            if body.get("ball_trail_style") and body["ball_trail_style"] in SPECTATOR_TRAIL_STYLES:
+                bot["ball_trail_style"] = body["ball_trail_style"]
+            self._send(200, {"success": True, "bot": bot})
+
+        elif path == "/spectator/follow":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            if pid not in spectator_bots:
+                self._send(404, {"error": "no spectator bot active"})
+                return
+            mode = body.get("mode", "free")
+            target = body.get("target_id", "")
+            bot = spectator_bots[pid]
+            if mode == "follow_player":
+                if target not in players:
+                    self._send(404, {"error": "target player not found"})
+                    return
+                bot["follow_mode"] = "follow_player"
+                bot["follow_target"] = target
+                bot["camera_mode"] = body.get("camera_mode", "third_person")
+            elif mode == "follow_ball":
+                bot["follow_mode"] = "follow_ball"
+                bot["follow_target"] = ""
+                bot["camera_mode"] = body.get("camera_mode", "third_person")
+            elif mode == "orbit":
+                bot["follow_mode"] = "orbit"
+                bot["follow_target"] = target
+            else:
+                bot["follow_mode"] = "free"
+                bot["follow_target"] = ""
+            self._send(200, {"success": True, "mode": bot["follow_mode"], "target": bot["follow_target"], "camera": bot["camera_mode"]})
+
+        elif path == "/spectator/attach":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            if pid not in spectator_bots:
+                self._send(404, {"error": "no spectator bot active"})
+                return
+            target = body.get("target_id", "")
+            if target and target not in players:
+                self._send(404, {"error": "target player not found"})
+                return
+            bot = spectator_bots[pid]
+            bot["attached_to_player"] = target
+            if target:
+                target_name = players[target].get("display_name", target)
+                self._send(200, {"success": True, "attached_to": target_name})
+            else:
+                self._send(200, {"success": True, "detached": True})
+
+        elif path == "/spectator/pickup":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            bot_owner = body.get("owner_id", pid)
+            if bot_owner not in spectator_bots:
+                self._send(404, {"error": "no spectator bot found"})
+                return
+            bot = spectator_bots[bot_owner]
+            if pid != bot["owner"]:
+                self._send(403, {"error": "only the owner can pick up their spectator"})
+                return
+            bot["attached_to_player"] = pid
+            bot["follow_mode"] = "held"
+            self._send(200, {"success": True, "held_by": pid})
+
+        elif path == "/spectator/despawn":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            if pid not in spectator_bots:
+                self._send(404, {"error": "no spectator bot active"})
+                return
+            with lock:
+                del spectator_bots[pid]
+            self._send(200, {"success": True, "despawned": True})
+
+        elif path == "/spectator/list":
+            bots = []
+            for owner_pid, bot in spectator_bots.items():
+                bots.append({
+                    "owner": bot["owner_name"],
+                    "face": bot["face"],
+                    "follow_mode": bot["follow_mode"],
+                    "follow_target": bot["follow_target"],
+                    "camera_mode": bot["camera_mode"],
+                    "trail_color": bot["ball_trail_color"],
+                    "trail_style": bot["ball_trail_style"],
+                })
+            self._send(200, {"spectators": bots, "faces": SPECTATOR_FACES, "trail_styles": SPECTATOR_TRAIL_STYLES})
 
         elif path == "/dev/command":
             pid = self._auth()
