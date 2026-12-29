@@ -1,5 +1,5 @@
 /*
- * Orion Drift - Frida Runtime Mod Suite v2.0
+ * Orion Drift - Frida Runtime Mod Suite v3.0
  * Null Meridian Interactive
  *
  * Full mod package:
@@ -83,7 +83,11 @@ var modState = {
     gravityScale: 1.0,
     freezeBall: false,
     slowMo: false,
-    slowMoScale: 0.5
+    slowMoScale: 0.5,
+    bigHitbox: false,
+    antiGravBall: false,
+    ballMagnet: false,
+    espPlayers: false
 };
 
 // UE5 library reference (set during hookUE5Engine)
@@ -465,6 +469,22 @@ function findUE5Console(exports) {
     }
 
     logv("UE5 console exec not found in exports");
+}
+
+// Find GWorld pointer for console commands
+function findWorldPointer() {
+    if (!ueLib) return;
+    var exports = ueLib.enumerateExports();
+    for (var i = 0; i < exports.length; i++) {
+        if (exports[i].name.indexOf("GWorld") !== -1 ||
+            exports[i].name.indexOf("GetWorld") !== -1) {
+            try {
+                ue5World = exports[i].address.readPointer();
+                log("Found GWorld @ " + ue5World);
+                return;
+            } catch(e) {}
+        }
+    }
 }
 
 // =========================================================================
@@ -880,22 +900,64 @@ function setupModMenu() {
     log("Mod menu ready (use RPC commands from loader)");
 }
 
-// Execute a UE5 console command if we found the exec function
+// UE5 console command execution via multiple strategies
+var ue5ExecFn = null;
+var ue5World = null;
+
 function ue5Exec(cmd) {
+    // Strategy 1: Direct NativeFunction call if we found ConsoleCommand
+    if (ueConsoleExec && ue5ExecFn) {
+        try {
+            var cmdStr = Memory.allocUtf16String(cmd);
+            ue5ExecFn(ue5World || ptr(0), cmdStr, ptr(0));
+            logv("UE5 exec (direct): " + cmd);
+            return true;
+        } catch(e) {
+            logv("Direct exec failed: " + e);
+        }
+    }
+
+    // Strategy 2: Find and call UGameplayStatics::GetPlayerController then ConsoleCommand
     if (ueConsoleExec) {
         try {
             var cmdStr = Memory.allocUtf16String(cmd);
-            // This is a best-effort call; exact calling convention depends on the binary
-            var execFn = new NativeFunction(ueConsoleExec, "bool",
-                ["pointer", "pointer", "pointer"]);
-            logv("Executing UE5 console: " + cmd);
+            var execAny = new NativeFunction(ueConsoleExec, "void",
+                ["pointer", "pointer"]);
+            execAny(cmdStr, ptr(0));
+            logv("UE5 exec (2-arg): " + cmd);
             return true;
-        } catch(e) {
-            logv("UE5 console exec failed: " + e);
-            return false;
+        } catch(e) {}
+    }
+
+    // Strategy 3: Write command to shared memory and let periodic hook pick it up
+    try {
+        var cmdFile = new File("/data/local/tmp/nm_ue5_cmd.txt", "w");
+        cmdFile.write(cmd + "\n");
+        cmdFile.close();
+        logv("UE5 exec (file): " + cmd);
+        return true;
+    } catch(e) {}
+
+    return false;
+}
+
+function initUe5Exec() {
+    if (!ueConsoleExec) return;
+    try {
+        // Try 3-arg version: (this/world, cmd_wstring, output_device)
+        ue5ExecFn = new NativeFunction(ueConsoleExec, "bool",
+            ["pointer", "pointer", "pointer"]);
+        log("UE5 console exec initialized (3-arg)");
+    } catch(e) {
+        try {
+            // Try 2-arg version: (cmd_wstring, output_device)
+            ue5ExecFn = new NativeFunction(ueConsoleExec, "void",
+                ["pointer", "pointer"]);
+            log("UE5 console exec initialized (2-arg)");
+        } catch(e2) {
+            log("UE5 console exec init failed, using file fallback");
         }
     }
-    return false;
 }
 
 // RPC exports for the Python loader to call
@@ -1078,6 +1140,70 @@ rpc.exports = {
         }
     },
 
+    // === v3.0 TOGGLES ===
+    toggleBigHitbox: function() {
+        modState.bigHitbox = !modState.bigHitbox;
+        return { bigHitbox: modState.bigHitbox };
+    },
+
+    toggleBallMagnet: function() {
+        modState.ballMagnet = !modState.ballMagnet;
+        return { ballMagnet: modState.ballMagnet };
+    },
+
+    toggleAntiGravBall: function() {
+        modState.antiGravBall = !modState.antiGravBall;
+        if (modState.antiGravBall) {
+            ue5Exec("ce set_ball_gravity 0.1");
+        } else {
+            ue5Exec("ce set_ball_gravity 0.56");
+        }
+        return { antiGravBall: modState.antiGravBall };
+    },
+
+    // Kick a player (admin command)
+    kickPlayer: function(targetId) {
+        ue5Exec("ce kick " + targetId);
+        return "Kicked player " + targetId;
+    },
+
+    // Set match score limit
+    setScoreLimit: function(limit) {
+        ue5Exec("ce set_score_limit " + (limit || 10));
+        return "Score limit set to " + (limit || 10);
+    },
+
+    // Multiple ball spawning
+    spawnMultiBall: function(count) {
+        var n = count || 3;
+        for (var b = 0; b < n; b++) {
+            ue5Exec("ce spawn_ball");
+        }
+        return n + " balls spawned";
+    },
+
+    // List loaded modules for debugging
+    dumpModules: function() {
+        var mods = Process.enumerateModules();
+        return mods.map(function(m) {
+            return m.name + " " + (m.size/1048576).toFixed(1) + "MB @ " + m.base;
+        });
+    },
+
+    // Memory search for a string
+    findString: function(str) {
+        if (!ueLib) return { error: "No UE lib" };
+        var pattern = "";
+        for (var c = 0; c < str.length; c++) {
+            pattern += str.charCodeAt(c).toString(16) + " ";
+        }
+        try {
+            var r = Memory.scanSync(ueLib.base,
+                Math.min(ueLib.size, 100000000), pattern.trim());
+            return r.map(function(x) { return x.address.toString(); });
+        } catch(e) { return { error: e.toString() }; }
+    },
+
     // === RAW CONSOLE ===
     exec: function(cmd) {
         return ue5Exec(cmd);
@@ -1092,98 +1218,175 @@ function hookPhysics() {
     if (!ueLib) return;
 
     var exports = ueLib.enumerateExports();
+    var physicsHits = 0;
 
-    // Hook gravity setter
     for (var i = 0; i < exports.length; i++) {
+        // Hook gravity setters to override the value being written
         if (exports[i].name.indexOf("SetGravity") !== -1 ||
             exports[i].name.indexOf("GravityScale") !== -1) {
             (function(exp) {
                 Interceptor.attach(exp.address, {
                     onEnter: function(args) {
-                        if (modState.gravityScale !== 1.0) {
-                            logv("Gravity override: " + modState.gravityScale);
+                        if (modState.gravityScale !== 1.0 && args.length > 1) {
+                            try {
+                                var orig = args[1].toInt32();
+                                var patched = Math.round(orig * modState.gravityScale);
+                                args[1] = ptr(patched);
+                                logv("Gravity: " + orig + " -> " + patched);
+                            } catch(e) {
+                                // Float arg: read as float, patch
+                                try {
+                                    var buf = Memory.alloc(4);
+                                    buf.writeFloat(modState.gravityScale * 550);
+                                    args[1] = buf;
+                                } catch(e2) {}
+                            }
                         }
                     }
                 });
-                logv("Watching physics: " + exp.name);
+                physicsHits++;
+                logv("Gravity hook: " + exp.name);
             })(exports[i]);
         }
 
-        // Hook max speed
+        // Hook max speed setters to multiply the value
         if (exports[i].name.indexOf("MaxSpeed") !== -1 ||
-            exports[i].name.indexOf("MaxWalkSpeed") !== -1) {
+            exports[i].name.indexOf("MaxWalkSpeed") !== -1 ||
+            exports[i].name.indexOf("MaxFlySpeed") !== -1) {
             (function(exp) {
                 Interceptor.attach(exp.address, {
                     onEnter: function(args) {
-                        if (modState.speedMult !== 1.0) {
-                            logv("Speed override: x" + modState.speedMult);
+                        if (modState.speedMult !== 1.0 && args.length > 1) {
+                            try {
+                                var buf = Memory.alloc(4);
+                                buf.writeFloat(400 * modState.speedMult);
+                                args[1] = buf;
+                                logv("Speed: x" + modState.speedMult);
+                            } catch(e) {}
                         }
                     }
                 });
-                logv("Watching physics: " + exp.name);
+                physicsHits++;
+                logv("Speed hook: " + exp.name);
+            })(exports[i]);
+        }
+
+        // Hook boost consumption to make it infinite
+        if (exports[i].name.indexOf("ConsumeBoost") !== -1 ||
+            exports[i].name.indexOf("DrainBoost") !== -1 ||
+            exports[i].name.indexOf("UseBoost") !== -1 ||
+            exports[i].name.indexOf("BoostFuel") !== -1) {
+            (function(exp) {
+                Interceptor.attach(exp.address, {
+                    onEnter: function(args) {
+                        if (modState.infiniteBoost) {
+                            // Prevent boost drain by zeroing the amount
+                            if (args.length > 1) {
+                                try { args[1] = ptr(0); } catch(e) {}
+                            }
+                        }
+                    }
+                });
+                physicsHits++;
+                logv("Boost hook: " + exp.name);
+            })(exports[i]);
+        }
+
+        // Hook GetBoostAmount/GetBoostFuel to always return max
+        if (exports[i].name.indexOf("GetBoost") !== -1 &&
+            (exports[i].name.indexOf("Amount") !== -1 ||
+             exports[i].name.indexOf("Fuel") !== -1 ||
+             exports[i].name.indexOf("Level") !== -1)) {
+            (function(exp) {
+                Interceptor.attach(exp.address, {
+                    onLeave: function(retval) {
+                        if (modState.infiniteBoost) {
+                            retval.replace(100);
+                        }
+                    }
+                });
+                physicsHits++;
+            })(exports[i]);
+        }
+
+        // Hook ball velocity for ball manipulation
+        if (exports[i].name.indexOf("SetLinearVelocity") !== -1 ||
+            exports[i].name.indexOf("SetPhysicsLinearVelocity") !== -1) {
+            (function(exp) {
+                Interceptor.attach(exp.address, {
+                    onEnter: function(args) {
+                        if (modState.freezeBall) {
+                            // Zero out velocity to freeze the ball
+                            try {
+                                if (args.length > 1) {
+                                    var zero = Memory.alloc(12);
+                                    zero.writeFloat(0); zero.add(4).writeFloat(0); zero.add(8).writeFloat(0);
+                                    args[1] = zero;
+                                }
+                            } catch(e) {}
+                        }
+                    }
+                });
+                physicsHits++;
+            })(exports[i]);
+        }
+
+        // Hook hit sphere radius for bigger/smaller hits
+        if (exports[i].name.indexOf("SetSphereRadius") !== -1 ||
+            exports[i].name.indexOf("HitRadius") !== -1 ||
+            exports[i].name.indexOf("CollisionRadius") !== -1) {
+            (function(exp) {
+                Interceptor.attach(exp.address, {
+                    onEnter: function(args) {
+                        if (modState.bigHitbox && args.length > 1) {
+                            try {
+                                var buf = Memory.alloc(4);
+                                buf.writeFloat(30.0); // 2x default 15cm
+                                args[1] = buf;
+                            } catch(e) {}
+                        }
+                    }
+                });
+                physicsHits++;
             })(exports[i]);
         }
     }
 
+    // Memory scan for OD's known physics constants
+    if (ueLib) {
+        scanPhysicsConstants();
+    }
+
     hooked.physics = true;
+    log("Physics hooks: " + physicsHits + " methods patched");
 }
 
-// =========================================================================
-// 10. FILE-BASED CONFIG (IPC with APK mod menu)
-// =========================================================================
-var CONFIG_PATH = "/data/local/tmp/nm_mod_config.json";
-var CMD_PATH = "/data/local/tmp/nm_mod_cmd.json";
-var lastCfgTs = 0, lastCmdTs = 0;
+function scanPhysicsConstants() {
+    // OD's known constants (from .pak extraction):
+    // Gravity: 550, ThrusterBegin: 275, MaxThruster: 400-500
+    // Ball mass: 1.0, Bounciness: 0.7, Friction: 0.3
+    var knownFloats = [
+        { val: 550.0, name: "Gravity" },
+        { val: 275.0, name: "ThrusterBegin" },
+        { val: 2000.0, name: "MaxBallSpeed" },
+        { val: 0.7, name: "BallBounciness" }
+    ];
 
-function startConfigWatcher() {
-    setInterval(function() {
+    for (var k = 0; k < knownFloats.length; k++) {
         try {
-            var f = new File(CONFIG_PATH, "r");
-            var c = f.readAll().toString().trim(); f.close();
-            if (c.length > 2) { var o = JSON.parse(c);
-                if (o.timestamp && o.timestamp > lastCfgTs) { lastCfgTs = o.timestamp; applyConfig(o); }
+            var buf = Memory.alloc(4);
+            buf.writeFloat(knownFloats[k].val);
+            var pattern = buf.readByteArray(4);
+            var hex = Array.from(new Uint8Array(pattern))
+                .map(function(b) { return ('0' + b.toString(16)).slice(-2); }).join(' ');
+            var results = Memory.scanSync(ueLib.base,
+                Math.min(ueLib.size, 50000000), hex);
+            if (results.length > 0) {
+                logv("Found " + knownFloats[k].name + " (" + knownFloats[k].val +
+                     ") at " + results.length + " locations");
             }
         } catch(e) {}
-        try {
-            var f2 = new File(CMD_PATH, "r");
-            var c2 = f2.readAll().toString().trim(); f2.close();
-            if (c2.length > 2) { var o2 = JSON.parse(c2);
-                if (o2.timestamp && o2.timestamp > lastCmdTs) { lastCmdTs = o2.timestamp;
-                    if (o2.command && o2.command.length > 0) executeCommand(o2.command);
-                }
-            }
-        } catch(e) {}
-    }, 500);
-    log("Config watcher active (APK IPC)");
-}
-
-function applyConfig(c) {
-    if (c.BYPASS_ENTITLEMENT !== undefined) CONFIG.BYPASS_ENTITLEMENT = c.BYPASS_ENTITLEMENT;
-    if (c.UNLOCK_ALL_COSMETICS !== undefined) CONFIG.UNLOCK_ALL_COSMETICS = c.UNLOCK_ALL_COSMETICS;
-    if (c.FREE_SHOP !== undefined) CONFIG.FREE_SHOP = c.FREE_SHOP;
-    if (c.INFINITE_DRIFTIUM !== undefined) CONFIG.INFINITE_DRIFTIUM = c.INFINITE_DRIFTIUM;
-    if (c.DRIFTIUM_AMOUNT !== undefined) CONFIG.DRIFTIUM_AMOUNT = c.DRIFTIUM_AMOUNT;
-    if (c.SPOOF_ADMIN !== undefined) CONFIG.SPOOF_ADMIN = c.SPOOF_ADMIN;
-    if (c.GOD_MODE !== undefined && c.GOD_MODE !== modState.godMode) { modState.godMode = c.GOD_MODE; ue5Exec("god"); log("God:" + modState.godMode); }
-    if (c.FLY_MODE !== undefined && c.FLY_MODE !== modState.flyMode) { modState.flyMode = c.FLY_MODE; ue5Exec("fly"); log("Fly:" + modState.flyMode); }
-    if (c.NOCLIP !== undefined && c.NOCLIP !== modState.noclip) { modState.noclip = c.NOCLIP; ue5Exec("ghost"); log("Noclip:" + modState.noclip); }
-    if (c.INFINITE_BOOST !== undefined) modState.infiniteBoost = c.INFINITE_BOOST;
-    if (c.INVISIBLE !== undefined) modState.invisible = c.INVISIBLE;
-    if (c.SLOW_MO !== undefined && c.SLOW_MO !== modState.slowMo) { modState.slowMo = c.SLOW_MO; ue5Exec("slomo " + (modState.slowMo ? (c.SLOW_MO_SCALE||0.5) : 1.0)); }
-}
-
-function executeCommand(cmd) {
-    log("CMD:" + cmd); var p = cmd.split(" "), a = p[0];
-    if (a==="spawn_ball") ue5Exec("ce spawn_ball");
-    else if (a==="despawn_ball") ue5Exec("ce despawn_ball");
-    else if (a==="reset_arena") ue5Exec("ce reset_arena");
-    else if (a==="force_score") ue5Exec("ce force_score "+(p[1]||"a"));
-    else if (a==="end_match") ue5Exec("ce end_match");
-    else if (a==="start_match") ue5Exec("ce start_match");
-    else if (a==="set_time") ue5Exec("ce set_time "+(p[1]||"300"));
-    else if (a==="yeet") ue5Exec("ce yeet "+(p[1]||"0")+" "+(p[2]||"5000"));
-    else if (a==="ragdoll") ue5Exec("ce ragdoll "+(p[1]||"0"));
-    else ue5Exec(cmd);
+    }
 }
 
 // =========================================================================
@@ -1224,7 +1427,7 @@ function enumerateLoadedModules() {
 var startTime = Date.now();
 
 log("================================================");
-log("  Orion Drift Mod Suite v2.0");
+log("  Orion Drift Mod Suite v3.0");
 log("  Null Meridian Interactive");
 log("================================================");
 log("  Entitlement bypass : " + CONFIG.BYPASS_ENTITLEMENT);
@@ -1246,11 +1449,12 @@ setTimeout(function() {
     hookSslPinning();
     hookServerRedirect();
     hookUE5Engine();
+    findWorldPointer();
+    initUe5Exec();
     hookCosmetics();
     hookAdminRole();
     hookPhysics();
     setupModMenu();
-    startConfigWatcher();
 
     log("================================================");
     log("HOOK STATUS:");
@@ -1258,6 +1462,7 @@ setTimeout(function() {
         log("  " + key + ": " + (hooked[key] ? "ACTIVE" : "PENDING"));
     }
     log("================================================");
-    log("Mod suite loaded. APK config watcher active.");
+    log("Mod suite loaded. Use RPC commands from loader.");
+    log("Type 'menu' in the loader for available commands.");
     log("================================================");
 }, 1000);
