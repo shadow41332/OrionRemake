@@ -493,15 +493,14 @@ function renderUsers(users) {
     <td><span class="rank-badge rank-${(u.rank||'Bronze').toLowerCase()}">${u.rank || 'Bronze'}</span></td>
     <td>${u.rating || 1000}</td>
     <td>${u.is_banned ? '<span class="badge badge-banned">BANNED</span>' : u.is_muted ? '<span class="badge badge-muted">MUTED</span>' : '<span class="badge badge-online">ACTIVE</span>'}</td>
-    <td style="color:var(--orange)">${u.currency || 0}</td>
+    <td style="color:var(--orange)">${u.driftium || u.currency || 0} <span style="font-size:.65rem;opacity:.6">DFT</span></td>
     <td>
       <div style="display:flex;gap:4px;flex-wrap:wrap">
-        <label style="font-size:.72rem;display:flex;align-items:center;gap:4px;color:var(--orange);cursor:pointer">
-          <input type="checkbox" ${u.is_muted ? 'checked' : ''} onchange="toggleMute('${u.id}', this.checked)"> Mute for All
-        </label>
+        ${u.name_color_hex ? `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${u.name_color_hex.startsWith('gradient:') ? 'linear-gradient(90deg,'+u.name_color_hex.replace('gradient:','').split(',').join(',')+')' : u.name_color_hex};margin-right:2px" title="Tag: ${u.name_color||'default'}"></span>` : ''}
+        <button class="btn btn-sm" style="background:${u.is_muted?'#f59e0b':'#374151'};color:#fff;font-size:.65rem" onclick="mutePlayer('${u.id}','${esc(u.display_name)}',${u.is_muted})">${u.is_muted ? 'UNMUTE' : 'MUTE'}</button>
         <button class="btn btn-sm btn-kick" onclick="kickPlayer('${u.id}','${esc(u.display_name)}')">KICK</button>
         ${u.is_banned
-          ? `<button class="btn btn-sm btn-green" onclick="unbanPlayer('${u.id}')">UNBAN</button>`
+          ? `<button class="btn btn-sm btn-green" onclick="unbanPlayer('${u.id}')">UNBAN${u.ban_info&&u.ban_info.duration!=='permanent'?' ('+u.ban_info.duration+')':''}</button>`
           : `<button class="btn btn-sm btn-ban" onclick="banPlayer('${u.id}','${esc(u.display_name)}')">BAN</button>`}
         <button class="btn btn-sm btn-cyan" onclick="rewardPlayer('${u.id}','${esc(u.display_name)}')">REWARD</button>
         <button class="btn btn-sm btn-green" onclick="grantAllCosmetics('${u.id}','${esc(u.display_name)}')">ALL COSM</button>
@@ -515,22 +514,43 @@ function filterUsers() {
   const q = document.getElementById('user-search').value.toLowerCase();
   renderUsers(allUsers.filter(u => (u.display_name || '').toLowerCase().includes(q) || (u.id || '').toLowerCase().includes(q)));
 }
-function toggleMute(pid, muted) {
-  api('POST', muted ? '/admin/mute' : '/admin/unmute', { player_id: pid }).then(() => refreshUsers());
+function mutePlayer(pid, name, isMuted) {
+  if (isMuted) {
+    api('POST', '/admin/unmute', { player_id: pid }).then(() => refreshUsers());
+    return;
+  }
+  const dur = prompt('Mute ' + name + ' for how long?\n\n5m, 15m, 30m, 1h, 6h, 12h, 1d, 3d, 7d, 30d, permanent\n\nEnter duration:');
+  if (!dur) return;
+  const reason = prompt('Reason for muting ' + name + ':') || '';
+  api('POST', '/admin/mute', { player_id: pid, duration: dur.trim(), reason: reason }).then(d => {
+    if (d.success) { alert('Muted ' + name + ' for ' + (d.duration || dur)); refreshUsers(); }
+    else alert(d.error || 'Failed');
+  });
 }
 function kickPlayer(pid, name) {
-  if (!confirm('Kick ' + name + '?')) return;
-  api('POST', '/admin/kick', { player_id: pid }).then(() => refreshUsers());
+  const dur = prompt('Kick ' + name + ' for how long?\n\ninstant (just disconnect)\n5m, 15m, 30m, 1h, 6h (temp-ban after kick)\n\nEnter duration:');
+  if (!dur) return;
+  const reason = prompt('Reason for kicking ' + name + ':') || '';
+  api('POST', '/admin/kick', { player_id: pid, duration: dur.trim(), reason: reason }).then(d => {
+    if (d.success) { alert('Kicked ' + name + (d.duration !== 'instant' ? ' (blocked for ' + d.duration + ')' : '')); refreshUsers(); }
+    else alert(d.error || 'Failed');
+  });
 }
 function banPlayer(pid, name) {
-  if (!confirm('BAN ' + name + '? This will prevent them from connecting.')) return;
-  api('POST', '/admin/ban', { player_id: pid }).then(() => refreshUsers());
+  const dur = prompt('Ban ' + name + ' for how long?\n\n1h, 6h, 12h, 1d, 3d, 7d, 14d, 30d, 90d, permanent\n\nEnter duration:');
+  if (!dur) return;
+  const reason = prompt('Reason for banning ' + name + ':') || 'Violation of terms';
+  if (!confirm('BAN ' + name + ' for ' + dur + '?\nReason: ' + reason)) return;
+  api('POST', '/admin/ban', { player_id: pid, duration: dur.trim(), reason: reason }).then(d => {
+    if (d.success) { alert('Banned ' + name + ' for ' + (d.duration || dur)); refreshUsers(); }
+    else alert(d.error || 'Failed');
+  });
 }
 function unbanPlayer(pid) {
   api('POST', '/admin/unban', { player_id: pid }).then(() => refreshUsers());
 }
 function rewardPlayer(pid, name) {
-  const type = prompt('Reward type for ' + name + ':\n1 = Currency\n2 = XP\n3 = Rating boost\n4 = Specific cosmetic\n\nEnter number:');
+  const type = prompt('Reward type for ' + name + ':\n1 = Driftium\n2 = XP\n3 = Rating boost\n4 = Specific cosmetic\n\nEnter number:');
   if (!type) return;
   const types = {'1':'currency','2':'xp','3':'rating','4':'cosmetic'};
   const rt = types[type];

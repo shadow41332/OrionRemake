@@ -86,8 +86,9 @@ admin_sessions = {}
 match_queue = []
 matches = {}
 audit_log = []
-muted_players = set()
-banned_players = {}
+muted_players_data = {}  # pid -> {reason, duration, expires, admin, timestamp}
+banned_players = {}      # pid -> {reason, duration, expires, admin, timestamp}
+kicked_players = {}      # pid -> {reason, duration, expires, admin, timestamp}
 active_events = []
 api_keys = {}
 stations = {}
@@ -95,6 +96,18 @@ news = [
     {"id": "1", "title": "OrionRemake Launch", "body": "Welcome to the arena.", "date": "2026-12-29"},
     {"id": "2", "title": "Season 1: Ignition", "body": "Compete in ranked to climb from Bronze to Vela.", "date": "2026-12-29"},
     {"id": "3", "title": "Multi-Region Support", "body": "NA and EU servers now live.", "date": "2026-12-29"},
+]
+
+DRIFTIUM_WIN_REWARD = 50
+DRIFTIUM_MIN_PLAYERS = 4
+
+SHOP_BUNDLES = [
+    {"id": "bundle_starter", "name": "Starter Pack", "items": ["WearableHeadLED", "ColorPreset_Neon_Blue", "BadgeNM_Founder"], "price": 400, "savings": "33%"},
+    {"id": "bundle_neon", "name": "Neon Collection", "items": ["ColorPreset_Neon_Red", "ColorPreset_Neon_Green", "ColorPreset_Neon_Blue", "ColorPreset_Neon_Purple", "ColorPreset_Neon_Orange"], "price": 600, "savings": "40%"},
+    {"id": "bundle_elite", "name": "Elite Warrior", "items": ["WearableShoulderPadRight", "WearableShoulderPadLeft", "WearableChestPlate", "PatternStripes", "EyesFire"], "price": 800, "savings": "35%"},
+    {"id": "bundle_legendary", "name": "Legendary Vault", "items": ["WearableHalo", "WearableCrown", "WearableWings", "EyesLaser", "HeartBallGold"], "price": 1500, "savings": "50%"},
+    {"id": "bundle_nm_exclusive", "name": "NM Exclusive", "items": ["BadgeNM_Founder", "BadgeNM_OG", "BadgeNM_Vela", "BadgeNM_Champion", "BadgeNM_Dev"], "price": 1200, "savings": "45%"},
+    {"id": "bundle_seasonal_s1", "name": "Season 1: Ignition Pack", "items": ["BadgeNM_Season1", "PatternFlames", "EyesEmber", "ColorPreset_Lava"], "price": 750, "savings": "30%"},
 ]
 
 lock = Lock()
@@ -139,6 +152,34 @@ def calc_rating_change(winner_rating, loser_rating, k=32):
     gain = int(k * (1.0 - expected))
     loss = int(k * expected)
     return max(gain, 1), max(loss, 1)
+
+
+def is_muted(pid):
+    data = muted_players_data.get(pid)
+    if not data:
+        return False
+    if data["expires"] and time.time() > data["expires"]:
+        muted_players_data.pop(pid, None)
+        return False
+    return True
+
+def is_banned(pid):
+    data = banned_players.get(pid)
+    if not data:
+        return False
+    if data.get("expires") and time.time() > data["expires"]:
+        banned_players.pop(pid, None)
+        return False
+    return True
+
+def is_kicked(pid):
+    data = kicked_players.get(pid)
+    if not data:
+        return False
+    if data["expires"] and time.time() > data["expires"]:
+        kicked_players.pop(pid, None)
+        return False
+    return True
 
 
 def log_audit(action, admin="system", target="", details=""):
@@ -299,7 +340,7 @@ class Handler(BaseHTTPRequestHandler):
                 "current_season": SEASONS["current"]["name"],
                 "currency": p.get("currency", 1000),
                 "region": p.get("region", REGION),
-                "is_muted": pid in muted_players,
+                "is_muted": is_muted(pid),
                 "matches_played": total,
                 "name_color": p.get("name_color", "default"),
                 "name_color_hex": NAME_COLORS.get(p.get("name_color", "default"), {}).get("hex", "#FFFFFF"),
@@ -343,6 +384,39 @@ class Handler(BaseHTTPRequestHandler):
                 "filters": {"category": category, "rarity": rarity},
             })
 
+        elif route == "/shop":
+            pid = self._auth()
+            category = qs.get("category", [None])[0]
+            items = ALL_COSMETICS
+            if category:
+                items = [c for c in items if c["category"] == category]
+            owned = []
+            balance = 0
+            if pid and pid in players:
+                owned = players[pid].get("owned_cosmetics", [])
+                balance = players[pid].get("currency", 0)
+            shop_items = []
+            for c in items:
+                if not c.get("is_default", False):
+                    shop_items.append({
+                        "item_id": c["item_id"],
+                        "category": c["category"],
+                        "rarity": c["rarity"],
+                        "price": c["price"],
+                        "owned": c["item_id"] in owned,
+                    })
+            self._send(200, {
+                "items": shop_items,
+                "bundles": SHOP_BUNDLES,
+                "driftium_balance": balance,
+                "total_items": len(shop_items),
+                "driftium_per_win": DRIFTIUM_WIN_REWARD,
+                "min_players_for_reward": DRIFTIUM_MIN_PLAYERS,
+            })
+
+        elif route == "/shop/bundles":
+            self._send(200, {"bundles": SHOP_BUNDLES})
+
         elif route == "/nametags/catalog":
             self._send(200, {"colors": NAME_COLORS, "prices": NAME_TAG_PRICES})
 
@@ -385,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
                 "online_players": len(sessions),
                 "total_matches": len(matches),
                 "queued_players": sum(1 for e in match_queue if not e.get("matched")),
-                "muted_count": len(muted_players),
+                "muted_count": len(muted_players_data),
                 "banned_count": len(banned_players),
                 "total_cosmetics": len(ALL_COSMETICS),
                 "region": REGION,
@@ -418,8 +492,15 @@ class Handler(BaseHTTPRequestHandler):
                     "currency": p.get("currency", 0),
                     "cosmetics_owned": len(p.get("owned_cosmetics", [])),
                     "is_online": pid in sessions.values(),
-                    "is_muted": pid in muted_players,
-                    "is_banned": pid in banned_players,
+                    "is_muted": is_muted(pid),
+                    "mute_info": muted_players_data.get(pid),
+                    "is_banned": is_banned(pid),
+                    "ban_info": banned_players.get(pid),
+                    "is_kicked": is_kicked(pid),
+                    "kick_info": kicked_players.get(pid),
+                    "name_color": p.get("name_color", "default"),
+                    "name_color_hex": NAME_COLORS.get(p.get("name_color", "default"), {}).get("hex", "#FFFFFF"),
+                    "driftium": p.get("currency", 0),
                     "region": p.get("region", "NA"),
                     "created": p.get("created", 0),
                 })
@@ -637,6 +718,35 @@ class Handler(BaseHTTPRequestHandler):
             log_audit("purchase", p["display_name"], item_id, f"Price: {item['price']}")
             self._send(200, {"success": True, "new_balance": p["currency"]})
 
+        elif path == "/shop/bundle/purchase":
+            pid = self._auth()
+            if not pid:
+                self._send(401, {"error": "unauthorized"})
+                return
+            bundle_id = body.get("bundle_id", "")
+            bundle = next((b for b in SHOP_BUNDLES if b["id"] == bundle_id), None)
+            if not bundle:
+                self._send(404, {"error": "bundle not found"})
+                return
+            p = players.get(pid)
+            if not p:
+                self._send(404, {"error": "player not found"})
+                return
+            if p.get("currency", 0) < bundle["price"]:
+                self._send(402, {"error": "insufficient driftium", "need": bundle["price"], "have": p.get("currency", 0)})
+                return
+            owned = p.setdefault("owned_cosmetics", [])
+            new_items = [item for item in bundle["items"] if item not in owned]
+            if not new_items:
+                self._send(409, {"error": "all items in bundle already owned"})
+                return
+            with lock:
+                p["currency"] -= bundle["price"]
+                for item in new_items:
+                    owned.append(item)
+            log_audit("bundle_purchase", p["display_name"], bundle_id, f"Price: {bundle['price']}, Items: {len(new_items)}")
+            self._send(200, {"success": True, "new_balance": p["currency"], "items_granted": new_items, "bundle": bundle["name"]})
+
         elif path == "/nametag/purchase":
             pid = self._auth()
             if not pid:
@@ -727,6 +837,9 @@ class Handler(BaseHTTPRequestHandler):
                         winners, losers = [], []
                         gain, loss = 0, 0
 
+                    total_players_in_match = len(team_a) + len(team_b)
+                    driftium_eligible = total_players_in_match >= DRIFTIUM_MIN_PLAYERS
+
                     for pid in winners:
                         p = players.get(pid)
                         if p:
@@ -737,7 +850,8 @@ class Handler(BaseHTTPRequestHandler):
                             p["streak"] = p.get("streak", 0) + 1
                             p["best_streak"] = max(p.get("best_streak", 0), p["streak"])
                             p["xp"] = p.get("xp", 0) + 50 + (gain * 2)
-                            p["currency"] = p.get("currency", 0) + 25
+                            driftium_earned = DRIFTIUM_WIN_REWARD if driftium_eligible else 0
+                            p["currency"] = p.get("currency", 0) + driftium_earned
                             while p["xp"] >= xp_for_level(p.get("level", 1)):
                                 p["xp"] -= xp_for_level(p["level"])
                                 p["level"] += 1
@@ -776,14 +890,20 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(401, {"error": "admin auth required"})
                 return
             pid = body.get("player_id", "")
+            reason = body.get("reason", "")
+            duration = body.get("duration", "permanent")
             p = players.get(pid)
             if not p:
                 self._send(404, {"error": "player not found"})
                 return
+            expires = None
+            if duration != "permanent":
+                dur_map = {"5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "6h": 21600, "12h": 43200, "1d": 86400, "3d": 259200, "7d": 604800, "30d": 2592000}
+                expires = time.time() + dur_map.get(duration, 3600)
             with lock:
-                muted_players.add(pid)
-            log_audit("mute", admin, p["display_name"], body.get("reason", ""))
-            self._send(200, {"success": True, "muted": p["display_name"]})
+                muted_players_data[pid] = {"reason": reason, "duration": duration, "expires": expires, "admin": admin, "timestamp": time.time()}
+            log_audit("mute", admin, p["display_name"], f"Reason: {reason}, Duration: {duration}")
+            self._send(200, {"success": True, "muted": p["display_name"], "duration": duration})
 
         elif path == "/admin/unmute":
             admin = self._admin_auth()
@@ -792,7 +912,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             pid = body.get("player_id", "")
             with lock:
-                muted_players.discard(pid)
+                muted_players_data.pop(pid, None)
             name = players.get(pid, {}).get("display_name", pid)
             log_audit("unmute", admin, name)
             self._send(200, {"success": True})
@@ -803,6 +923,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(401, {"error": "admin auth required"})
                 return
             pid = body.get("player_id", "")
+            reason = body.get("reason", "Kicked by admin")
+            duration = body.get("duration", "instant")
             p = players.get(pid)
             if not p:
                 self._send(404, {"error": "player not found"})
@@ -812,8 +934,12 @@ class Handler(BaseHTTPRequestHandler):
                 for t in sessions_to_remove:
                     del sessions[t]
                 match_queue[:] = [e for e in match_queue if e["player_id"] != pid]
-            log_audit("kick", admin, p["display_name"], body.get("reason", ""))
-            self._send(200, {"success": True, "kicked": p["display_name"]})
+                if duration != "instant":
+                    dur_map = {"5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "6h": 21600}
+                    expires = time.time() + dur_map.get(duration, 300)
+                    kicked_players[pid] = {"reason": reason, "duration": duration, "expires": expires, "admin": admin, "timestamp": time.time()}
+            log_audit("kick", admin, p["display_name"], f"Reason: {reason}, Duration: {duration}")
+            self._send(200, {"success": True, "kicked": p["display_name"], "duration": duration})
 
         elif path == "/admin/ban":
             admin = self._admin_auth()
@@ -827,10 +953,15 @@ class Handler(BaseHTTPRequestHandler):
             if not p:
                 self._send(404, {"error": "player not found"})
                 return
+            expires = None
+            if duration != "permanent":
+                dur_map = {"1h": 3600, "6h": 21600, "12h": 43200, "1d": 86400, "3d": 259200, "7d": 604800, "14d": 1209600, "30d": 2592000, "90d": 7776000}
+                expires = time.time() + dur_map.get(duration, 86400)
             with lock:
                 banned_players[pid] = {
                     "reason": reason,
                     "duration": duration,
+                    "expires": expires,
                     "admin": admin,
                     "timestamp": time.time(),
                 }
@@ -838,7 +969,7 @@ class Handler(BaseHTTPRequestHandler):
                 for t in sessions_to_remove:
                     del sessions[t]
             log_audit("ban", admin, p["display_name"], f"Reason: {reason}, Duration: {duration}")
-            self._send(200, {"success": True, "banned": p["display_name"]})
+            self._send(200, {"success": True, "banned": p["display_name"], "duration": duration})
 
         elif path == "/admin/unban":
             admin = self._admin_auth()
