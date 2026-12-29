@@ -1,7 +1,7 @@
 # OD Solara Complete Source Index
 
-**Total files read: 68 Go source files + specedit.h (9324 lines) + 3 Server/ C++ headers**
-**All mothership (32), ares (30), and eos (6) source files fully read.**
+**Total files read: 85 Go source files + specedit.h (9324 lines) + 3 Server/ C++ headers**
+**All mothership (32), ares (30), eos (6), halcyonsocket (5), docdb (6), and hosting (6) source files fully read.**
 
 ## Package: mothership (Halcyon API port, :90)
 
@@ -169,9 +169,62 @@ Collections: players, sessions, bans, mutes, reports, shared_groups, titles, env
 - Dashboard can list and revoke
 - Fields: prefix, kind, deployment_id, station_id, box, issued/expires/revoked timestamps
 
+## Package: halcyonsocket (Game Server Allocator, :9095 HTTP + :9100 TCP)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| server.go | 329 | HalcyonSocketServer: HTTP control on 9095, agent TCP hub on 9100, RequestSpinUp with SEC-SID token binding, PendingNames/PendingStations for station-aware launches, WatchdogRows, retire/resume endpoints |
+| watchdog.go | 743 | ServerWatchdog: 3 verdicts (process-exited, engine-frozen, silent), env-tunable knobs (60s heartbeat grace, 90s freeze, 180s silent, 300s startup, 180s cooldown), circuit breaker (3 restarts in 30min = GIVING UP), box adoption via probe, TakeDeploymentOffline hook, kill-then-replace restart, SEC-SID token revocation on exit/retire/give-up |
+| security.go | 152 | :9095 auth (admin key or ServerMasterKey), spin-up input validation: map/region/box/name/args regex, max 32 args/2048 chars, denied flags (execcmds, exec, run, serverapikey, dashboardapikey, dashboarddeploymentid, registerip, etc.), prevents command injection |
+| netcompat.go | 283 | ConcurrentDictionary[K,V], .NET string helpers, parseInt32 (invariant culture), decodeUTF8 (maximal subpart replacement), compareOrdinal (UTF-16), containsASCIIFold, formatF0 |
+| models.go | 91 | DTOs: WatchdogBody, SuccessResult, WatchdogRow, WatchdogStatusResult, SpinUpBody/Result, AgentInfo/AgentListResult |
+
+### Watchdog Decision Flow
+1. **Retired?** Skip
+2. **Cooldown?** (180s after last restart) Skip
+3. **No box?** Ask all agents which box owns this pid (adoption)
+4. **Agent disconnected?** Hold
+5. **Process-exited reported by agent?** Restart immediately
+6. **Never heartbeated?** Startup grace (300s), then hold
+7. **Heartbeating + DispatchAge >= 90s?** -> `engine-frozen` restart
+8. **Heartbeating normally?** -> `healthy`
+9. **Silent < 180s?** -> `quiet, waiting`
+10. **Silent >= 180s, agent just reconnected?** Wait for fresh heartbeat
+11. **Silent >= 180s, probe not sent?** Ask agent if pid alive
+12. **Probe says dead?** -> `process-exited` restart
+13. **Probe says alive but silent?** -> `silent` restart
+
+### Restart Circuit Breaker
+- 3 restarts in 30 minutes = GIVING UP (retired permanently)
+- Restart window resets after 30 minutes
+- Each restart: TakeDeploymentOffline -> kill old pid -> spin up replacement with SAME deployment ID
+- Server tokens revoked on exit, give-up, and deliberate stop
+
+## Package: docdb (Database Layer, bbolt-backed LiteDB replacement)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| database.go | 315 | Database/Manager/Builder: bbolt storage, AES-256-GCM encryption (PBKDF2-SHA256 key, 100k iterations), FileSuffix=".solara.db", CollectionName = "_" + MD5(typeName)[:7] + "_" + lower(typeName), .meta sidecar |
+| collection.go | 311 | Collection[T]: scan (cursor iteration), FindAll/Find/FindOne/FindById/Count/Exists, Insert (dup panics)/Update/Upsert/Delete/DeleteMany/DeleteAll/InsertBulk, PutRaw for imports |
+| codec.go | 442 | LiteDB BsonMapper reproduction: extended JSON ($oid, $date, $binary, $numberLong, $numberDecimal), DateTime UTC ms storage, TrimWhitespace+EmptyStringToNull, EqFold/ContainsFold/HasPrefixFold for case-insensitive queries |
+| bytedata.go | 176 | .meta sidecar: BinaryWriter format (7-bit length-prefixed UTF-8 strings), CollectionMetadata (name, type, MaxItems=100000), Created/LastModified timestamps, path fixup for cross-platform copies |
+| import.go | 122 | ImportLiteDBExport: reads .jsonl files (one doc per line, LiteDB extended JSON), preserves original _id ordering, collections.meta sidecar for type mapping |
+| snapshot_support.go | 216 | WriteSnapshot (live, read-tx consistent), SnapshotFile (offline), InspectFile (structural check + password verify), ProbeUnlocked, CollectionCount stats |
+
+## Package: hosting (HTTP Framework, .NET AstraHttpServer port)
+
+| File | Lines | Description |
+|------|-------|-------------|
+| server.go | 485 | Server: serial request pipeline (one at a time, as original), WebSocket upgrade detection, preprocessor chain, CORS auto-headers, OPTIONS 204, {param} route patterns, endpoint dispatch, 500 HTML error page, transport limits (2min read/write timeout, 64MB body cap) |
+| request.go | 377 | Request: NameValues (case-insensitive query/form), path canonicalization (backslash, .., %2e normalization, security F1), JsonBody/.FormBody, Remote (Cf-Connecting-Ip > X-Real-Ip > socket), slash collapsing |
+| results.go | 217 | Result interface + 40 status code factories (Ok through HttpVersionNotSupported), HtmlDocument, Configurable, ExceptionText (.NET exception formatting), serialize (primitive=text/plain, complex=JSON) |
+| binding.go | 144 | Parameter binding: BindString/Int/Int64/Bool/Double, NullableInt, hex prefix support (0x, &h), Context helpers (QueryString/Int/Bool, HeaderString, BodyString/Value, RouteInt) |
+| storage_container.go | 249 | StorageContainerProcessor: file storage with metadata.json, container CRUD endpoints, download/upload/delete (note: upload/delete broken in original due to JsonElement cast bug, preserved verbatim) |
+| static_files.go | 115 | StaticFilesProcessor: file serving with extension lookup, index file fallback, MimeType map (40+ MIME types) |
+
 ### Remaining Unread Files
 - **Test files** (~20 _test.go files): Lower priority, test coverage for all above systems
-- **Internal packages:** halcyonsocket (allocator agent), docdb (LiteDB wrapper), hosting (HTTP framework), host (process host), pak (PAK reader), secrets (env/file secrets), serverid (token identity), logging, snapshot, stj (JSON), di (dependency injection), dotnet (.NET compat)
+- **Internal packages:** host (process host), pak (PAK reader), secrets (env/file secrets), serverid (token identity), logging, snapshot, stj (JSON), di (dependency injection), dotnet (.NET compat)
 - **EOS sub-packages:** responses/, models/ (EOS SDK type definitions)
 - **web/ folder:** Next.js dashboard frontend
 - **cmd/ folder:** CLI entry points
