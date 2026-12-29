@@ -89,14 +89,15 @@ mat_platform_base = make_mat("Platform_Base", (0.88, 0.9, 0.93, 1), 0, 0.05, 0.3
 
 # Team colors
 mat_cyan_floor = make_mat("Cyan_Floor", (0.1, 0.65, 0.85, 1), 0.3, 0, 0.2)
-mat_magenta_floor = make_mat("Magenta_Floor", (0.85, 0.05, 0.65, 1), 0.3, 0, 0.2)
+mat_purple_floor = make_mat("Purple_Floor", (0.45, 0.1, 0.7, 1), 0.3, 0, 0.2)
 mat_cyan_glow = make_mat("Cyan_Glow", (0.0, 0.85, 1.0, 1), 6.0, 0.3, 0.1)
 mat_magenta_glow = make_mat("Magenta_Glow", (0.95, 0.0, 0.8, 1), 6.0, 0.3, 0.1)
-mat_purple_glow = make_mat("Purple_Glow", (0.6, 0.1, 0.9, 1), 4.0, 0.2, 0.15)
+mat_purple_glow = make_mat("Purple_Glow", (0.5, 0.05, 0.85, 1), 5.0, 0.2, 0.15)
+mat_orange_accent = make_mat("Orange_Accent", (0.95, 0.6, 0.05, 1), 2.0, 0.3, 0.2)
 
 # Goals
 mat_goal_cyan = make_mat("Goal_Cyan", (0.15, 0.7, 0.9, 1), 1.5, 0.15, 0.2)
-mat_goal_magenta = make_mat("Goal_Magenta", (0.8, 0.1, 0.65, 1), 1.5, 0.15, 0.2)
+mat_goal_purple = make_mat("Goal_Purple", (0.5, 0.1, 0.75, 1), 1.5, 0.15, 0.2)
 
 # Metal and structures
 mat_metal = make_mat("Metal_Dark", (0.2, 0.22, 0.25, 1), 0, 0.9, 0.4)
@@ -192,14 +193,14 @@ def build_floor():
     ]):
         add_cube(f"CyanZone_{i}", (x, y, 0.005), (sx, sy, 0.003), mat_cyan_floor, floor_col)
 
-    # Magenta half (negative X)
+    # Purple half (negative X)
     for i, (x, y, sx, sy) in enumerate([
         (-12, 0, 12, 14),
         (-18, 6, 4, 5),
         (-18, -6, 4, 5),
         (-8, 0, 3, 8),
     ]):
-        add_cube(f"MagentaZone_{i}", (x, y, 0.005), (sx, sy, 0.003), mat_magenta_floor, floor_col)
+        add_cube(f"PurpleZone_{i}", (x, y, 0.005), (sx, sy, 0.003), mat_purple_floor, floor_col)
 
     # ---- GEOMETRIC PATTERNS (white shapes on colored zones) ----
     # Triangles pointing at goals
@@ -359,24 +360,36 @@ def build_platforms():
                      mat_wall_solid, platform_col)
         c.rotation_euler.z = angle
 
-    # Magenta glow on platform surface (the accent strips)
-    for i in range(0, n, 6):
-        j = (i + 6) % n
-        p1o = pts_out[i]
-        p2o = pts_out[j]
-        p1i = pts_in[i]
-        p2i = pts_in[j]
-        mid_o, _, _ = seg_between(p1o, p2o)
-        mid_i, _, angle = seg_between(p1i, p2i)
-        cx = (mid_o[0] + mid_i[0]) / 2
-        cy = (mid_o[1] + mid_i[1]) / 2
-        length = math.sqrt((p2i[0]-p1i[0])**2 + (p2i[1]-p1i[1])**2)
+    # Curved magenta rails along platform inner edge (thick tubular pipes)
+    for i in range(0, n, 3):
+        j = (i + 3) % n
+        p1 = pts_in[i]
+        p2 = pts_in[j]
+        mid, length, angle = seg_between(p1, p2)
+        if length < 0.3:
+            continue
+        bpy.ops.mesh.primitive_cylinder_add(
+            radius=0.12, depth=length,
+            location=(mid[0], mid[1], PLATFORM_HEIGHT + 0.15))
+        rail = bpy.context.active_object
+        rail.name = f"MagentaRail_{i}"
+        rail.rotation_euler.y = math.pi / 2
+        rail.rotation_euler.z = angle
+        rail.data.materials.append(mat_magenta_glow)
+        link_to(rail, platform_col)
+
+    # Orange accent bars on outer platform edge
+    for i in range(0, n, 8):
+        j = (i + 8) % n
+        p1 = pts_out[i]
+        p2 = pts_out[j]
+        mid, length, angle = seg_between(p1, p2)
         if length < 0.5:
             continue
-        c = add_cube(f"PlatformGlow_{i}",
-                     (cx, cy, PLATFORM_HEIGHT + 0.005),
-                     (length / 2, PLATFORM_WIDTH / 3, 0.003),
-                     mat_magenta_glow, platform_col)
+        c = add_cube(f"OrangeEdge_{i}",
+                     (mid[0], mid[1], PLATFORM_HEIGHT + 0.03),
+                     (length / 2, 0.15, 0.03),
+                     mat_orange_accent, platform_col)
         c.rotation_euler.z = angle
 
 
@@ -444,71 +457,125 @@ def build_lamps():
                 0.12, 0.06, mat_cyan_glow, lamps_col)
 
 
-# ========== GOALS (bulky colored boxes with dome) ==========
+# ========== GOALS (hexagonal tunnel with dome) ==========
 def build_goals():
     for side, x_sign, mat_g, mat_glow in [
         ("A", 1, mat_goal_cyan, mat_cyan_glow),
-        ("B", -1, mat_goal_magenta, mat_magenta_glow)
+        ("B", -1, mat_goal_purple, mat_purple_glow)
     ]:
         gx = x_sign * (ARENA_LENGTH / 2 + GOAL_DEPTH / 2 - 0.5)
+        front_x = gx - x_sign * (GOAL_DEPTH / 2)
 
-        # Main goal body (bulky box)
-        add_cube(f"Goal_{side}_Body",
-                 (gx, 0, GOAL_HEIGHT / 2),
-                 (GOAL_DEPTH / 2, GOAL_WIDTH / 2, GOAL_HEIGHT / 2),
-                 mat_g, goals_col)
+        # Hexagonal tunnel body (the main goal structure)
+        # Create hexagonal prism using bmesh
+        hex_mesh = bpy.data.meshes.new(f"Goal_{side}_Hex_Mesh")
+        hbm = bmesh.new()
+        hex_r_outer = GOAL_WIDTH / 2 + 0.3
+        hex_r_inner = GOAL_WIDTH / 2 - 0.3
+        hex_height_center = GOAL_HEIGHT * 0.45
 
-        # Sloped top
+        # Outer hex ring at front and back
+        for x_off in [0, x_sign * GOAL_DEPTH]:
+            for r, tag in [(hex_r_outer, "out"), (hex_r_inner, "in")]:
+                for k in range(6):
+                    angle = math.pi / 6 + (2 * math.pi * k) / 6
+                    y = r * math.cos(angle)
+                    z = hex_height_center + r * math.sin(angle)
+                    hbm.verts.new((front_x + x_off, y, z))
+        hbm.verts.ensure_lookup_table()
+
+        # Connect outer faces (front hex to back hex)
+        for k in range(6):
+            k2 = (k + 1) % 6
+            # front outer: 0..5, back outer: 6..11
+            try:
+                hbm.faces.new([hbm.verts[k], hbm.verts[k2],
+                               hbm.verts[6 + k2], hbm.verts[6 + k]])
+            except: pass
+
+        # Connect inner faces (tunnel interior)
+        for k in range(6):
+            k2 = (k + 1) % 6
+            # front inner: 12..17, back inner: 18..23
+            try:
+                hbm.faces.new([hbm.verts[12 + k], hbm.verts[18 + k],
+                               hbm.verts[18 + k2], hbm.verts[12 + k2]])
+            except: pass
+
+        # Front face ring (outer to inner)
+        for k in range(6):
+            k2 = (k + 1) % 6
+            try:
+                hbm.faces.new([hbm.verts[k], hbm.verts[12 + k],
+                               hbm.verts[12 + k2], hbm.verts[k2]])
+            except: pass
+
+        # Back face ring
+        for k in range(6):
+            k2 = (k + 1) % 6
+            try:
+                hbm.faces.new([hbm.verts[6 + k], hbm.verts[6 + k2],
+                               hbm.verts[18 + k2], hbm.verts[18 + k]])
+            except: pass
+
+        hbm.to_mesh(hex_mesh)
+        hbm.free()
+        hex_obj = bpy.data.objects.new(f"Goal_{side}_Tunnel", hex_mesh)
+        hex_obj.data.materials.append(mat_g)
+        goals_col.objects.link(hex_obj)
+
+        # Tunnel interior dark fill (the inside of the goal)
+        interior_mat = make_mat(f"GoalInterior_{side}",
+                                (0.05, 0.15, 0.2, 1) if side == "A" else (0.15, 0.05, 0.2, 1),
+                                0.5, 0, 0.3)
+        add_cube(f"Goal_{side}_Interior",
+                 (gx, 0, hex_height_center),
+                 (GOAL_DEPTH / 2 - 0.2, GOAL_WIDTH / 2 - 0.5, GOAL_WIDTH / 2 - 0.5),
+                 interior_mat, goals_col)
+
+        # Sloped roof cap
         c = add_cube(f"Goal_{side}_Roof",
-                     (gx - x_sign * 0.5, 0, GOAL_HEIGHT + 0.2),
-                     (GOAL_DEPTH / 2 + 0.3, GOAL_WIDTH / 2 + 0.3, 0.2),
+                     (gx, 0, GOAL_HEIGHT + 0.2),
+                     (GOAL_DEPTH / 2 + 0.3, GOAL_WIDTH / 2 + 0.5, 0.25),
                      mat_g, goals_col)
-        c.rotation_euler.y = x_sign * math.radians(8)
+        c.rotation_euler.y = x_sign * math.radians(6)
 
-        # Goal opening (recessed dark area in the front face)
-        opening_x = gx - x_sign * (GOAL_DEPTH / 2 - 0.1)
-        add_cube(f"Goal_{side}_Opening",
-                 (opening_x, 0, GOAL_HEIGHT * 0.4),
-                 (0.15, GOAL_WIDTH / 2 - 0.3, GOAL_HEIGHT * 0.35),
-                 mat_metal, goals_col)
-
-        # Glow target plane (the scoring zone)
-        bpy.ops.mesh.primitive_plane_add(size=1,
-            location=(opening_x - x_sign * 0.05, 0, GOAL_HEIGHT * 0.4))
-        gl = bpy.context.active_object
-        gl.name = f"Goal_{side}_GlowTarget"
-        gl.scale = (1, GOAL_WIDTH / 2 - 0.5, GOAL_HEIGHT * 0.35)
-        gl.rotation_euler.y = math.pi / 2
-        gl.data.materials.append(mat_glow)
-        link_to(gl, goals_col)
-
-        # Side walls (connecting goal to arena wall)
-        for ys, wn in [(-1, "SideL"), (1, "SideR")]:
+        # Side wing walls
+        for ys, wn in [(-1, "WingL"), (1, "WingR")]:
             add_cube(f"Goal_{side}_{wn}",
-                     (gx - x_sign * GOAL_DEPTH / 4,
-                      ys * (GOAL_WIDTH / 2 + 0.1),
-                      GOAL_HEIGHT * 0.4),
-                     (GOAL_DEPTH / 4 + 0.5, 0.15, GOAL_HEIGHT * 0.4),
+                     (gx - x_sign * 0.5,
+                      ys * (GOAL_WIDTH / 2 + 0.5),
+                      GOAL_HEIGHT * 0.35),
+                     (GOAL_DEPTH / 3, 0.2, GOAL_HEIGHT * 0.35),
                      mat_g, goals_col)
 
-        # White frame pillars on front
-        for ys in [-1, 1]:
-            add_cube(f"Goal_{side}_Pillar_{ys}",
-                     (opening_x, ys * (GOAL_WIDTH / 2 - 0.2), GOAL_HEIGHT * 0.4),
-                     (0.12, 0.12, GOAL_HEIGHT * 0.4),
-                     mat_metal_light, goals_col)
+        # White frame edges on the hexagonal opening
+        for k in range(6):
+            angle = math.pi / 6 + (2 * math.pi * k) / 6
+            angle2 = math.pi / 6 + (2 * math.pi * ((k + 1) % 6)) / 6
+            y1 = hex_r_outer * 0.95 * math.cos(angle)
+            z1 = hex_height_center + hex_r_outer * 0.95 * math.sin(angle)
+            y2 = hex_r_outer * 0.95 * math.cos(angle2)
+            z2 = hex_height_center + hex_r_outer * 0.95 * math.sin(angle2)
+            mid_y = (y1 + y2) / 2
+            mid_z = (z1 + z2) / 2
+            edge_len = math.sqrt((y2 - y1)**2 + (z2 - z1)**2)
+            edge_angle = math.atan2(z2 - z1, y2 - y1)
 
-        # Crossbar
-        add_cube(f"Goal_{side}_Crossbar",
-                 (opening_x, 0, GOAL_HEIGHT * 0.78),
-                 (0.1, GOAL_WIDTH / 2 - 0.1, 0.1),
-                 mat_metal_light, goals_col)
+            bpy.ops.mesh.primitive_cylinder_add(
+                radius=0.06, depth=edge_len,
+                location=(front_x, mid_y, mid_z))
+            edge = bpy.context.active_object
+            edge.name = f"Goal_{side}_Edge_{k}"
+            edge.rotation_euler.x = edge_angle
+            edge.data.materials.append(mat_metal_light)
+            link_to(edge, goals_col)
 
-        # Glowing dome on top (the purple/magenta sphere from the videos)
-        dome_mat = mat_magenta_glow if side == "B" else mat_cyan_glow
+        # Glowing dome on top
+        dome_mat = mat_purple_glow if side == "B" else mat_cyan_glow
         bpy.ops.mesh.primitive_uv_sphere_add(
-            radius=1.2, segments=24, ring_count=16,
-            location=(gx, 0, GOAL_HEIGHT + 1.4))
+            radius=1.3, segments=24, ring_count=16,
+            location=(gx, 0, GOAL_HEIGHT + 1.5))
         dome = bpy.context.active_object
         dome.name = f"Goal_{side}_Dome"
         dome.data.materials.append(dome_mat)
@@ -516,14 +583,21 @@ def build_goals():
 
         # Dome ring
         bpy.ops.mesh.primitive_torus_add(
-            major_radius=1.3, minor_radius=0.06,
+            major_radius=1.4, minor_radius=0.07,
             major_segments=32, minor_segments=8,
-            location=(gx, 0, GOAL_HEIGHT + 1.4))
+            location=(gx, 0, GOAL_HEIGHT + 1.5))
         ring = bpy.context.active_object
         ring.name = f"Goal_{side}_DomeRing"
         ring.rotation_euler.x = math.radians(90)
         ring.data.materials.append(mat_metal_light)
         link_to(ring, goals_col)
+
+        # Orange accent bars on goal edges
+        for ys in [-1, 1]:
+            add_cube(f"Goal_{side}_OrangeBar_{ys}",
+                     (gx, ys * (GOAL_WIDTH / 2 + 0.6), 0.15),
+                     (GOAL_DEPTH / 2 + 0.2, 0.08, 0.08),
+                     mat_orange_accent, goals_col)
 
 
 # ========== BOOST PADS ==========
@@ -552,26 +626,34 @@ def build_boost_pads():
                     0.04, 0.02, mat_boost_ring, boost_col)
 
 
-# ========== STATION KIOSK ==========
+# ========== STATION KIOSK (tall dark tablet on pedestal) ==========
 def build_station():
     sx = 0
-    sy = -(ARENA_WIDTH / 2 + PLATFORM_WIDTH + 3)
+    sy = -(ARENA_WIDTH / 2 + 3)
 
-    add_cube("Station_Body", (sx, sy, 1.2), (0.6, 1.2, 1.2), mat_metal, struct_col)
-    # Screen
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(sx, sy + 0.62, 1.6))
+    # Pedestal base
+    add_cube("Station_Pedestal", (sx, sy, 0.4), (0.5, 0.5, 0.4), mat_metal, struct_col)
+
+    # Tall dark tablet body (rounded rectangle shape)
+    add_cube("Station_Body", (sx, sy, 1.8), (0.15, 0.8, 1.2), mat_metal, struct_col)
+
+    # Screen face (dark blue/teal)
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(sx, sy + 0.08, 1.8))
     s = bpy.context.active_object
     s.name = "Station_Screen"
-    s.scale = (0.5, 1, 0.8)
-    s.rotation_euler.x = math.radians(80)
+    s.scale = (0.12, 1, 0.9)
+    s.rotation_euler.y = math.pi / 2
     s.data.materials.append(mat_screen)
     link_to(s, struct_col)
 
-    # Magenta header bar on screen
-    add_cube("Station_Header", (sx, sy + 0.65, 2.1), (0.5, 0.01, 0.08), mat_magenta_bar, struct_col)
+    # Orange/gold frame edges
+    for zo, zn in [(0.75, "Bot"), (2.85, "Top")]:
+        add_cube(f"Station_Frame_{zn}", (sx, sy, zo), (0.17, 0.82, 0.04), mat_orange_accent, struct_col)
+    for yo, yn in [(-0.41, "L"), (0.41, "R")]:
+        add_cube(f"Station_Frame_{yn}", (sx, sy + yo, 1.8), (0.17, 0.04, 1.2), mat_orange_accent, struct_col)
 
-    # Station base
-    add_cube("Station_Base", (sx, sy, 0.05), (0.7, 1.3, 0.05), mat_metal, struct_col)
+    # Cyan glow dot (indicator light)
+    add_cyl("Station_Light", (sx, sy + 0.08, 2.6), 0.05, 0.02, mat_cyan_glow, struct_col)
 
 
 # ========== SCOREBOARD ==========
