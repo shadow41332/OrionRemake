@@ -326,8 +326,51 @@ Client fetches at boot from `static.aa-mothership.com`:
 
 - Title > Environment > Deployment hierarchy
 - Key-value store per title
-- Board texture URLs via TitleData keys
+- Client downloads title data once at game start (GET `/v1/title-data/client`)
+- Changes show on next player launch
 - Client expects Results as ARRAY with: title_id, updated_at, key, data, server_only fields
+- Max value size: 64 KB
+
+### Known TitleData Keys (50451 Client)
+| Key | Reader | Purpose | Format |
+|-----|--------|---------|--------|
+| `motd` | Hangar spawn text sign (AxTitleDataTextRenderActor) | Message of the day | text |
+| `credits` | Settings & Safety menu (AxTitleDataTextBlock) | Credits list | text |
+| `StationBrowserFlair` | Station browser (AA2StationBrowser) | "NEW" badge per game-mode tile | json |
+| `VoipSettings` | Game server (UAxTitleDataSubsystem) | Voice chat tuning | json |
+| `StationAnnouncement` | Station config | Station announcement | text |
+| `BoardTextureUrl1` | Promo boards (Club golf, TKB landing, transit pad) | Board image | url |
+| `BoardTextureUrl2` | Promo boards (Club golf, TKB landing, transit pad) | Board image | url |
+| `BoardTextureUrl7-14` | Additional board slots | Board images | url |
+| `BoardTextureUrl11` | Parkour quests, ScrapRun entrance, TKB grand entrance | Board image | url |
+| `ShuttlePosterUrl` | Hangar shuttle poster | Poster image | url |
+| `ShuttleUrl4-6` | Hangar shuttle posters | Poster images | url |
+
+### StationBrowserFlair JSON Format
+```json
+{"ClubNewFlair":false,"DriftballNewFlair":false,"DriftblitzNewFlair":false,
+ "ParkourNewFlair":false,"ScraprunNewFlair":false}
+```
+
+### VoipSettings JSON Format
+```json
+{"SsrTriggerPercentage":0}
+```
+
+### Voice System
+- Voice goes: Client -> Vivox (not through game server)
+- Game server enforces mutes via client-side replicated settings
+- `bMutedForAll + bMothershipMuted` flags
+- `Client_SetMutedHud` RPC for muted player
+- "MUTED FOR N MINUTES FOR <reason>" board
+- Game servers poll mutes every 5 seconds
+- Mutes are fleet-wide
+
+### Station ACL (Whitelist)
+- Config key: `acl.whitelist`
+- Comma/semicolon/newline separated usernames
+- Empty = visible to everyone
+- Pushed to EOS gateway on every config change
 
 ---
 
