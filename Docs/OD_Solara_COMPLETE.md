@@ -587,6 +587,78 @@ base64(each_byte_minus_1(json_blob))
 
 ---
 
+## 13. BALL SIMULATION (Driftball Physics)
+
+> From ballsim-snapping-handoff.md (20KB agent notes). Critical for our remake.
+
+### 13A. Core Simulation Constants
+- **Sim tick rate:** Fixed 90 Hz (0.011112 seconds per frame)
+- **Max steps per engine tick:** 20
+- **Frame accumulator:** offset +0x338, frame counter at +0x340
+- **Input rejection:** inputs >100 frames from server frame are rejected
+- **Correction history window:** 20 frames
+- **Player correction threshold:** 1 cm
+- **Ball angle correction threshold:** 0.1
+
+### 13B. Client-Server Flow
+1. Client stamps inputs on its own clock
+2. Server applies frame rebase: `want = serverF + 2 - clientLast` (2-frame / 22ms buffer)
+3. Server simulates at 90 Hz with accumulated dt
+4. If input arrives late (after frame simulated), server used guessed input
+5. Correction check compares client-reported vs server state
+6. Mismatch > threshold = snap correction sent to all players in sim
+
+### 13C. Input Relay System
+- `RBFWD`: forwards each player's rebased inputs to other seated players
+- Relays to players within 80m (or same sim when sim ID is known)
+- Unreliable RPC, busy server drops these (leads to snapping under load)
+
+### 13D. Ball Push (Spectator)
+- `RbBallPush`: copies sim ball state onto spectator Discs actors
+- Results sender runs up to once per engine tick (deduplicated to ~90/s)
+
+### 13E. Known Issues from OD
+- Fixed 2-frame lead insufficient for Quest Wi-Fi jitter
+- More players = more late inputs per second = more corrections/snaps
+- Iris spam: ~720/s failed ball reference resolves at 40 players
+- Duplicate sim-results sends clog unreliable channel
+- Cross-match input relay when multiple matches run simultaneously
+
+### 13F. For Our Remake
+- Target 90 Hz fixed sim rate
+- Use adaptive lead instead of fixed 2-frame (monitor late inputs, bump lead 1-2 frames)
+- Consider 22284-style pacing: cap accumulator by slowest player's newest input
+- Deduplicate sim results sends (one per sim frame, not per engine tick)
+- Key input relay by sim ID, not proximity
+
+---
+
+## 14. VOIP (Vivox Integration)
+
+- **Provider:** Vivox (mt2p.vivox.com for 50451)
+- **Issuer:** 20066-a2-61679-udash
+- **Server:** https://mt2p.www.vivox.com/api2
+- **Login token:** HS256 JWT with "f" claim fix (client build has empty stubs)
+- **Channel/User URIs:** built by DLL since client stubs are empty
+- **For our remake:** Use Meta Platform VoIP or implement Vivox with our own account
+
+---
+
+## 15. LIVE EVENTS (Erebus Protocol Reference)
+
+- **System:** GAIA announcer + DLL director + custom maps
+- **Event structure:** Teaser phase > GAIA broadcast > Show (level sequence) > Objectives > Finale
+- **Show delivery:** LevelSequenceActor with replicated state
+- **Director:** Server-side C++ (erebus_director.inc), gates/chains
+- **Objectives:** Server-authoritative, touch/hold/collect mechanics
+- **Custom maps:** Cook with -iostore -VersionCookedContent, IoStore format
+- **VFX:** A2's own mesh+material BPs (no Niagara in A2)
+- **Audio:** UE audio mixer alongside Wwise, OGG/OPUS/BINKA decoders
+- **Replication:** BP_ErebusRepMesh/RepText for objectives, doors via state sequences
+- **Client teleport:** AVRPawn::Client_TeleportPawnWithLoading (server RPC)
+
+---
+
 *Last updated: 2026-12-29*
 *Source: Solara-main (rianfuller3@gmail.com Google Drive)*
 *Files read: 60+ Go source files, 9324-line specedit.h, 5 TSV data files, 7 markdown docs*
