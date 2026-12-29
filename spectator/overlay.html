@@ -310,11 +310,15 @@ html, body { width: 1920px; height: 1080px; background: var(--bg); font-family: 
 <script>
 // =====================================================
 // SPECTATOR OVERLAY ENGINE
-// Connects via WebSocket to the game's spectator API
+// Connects to OD-compatible Spectator API (HTTP on port 5420)
+// Also supports WebSocket fallback on port 9090
+// OD API: GET /state, /state/gamemodes, /state/gamemodes/{slot_id}
 // =====================================================
 
 const CONFIG = {
+  apiUrl: 'http://127.0.0.1:5420',
   wsUrl: 'ws://localhost:9090/spectator',
+  pollInterval: 33,  // ~30Hz poll rate to match OD's replay frame rate
   reconnectDelay: 3000,
   commentDuration: 5000,
   goalDisplayDuration: 4000,
