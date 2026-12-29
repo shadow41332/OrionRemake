@@ -9,7 +9,7 @@
  *   - Interactive mod menu via RPC
  *   - Physics hacks
  *
- * No APK modification needed. Requires root + frida-server on Quest.
+ * No APK modification needed. Requires root on Quest. frida-inject is bundled.
  * Target: com.AnotherAxiom.A2
  */
 

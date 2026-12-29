@@ -76,7 +76,6 @@ if [ -z "$SCRIPT_FILE" ]; then
 fi
 if [ -z "$FRIDA_FILE" ]; then
     echo -e "${RED}Cannot find $FRIDA_BIN${NC}"
-    echo -e "Download frida-inject for arm64 from: https://github.com/frida/frida/releases"
     exit 1
 fi
 
