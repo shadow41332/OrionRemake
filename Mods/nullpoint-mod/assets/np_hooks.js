@@ -1,9 +1,9 @@
 /*
- * Null Point - Root Mod Hooks (v3 - Targeted)
+ * Null Point - Root Mod Hooks (v4 - attach-only, no replace)
  * Null Meridian Interactive
  *
- * Direct IL2CPP API hooks using actual discovered class/method names.
- * Features: inf ammo, no recoil/spread, headshot boost, all skins, fast fly
+ * Uses Interceptor.attach exclusively (safer than replace).
+ * All return values modified via onLeave + retval.replace().
  */
 
 'use strict';
@@ -22,11 +22,11 @@ function waitForModule(name, cb) {
         var mod = Process.findModuleByName(name);
         if (mod) {
             clearInterval(timer);
-            log(name + ' loaded (' + mod.size + ' bytes)');
+            log(name + ' loaded');
             cb(mod);
         } else if (attempts >= 300) {
             clearInterval(timer);
-            log('ERROR: ' + name + ' not found');
+            log('ERROR: ' + name + ' timeout');
         }
     }, 200);
 }
@@ -42,15 +42,7 @@ function resolveApi() {
         'il2cpp_image_get_class': ['pointer', ['pointer', 'uint32']],
         'il2cpp_class_get_name': ['pointer', ['pointer']],
         'il2cpp_class_get_namespace': ['pointer', ['pointer']],
-        'il2cpp_class_get_methods': ['pointer', ['pointer', 'pointer']],
         'il2cpp_class_get_method_from_name': ['pointer', ['pointer', 'pointer', 'int']],
-        'il2cpp_method_get_name': ['pointer', ['pointer']],
-        'il2cpp_method_get_param_count': ['uint32', ['pointer']],
-        'il2cpp_class_get_fields': ['pointer', ['pointer', 'pointer']],
-        'il2cpp_field_get_name': ['pointer', ['pointer']],
-        'il2cpp_field_get_offset': ['int32', ['pointer']],
-        'il2cpp_field_static_get_value': ['void', ['pointer', 'pointer']],
-        'il2cpp_field_static_set_value': ['void', ['pointer', 'pointer']],
     };
     var ok = 0;
     for (var n in funcs) {
@@ -97,39 +89,28 @@ function findClass(api, image, namespace, name) {
 function getMethod(api, klass, name, paramCount) {
     var nameStr = Memory.allocUtf8String(name);
     var m = api.il2cpp_class_get_method_from_name(klass, nameStr, paramCount);
-    if (!m.isNull()) return m;
+    if (m && !m.isNull()) return m;
     return null;
 }
 
-function getMethodImpl(methodInfo) {
-    return methodInfo.readPointer();
+function getImpl(methodInfo) {
+    var p = methodInfo.readPointer();
+    if (p.isNull()) return null;
+    return p;
 }
 
-function findField(api, klass, name) {
-    var iter = Memory.alloc(Process.pointerSize);
-    iter.writePointer(ptr(0));
-    while (true) {
-        var f = api.il2cpp_class_get_fields(klass, iter);
-        if (f.isNull()) break;
-        var fn = readStr(api.il2cpp_field_get_name(f));
-        if (fn === name) return f;
-    }
-    return null;
-}
-
-function findStaticField(api, klass, name) {
-    var f = findField(api, klass, name);
-    if (!f) return null;
-    var off = api.il2cpp_field_get_offset(f);
-    if (off === 0) return f;
-    return null;
-}
-
-function hookReplace(methodInfo, retType, argTypes, fn, label) {
-    var impl = getMethodImpl(methodInfo);
-    if (impl.isNull()) { log('  skip (null): ' + label); return false; }
+// Safe hook: attach only, modify return value
+function hookRetVal(api, klass, methodName, paramCount, newVal, label) {
+    var m = getMethod(api, klass, methodName, paramCount);
+    if (!m) { log('  miss: ' + label); return false; }
+    var impl = getImpl(m);
+    if (!impl) { log('  null: ' + label); return false; }
     try {
-        Interceptor.replace(impl, new NativeCallback(fn, retType, argTypes));
+        Interceptor.attach(impl, {
+            onLeave: function(retval) {
+                retval.replace(ptr(newVal));
+            }
+        });
         hookCount++;
         log('  HOOK: ' + label);
         return true;
@@ -139,11 +120,14 @@ function hookReplace(methodInfo, retType, argTypes, fn, label) {
     }
 }
 
-function hookAttach(methodInfo, callbacks, label) {
-    var impl = getMethodImpl(methodInfo);
-    if (impl.isNull()) { log('  skip (null): ' + label); return false; }
+// Safe hook: attach onEnter to modify fields
+function hookOnEnter(api, klass, methodName, paramCount, fn, label) {
+    var m = getMethod(api, klass, methodName, paramCount);
+    if (!m) { log('  miss: ' + label); return false; }
+    var impl = getImpl(m);
+    if (!impl) { log('  null: ' + label); return false; }
     try {
-        Interceptor.attach(impl, callbacks);
+        Interceptor.attach(impl, { onEnter: fn });
         hookCount++;
         log('  HOOK: ' + label);
         return true;
@@ -162,292 +146,128 @@ function main() {
     setTimeout(function() {
         var img = getImage(api);
         if (!img) { log('ERROR: no Assembly-CSharp'); return; }
-        log('Assembly-CSharp found');
 
-        // Resolve classes
         var cWeapon = findClass(api, img, 'NullPoint', 'Weapon');
-        var cWeaponDef = findClass(api, img, 'NullPoint', 'WeaponDef');
         var cHitbox = findClass(api, img, 'NullPoint', 'Hitbox');
-        var cPlayerRig = findClass(api, img, 'NullPoint', 'PlayerRig');
         var cMatch = findClass(api, img, 'NullPoint', 'Match');
         var cSkin = findClass(api, img, 'NullPoint', 'Skin');
         var cSkins = findClass(api, img, 'NullPoint', 'Skins');
         var cShop = findClass(api, img, 'NullPoint', 'Shop');
-        var cStore = findClass(api, img, 'NullPoint', 'Store');
         var cAccount = findClass(api, img, 'NullPoint', 'Account');
+        var cPlayerRig = findClass(api, img, 'NullPoint', 'PlayerRig');
 
-        log('Classes: Weapon=' + !!cWeapon + ' WeaponDef=' + !!cWeaponDef +
-            ' Hitbox=' + !!cHitbox + ' PlayerRig=' + !!cPlayerRig +
-            ' Match=' + !!cMatch + ' Skin=' + !!cSkin + ' Skins=' + !!cSkins +
-            ' Shop=' + !!cShop + ' Store=' + !!cStore + ' Account=' + !!cAccount);
+        log('Weapon=' + !!cWeapon + ' Hitbox=' + !!cHitbox + ' Match=' + !!cMatch +
+            ' Skin=' + !!cSkin + ' Skins=' + !!cSkins + ' Shop=' + !!cShop +
+            ' Account=' + !!cAccount + ' PlayerRig=' + !!cPlayerRig);
 
         // ============================================================
-        // INFINITE AMMO + NO RECOIL + NO SPREAD + HEADSHOT BOOST
+        // INFINITE AMMO + NO RECOIL/SPREAD + HEADSHOT BOOST
         // ============================================================
         log('--- Weapon ---');
         if (cWeapon) {
-            // Hook TryFire: after each shot, restore ammo and zero recoil fields on def
-            var mTryFire = getMethod(api, cWeapon, 'TryFire', 4);
-            if (mTryFire) {
-                hookAttach(mTryFire, {
-                    onEnter: function(args) {
-                        var self = args[0];
-                        // ammo field at 0x38 (int32)
-                        self.add(0x38).writeS32(999);
-                        // reloadLeft field at 0x3c (float) = 0
-                        self.add(0x3c).writeFloat(0);
-                        // Modify WeaponDef fields via def pointer at 0x20
-                        var def = self.add(0x20).readPointer();
-                        if (!def.isNull()) {
-                            def.add(0x30).writeFloat(0);     // spread = 0
-                            def.add(0x40).writeFloat(0);     // kick = 0
-                            def.add(0x44).writeFloat(0);     // recoil = 0
-                            def.add(0x3c).writeFloat(100.0); // headMult = 100x
-                            def.add(0x4c).writeS32(999);     // mag = 999
-                        }
+            // TryFire: before each shot, set ammo=999 and modify def
+            hookOnEnter(api, cWeapon, 'TryFire', 4, function(args) {
+                try {
+                    var self = args[0];
+                    // ammo at 0x38, reloadLeft at 0x3c
+                    self.add(0x38).writeS32(999);
+                    self.add(0x3c).writeFloat(0);
+                    // def at 0x20 -> WeaponDef fields
+                    var def = self.add(0x20).readPointer();
+                    if (!def.isNull()) {
+                        def.add(0x30).writeFloat(0);     // spread
+                        def.add(0x40).writeFloat(0);     // kick
+                        def.add(0x44).writeFloat(0);     // recoil
+                        def.add(0x3c).writeFloat(50.0);  // headMult
+                        def.add(0x4c).writeS32(999);     // mag
                     }
-                }, 'TryFire -> inf ammo + no recoil + headMult 100x');
-            }
-
-            // Kick() -> noop (prevents visual kick)
-            var mKick = getMethod(api, cWeapon, 'Kick', 0);
-            if (mKick) {
-                hookReplace(mKick, 'void', ['pointer', 'pointer'],
-                    function() {}, 'Kick -> noop');
-            }
-
-            // Reload() -> noop (never need to reload)
-            var mReload = getMethod(api, cWeapon, 'Reload', 0);
-            if (mReload) {
-                hookReplace(mReload, 'void', ['pointer', 'pointer'],
-                    function() {}, 'Reload -> noop');
-            }
+                } catch(e) {}
+            }, 'TryFire -> inf ammo + no recoil + headMult');
 
             // get_Reloading -> false
-            var mReloading = getMethod(api, cWeapon, 'get_Reloading', 0);
-            if (mReloading) {
-                hookReplace(mReloading, 'int', ['pointer', 'pointer'],
-                    function() { return 0; }, 'get_Reloading -> false');
-            }
-
-            // get_AimPoint -> hook to log (diagnostic)
-            var mAimPoint = getMethod(api, cWeapon, 'get_AimPoint', 0);
-            if (mAimPoint) {
-                log('  found: get_AimPoint');
-            }
+            hookRetVal(api, cWeapon, 'get_Reloading', 0, 0, 'get_Reloading -> false');
         }
 
         // ============================================================
-        // HITBOX: force every hit to be a headshot
+        // HITBOX: every hit = headshot
         // ============================================================
         log('--- Hitbox ---');
         if (cHitbox) {
-            // Hook Add(3): when a hit registers, set head=true on the hitbox
-            var mAdd = getMethod(api, cHitbox, 'Add', 3);
-            if (mAdd) {
-                hookAttach(mAdd, {
-                    onEnter: function(args) {
-                        var self = args[0];
-                        // head field at 0x28 (bool/byte)
-                        self.add(0x28).writeU8(1);
-                    }
-                }, 'Hitbox.Add -> force head=true (every hit is headshot)');
-            }
+            hookOnEnter(api, cHitbox, 'Add', 3, function(args) {
+                try {
+                    var self = args[0];
+                    // head at 0x28 (byte/bool)
+                    self.add(0x28).writeU8(1);
+                } catch(e) {}
+            }, 'Hitbox.Add -> head=true');
         }
 
         // ============================================================
-        // MATCH: damage always allowed
+        // DAMAGE
         // ============================================================
         log('--- Match ---');
         if (cMatch) {
-            var mDmg = getMethod(api, cMatch, 'get_DamageAllowed', 0);
-            if (mDmg) {
-                hookReplace(mDmg, 'int', ['pointer', 'pointer'],
-                    function() { return 1; }, 'get_DamageAllowed -> true');
-            }
+            hookRetVal(api, cMatch, 'get_DamageAllowed', 0, 1, 'DamageAllowed -> true');
         }
 
         // ============================================================
-        // ALL SKINS UNLOCKED
+        // SKINS: own everything
         // ============================================================
         log('--- Skins ---');
         if (cSkin) {
-            // get_Mine -> true (you own every skin)
-            var mMine = getMethod(api, cSkin, 'get_Mine', 0);
-            if (mMine) {
-                hookReplace(mMine, 'int', ['pointer', 'pointer'],
-                    function() { return 1; }, 'Skin.get_Mine -> true (own all)');
-            }
-            // get_Price -> 0
-            var mPrice = getMethod(api, cSkin, 'get_Price', 0);
-            if (mPrice) {
-                hookReplace(mPrice, 'int', ['pointer', 'pointer'],
-                    function() { return 0; }, 'Skin.get_Price -> 0');
-            }
-            // get_Sold -> true (available in shop)
-            var mSold = getMethod(api, cSkin, 'get_Sold', 0);
-            if (mSold) {
-                hookReplace(mSold, 'int', ['pointer', 'pointer'],
-                    function() { return 1; }, 'Skin.get_Sold -> true');
-            }
+            hookRetVal(api, cSkin, 'get_Mine', 0, 1, 'Skin.Mine -> true');
+            hookRetVal(api, cSkin, 'get_Price', 0, 0, 'Skin.Price -> 0');
+            hookRetVal(api, cSkin, 'get_Sold', 0, 1, 'Skin.Sold -> true');
         }
-
         if (cSkins) {
-            // Has(2) -> true
-            var mHas = getMethod(api, cSkins, 'Has', 2);
-            if (mHas) {
-                hookReplace(mHas, 'int', ['pointer', 'pointer', 'pointer', 'pointer'],
-                    function() { return 1; }, 'Skins.Has -> true');
-            }
-            // Owned(2) -> true
-            var mOwned = getMethod(api, cSkins, 'Owned', 2);
-            if (mOwned) {
-                hookReplace(mOwned, 'int', ['pointer', 'pointer', 'pointer', 'pointer'],
-                    function() { return 1; }, 'Skins.Owned -> true');
-            }
-            // Can(1) -> true (can afford)
-            var mCan = getMethod(api, cSkins, 'Can', 1);
-            if (mCan) {
-                hookReplace(mCan, 'int', ['pointer', 'pointer', 'pointer'],
-                    function() { return 1; }, 'Skins.Can -> true');
-            }
-            // get_Purse -> 999999 (currency)
-            var mPurse = getMethod(api, cSkins, 'get_Purse', 0);
-            if (mPurse) {
-                hookReplace(mPurse, 'int', ['pointer', 'pointer'],
-                    function() { return 999999; }, 'Skins.get_Purse -> 999999');
-            }
-            // get_Endless -> true (unlimited)
-            var mEndless = getMethod(api, cSkins, 'get_Endless', 0);
-            if (mEndless) {
-                hookReplace(mEndless, 'int', ['pointer', 'pointer'],
-                    function() { return 1; }, 'Skins.get_Endless -> true');
-            }
-            // Pay(1) -> noop (don't actually deduct)
-            var mPay = getMethod(api, cSkins, 'Pay', 1);
-            if (mPay) {
-                hookReplace(mPay, 'void', ['pointer', 'pointer', 'pointer'],
-                    function() {}, 'Skins.Pay -> noop');
-            }
-            // Buy(1) -> hook to force ownership
-            var mBuy = getMethod(api, cSkins, 'Buy', 1);
-            if (mBuy) {
-                hookAttach(mBuy, {
-                    onEnter: function(args) {
-                        log('  Skins.Buy called');
-                    }
-                }, 'Skins.Buy (monitor)');
-            }
-        }
-
-        // Shop: in-match buy
-        log('--- Shop ---');
-        if (cShop) {
-            // get_Points -> 999999
-            var mPoints = getMethod(api, cShop, 'get_Points', 0);
-            if (mPoints) {
-                hookReplace(mPoints, 'int', ['pointer', 'pointer'],
-                    function() { return 999999; }, 'Shop.get_Points -> 999999');
-            }
-            // Can(1) -> true
-            var mShopCan = getMethod(api, cShop, 'Can', 1);
-            if (mShopCan) {
-                hookReplace(mShopCan, 'int', ['pointer', 'pointer', 'pointer'],
-                    function() { return 1; }, 'Shop.Can -> true');
-            }
-            // Bought(1) -> true (everything already bought)
-            var mBought = getMethod(api, cShop, 'Bought', 1);
-            if (mBought) {
-                hookReplace(mBought, 'int', ['pointer', 'pointer', 'pointer'],
-                    function() { return 1; }, 'Shop.Bought -> true');
-            }
-        }
-
-        // Store (cosmetic store)
-        if (cStore) {
-            var mStoreBuy = getMethod(api, cStore, 'Buy', 1);
-            if (mStoreBuy) {
-                hookAttach(mStoreBuy, {
-                    onEnter: function(args) {
-                        log('  Store.Buy called');
-                    }
-                }, 'Store.Buy (monitor)');
-            }
-        }
-
-        // Account currency
-        log('--- Account ---');
-        if (cAccount) {
-            var mAccPurse = getMethod(api, cAccount, 'get_Purse', 0);
-            if (mAccPurse) {
-                hookReplace(mAccPurse, 'int', ['pointer', 'pointer'],
-                    function() { return 999999; }, 'Account.get_Purse -> 999999');
-            }
-            // Spend(3) -> noop
-            var mSpend = getMethod(api, cAccount, 'Spend', 3);
-            if (mSpend) {
-                hookReplace(mSpend, 'void', ['pointer', 'pointer', 'pointer', 'pointer', 'pointer'],
-                    function() {}, 'Account.Spend -> noop');
-            }
+            hookRetVal(api, cSkins, 'Has', 2, 1, 'Skins.Has -> true');
+            hookRetVal(api, cSkins, 'Owned', 2, 1, 'Skins.Owned -> true');
+            hookRetVal(api, cSkins, 'Can', 1, 1, 'Skins.Can -> true');
+            hookRetVal(api, cSkins, 'get_Purse', 0, 999999, 'Skins.Purse -> 999999');
+            hookRetVal(api, cSkins, 'get_Endless', 0, 1, 'Skins.Endless -> true');
         }
 
         // ============================================================
-        // FAST FLY: modify static speed fields on PlayerRig
+        // SHOP: everything unlocked + rich
+        // ============================================================
+        log('--- Shop ---');
+        if (cShop) {
+            hookRetVal(api, cShop, 'get_Points', 0, 999999, 'Shop.Points -> 999999');
+            hookRetVal(api, cShop, 'Can', 1, 1, 'Shop.Can -> true');
+        }
+        if (cAccount) {
+            hookRetVal(api, cAccount, 'get_Purse', 0, 999999, 'Account.Purse -> 999999');
+        }
+
+        // ============================================================
+        // SPEED: boost field on every Boosting call
         // ============================================================
         log('--- Speed ---');
         if (cPlayerRig) {
-            var speedFields = {
-                'MaxSpeed': 50.0,
-                'BoostSpeed': 80.0,
-                'Cruise': 40.0,
-                'Pace': 30.0,
-                'Thrust': 60.0,
-                'ThrustSpeed': 80.0,
-                'MaxBoost': 999.0,
-                'FreeBoost': 999.0,
-                'BoostRefill': 100.0,
-            };
+            hookOnEnter(api, cPlayerRig, 'Boosting', 0, function(args) {
+                try {
+                    var self = args[0];
+                    // boost at 0xa4 (float)
+                    self.add(0xa4).writeFloat(999.0);
+                } catch(e) {}
+            }, 'Boosting -> inf boost');
 
-            for (var fname in speedFields) {
-                var field = findStaticField(api, cPlayerRig, fname);
-                if (field) {
-                    var val = speedFields[fname];
-                    var buf = Memory.alloc(4);
-                    buf.writeFloat(val);
-                    api.il2cpp_field_static_set_value(field, buf);
-                    hookCount++;
-                    log('  SET: PlayerRig.' + fname + ' = ' + val);
-                }
-            }
-
-            // Also try hooking Fly method to boost velocity
-            var mFly = getMethod(api, cPlayerRig, 'Fly', 2);
-            if (mFly) {
-                log('  found: PlayerRig.Fly(2)');
-            }
-
-            // Hook Boosting to always allow boost
-            var mBoosting = getMethod(api, cPlayerRig, 'Boosting', 0);
-            if (mBoosting) {
-                hookAttach(mBoosting, {
-                    onEnter: function(args) {
-                        var self = args[0];
-                        // boost field at 0xa4 (float) = max
-                        self.add(0xa4).writeFloat(999.0);
-                    }
-                }, 'Boosting -> inf boost');
-            }
+            // Fly: try to boost velocity
+            hookOnEnter(api, cPlayerRig, 'Fly', 2, function(args) {
+                try {
+                    var self = args[0];
+                    self.add(0xa4).writeFloat(999.0);
+                } catch(e) {}
+            }, 'Fly -> boost refill');
         }
 
         log('');
         log('=== DONE: ' + hookCount + ' hooks ===');
 
-    }, 3000);
+    }, 4000);
 }
 
 log('Waiting for libil2cpp.so...');
-waitForModule('libil2cpp.so', function() {
-    main();
-});
+waitForModule('libil2cpp.so', function() { main(); });
 
 })();
