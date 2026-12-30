@@ -1,10 +1,10 @@
 /*
- * Null Point - Root Mod Hooks (v9)
+ * Null Point - Root Mod Hooks (v10)
  * Null Meridian Interactive
  *
- * Only 3 loading-safe retval hooks (proven in v2) + gameplay-only
- * field writes. Shop/Skins/Account currency hooks removed (they
- * hang the loading screen).
+ * Fixed: retry loop polling il2cpp API during init was breaking
+ * the game's startup. Now hooks il2cpp_init directly (fires when
+ * il2cpp finishes) with a one-shot delayed fallback. No polling.
  */
 
 'use strict';
@@ -13,18 +13,9 @@
 
 var TAG = '[np]';
 var hooks = 0;
+var installed = false;
 
 function log(msg) { console.log(TAG + ' ' + msg); }
-
-function waitForModule(name, cb) {
-    var n = 0;
-    var t = setInterval(function() {
-        n++;
-        var m = Process.findModuleByName(name);
-        if (m) { clearInterval(t); cb(m); }
-        else if (n >= 300) { clearInterval(t); }
-    }, 200);
-}
 
 var api = {};
 
@@ -39,6 +30,7 @@ function initApi() {
         'il2cpp_class_get_name',
         'il2cpp_class_get_namespace',
         'il2cpp_class_get_method_from_name',
+        'il2cpp_init',
     ];
     var sigs = {
         il2cpp_domain_get:                 ['pointer', []],
@@ -50,17 +42,23 @@ function initApi() {
         il2cpp_class_get_name:             ['pointer', ['pointer']],
         il2cpp_class_get_namespace:        ['pointer', ['pointer']],
         il2cpp_class_get_method_from_name: ['pointer', ['pointer', 'pointer', 'int']],
+        il2cpp_init:                       ['pointer', ['pointer']],
     };
     var ok = 0;
     for (var i = 0; i < names.length; i++) {
         var n = names[i];
         var a = Module.findExportByName('libil2cpp.so', n);
         if (a) {
-            api[n] = new NativeFunction(a, sigs[n][0], sigs[n][1]);
+            if (sigs[n]) {
+                api[n] = new NativeFunction(a, sigs[n][0], sigs[n][1]);
+            } else {
+                api[n] = a;
+            }
             ok++;
         }
     }
-    log('resolved ' + ok + '/' + names.length + ' API');
+    log('resolved ' + ok + '/10 API');
+    return ok;
 }
 
 function rs(p) {
@@ -68,23 +66,27 @@ function rs(p) {
     try { return p.readUtf8String(); } catch(e) { return ''; }
 }
 
-function tryGetImg() {
-    try {
-        var dom = api.il2cpp_domain_get();
-        if (!dom || dom.isNull()) return null;
-        var sp = Memory.alloc(8);
-        var asms = api.il2cpp_domain_get_assemblies(dom, sp);
-        if (!asms || asms.isNull()) return null;
-        var c = sp.readU32();
-        if (c === 0) return null;
-        for (var i = 0; i < c; i++) {
-            var a = asms.add(i * Process.pointerSize).readPointer();
-            if (!a || a.isNull()) continue;
-            var im = api.il2cpp_assembly_get_image(a);
-            if (!im || im.isNull()) continue;
-            if (rs(api.il2cpp_image_get_name(im)).indexOf('Assembly-CSharp') !== -1) return im;
-        }
-    } catch(e) { return null; }
+function getImg() {
+    var dom = api.il2cpp_domain_get();
+    if (!dom || dom.isNull()) { log('domain null'); return null; }
+
+    var sp = Memory.alloc(8);
+    var asms = api.il2cpp_domain_get_assemblies(dom, sp);
+    if (!asms || asms.isNull()) { log('assemblies null'); return null; }
+
+    var c = sp.readU32();
+    log('assemblies: ' + c);
+    if (c === 0) return null;
+
+    for (var i = 0; i < c; i++) {
+        var a = asms.add(i * Process.pointerSize).readPointer();
+        if (!a || a.isNull()) continue;
+        var im = api.il2cpp_assembly_get_image(a);
+        if (!im || im.isNull()) continue;
+        var nm = rs(api.il2cpp_image_get_name(im));
+        if (nm.indexOf('Assembly-CSharp') !== -1) return im;
+    }
+    log('Assembly-CSharp not in list');
     return null;
 }
 
@@ -115,17 +117,15 @@ function getImpl(klass, name, pc) {
 
 function hookRet(klass, methodName, pc, val, label) {
     var impl = getImpl(klass, methodName, pc);
-    if (!impl) { log('  miss: ' + label); return false; }
+    if (!impl) { log('  miss: ' + label); return; }
     try {
         Interceptor.attach(impl, {
             onLeave: function(retval) { retval.replace(ptr(val)); }
         });
         hooks++;
         log('  OK: ' + label);
-        return true;
     } catch(e) {
         log('  err: ' + label + ' ' + e.message);
-        return false;
     }
 }
 
@@ -136,8 +136,19 @@ function safe(p) {
 
 // ============================================================
 
-function installHooks(img) {
-    log('installing hooks...');
+function go() {
+    if (installed) return;
+    installed = true;
+
+    log('installing...');
+    var img;
+    try {
+        img = getImg();
+    } catch(e) {
+        log('getImg error: ' + e.message);
+        return;
+    }
+    if (!img) { log('no image found'); return; }
 
     var Weapon = findCls(img, 'NullPoint', 'Weapon');
     var Match = findCls(img, 'NullPoint', 'Match');
@@ -145,14 +156,15 @@ function installHooks(img) {
     var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
     var Hitbox = findCls(img, 'NullPoint', 'Hitbox');
 
-    // === LOADING-SAFE HOOKS (proven in v2) ===
+    log('W=' + !!Weapon + ' M=' + !!Match + ' S=' + !!Skin +
+        ' P=' + !!PlayerRig + ' H=' + !!Hitbox);
+
+    // --- Proven loading-safe ---
     if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'Reloading=false');
     if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DamageAllowed=true');
     if (Skin) hookRet(Skin, 'get_Price', 0, 0, 'Skin.Price=0');
 
-    // === GAMEPLAY-ONLY HOOKS (never called during loading) ===
-
-    // Infinite ammo + no recoil + no spread
+    // --- Gameplay-only: infinite ammo + no recoil ---
     if (Weapon) {
         var tryFire = getImpl(Weapon, 'TryFire', 4);
         if (tryFire) {
@@ -162,28 +174,28 @@ function installHooks(img) {
                         try {
                             var w = args[0];
                             if (!safe(w)) return;
-                            w.add(0x38).writeS32(999);     // ammo
-                            w.add(0x3c).writeFloat(0.0);   // reloadLeft
-                            w.add(0x50).writeFloat(0.0);   // kickBack
-                            w.add(0x54).writeFloat(0.0);   // kickUp
-                            w.add(0x58).writeFloat(0.0);   // kickSide
+                            w.add(0x38).writeS32(999);
+                            w.add(0x3c).writeFloat(0.0);
+                            w.add(0x50).writeFloat(0.0);
+                            w.add(0x54).writeFloat(0.0);
+                            w.add(0x58).writeFloat(0.0);
                             var def = w.add(0x20).readPointer();
                             if (safe(def)) {
-                                def.add(0x30).writeFloat(0.0); // spread
-                                def.add(0x40).writeFloat(0.0); // kick
-                                def.add(0x44).writeFloat(0.0); // recoil
-                                def.add(0x3c).writeFloat(3.0); // headMult
+                                def.add(0x30).writeFloat(0.0);
+                                def.add(0x40).writeFloat(0.0);
+                                def.add(0x44).writeFloat(0.0);
+                                def.add(0x3c).writeFloat(3.0);
                             }
                         } catch(e) {}
                     }
                 });
                 hooks++;
-                log('  OK: TryFire (ammo+recoil+spread)');
+                log('  OK: TryFire');
             } catch(e) { log('  err: TryFire ' + e.message); }
         }
     }
 
-    // Force headshot on every hit
+    // --- Gameplay-only: headshot ---
     if (Hitbox) {
         var hitAdd = getImpl(Hitbox, 'Add', 3);
         if (hitAdd) {
@@ -197,12 +209,12 @@ function installHooks(img) {
                     }
                 });
                 hooks++;
-                log('  OK: Hitbox.Add (headshot)');
+                log('  OK: Hitbox.Add');
             } catch(e) { log('  err: Hitbox.Add ' + e.message); }
         }
     }
 
-    // Faster fly (infinite boost)
+    // --- Gameplay-only: speed ---
     if (PlayerRig) {
         var boost = getImpl(PlayerRig, 'Boosting', 0);
         if (boost) {
@@ -210,13 +222,12 @@ function installHooks(img) {
                 Interceptor.attach(boost, {
                     onEnter: function(args) {
                         try {
-                            var p = args[0];
-                            if (safe(p)) p.add(0xa4).writeFloat(999.0);
+                            if (safe(args[0])) args[0].add(0xa4).writeFloat(999.0);
                         } catch(e) {}
                     }
                 });
                 hooks++;
-                log('  OK: Boosting (inf boost)');
+                log('  OK: Boosting');
             } catch(e) { log('  err: Boosting ' + e.message); }
         }
 
@@ -226,42 +237,69 @@ function installHooks(img) {
                 Interceptor.attach(fly, {
                     onEnter: function(args) {
                         try {
-                            var p = args[0];
-                            if (safe(p)) p.add(0xa4).writeFloat(999.0);
+                            if (safe(args[0])) args[0].add(0xa4).writeFloat(999.0);
                         } catch(e) {}
                     }
                 });
                 hooks++;
-                log('  OK: Fly (keep boost)');
+                log('  OK: Fly');
             } catch(e) { log('  err: Fly ' + e.message); }
         }
     }
 
-    log('=== done: ' + hooks + ' hooks ===');
+    log('=== ' + hooks + ' hooks ===');
 }
 
-function main() {
+// ============================================================
+// ENTRY: two paths to install hooks, whichever fires first wins
+
+function onModuleReady(mod) {
+    log('il2cpp at ' + mod.base + ' (' + mod.size + ' bytes)');
     initApi();
-    log('waiting for il2cpp init...');
-    var attempts = 0;
-    var timer = setInterval(function() {
-        attempts++;
-        var img = tryGetImg();
-        if (img) {
-            clearInterval(timer);
-            log('found (attempt ' + attempts + ')');
-            installHooks(img);
-        } else if (attempts >= 60) {
-            clearInterval(timer);
-            log('failed after 30s');
+
+    // Path A: hook il2cpp_init, fires when il2cpp finishes setup
+    var initAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_init');
+    if (initAddr) {
+        try {
+            Interceptor.attach(initAddr, {
+                onLeave: function() {
+                    log('il2cpp_init returned');
+                    setTimeout(go, 100);
+                }
+            });
+            log('hooked il2cpp_init (waiting for it to fire)');
+        } catch(e) {
+            log('il2cpp_init hook failed: ' + e.message);
         }
-    }, 500);
+    } else {
+        log('il2cpp_init not found');
+    }
+
+    // Path B: delayed fallback in case il2cpp_init already ran
+    setTimeout(function() {
+        if (!installed) {
+            log('fallback: trying API after 5s delay');
+            try { go(); } catch(e) { log('fallback error: ' + e.message); }
+        }
+    }, 5000);
+
+    // Path C: second fallback at 10s
+    setTimeout(function() {
+        if (!installed) {
+            log('fallback2: trying API after 10s delay');
+            try { go(); } catch(e) { log('fallback2 error: ' + e.message); }
+        }
+    }, 10000);
 }
 
 log('wait...');
-waitForModule('libil2cpp.so', function() {
-    log('il2cpp loaded');
-    main();
-});
+
+var wt = setInterval(function() {
+    var m = Process.findModuleByName('libil2cpp.so');
+    if (m) {
+        clearInterval(wt);
+        onModuleReady(m);
+    }
+}, 200);
 
 })();
