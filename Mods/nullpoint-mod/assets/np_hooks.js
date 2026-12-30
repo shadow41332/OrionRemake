@@ -1,8 +1,9 @@
 /*
- * Null Point - Root Mod Hooks (v22)
+ * Null Point - Root Mod Hooks (v23)
  * Null Meridian Interactive
  *
  * Anti-cheat stripped. 120 body damage.
+ * ESP: enemies glow/flash constantly.
  * Zero spread/recoil for laser aim.
  */
 
@@ -126,6 +127,93 @@ function safe(p) {
 }
 
 // ============================================================
+// ESP MODULE
+// ============================================================
+
+var matchRef = null;
+var espFns = {};
+
+function setupEsp(Match, PlayerRig) {
+    var getFoesImpl = getImpl(Match, 'get_foes', 0);
+    var getFoesMI = api.il2cpp_class_get_method_from_name(
+        Match, Memory.allocUtf8String('get_foes'), 0);
+
+    if (getFoesImpl && getFoesMI && !getFoesMI.isNull()) {
+        espFns.getFoes = new NativeFunction(getFoesImpl, 'pointer', ['pointer', 'pointer']);
+        espFns.getFoesMI = getFoesMI;
+        log('  ESP: get_foes OK');
+    } else {
+        log('  ESP: get_foes MISS');
+        return;
+    }
+
+    var dazzleImpl = getImpl(PlayerRig, 'Dazzle', 1);
+    var dazzleMI = api.il2cpp_class_get_method_from_name(
+        PlayerRig, Memory.allocUtf8String('Dazzle'), 1);
+
+    if (dazzleImpl && dazzleMI && !dazzleMI.isNull()) {
+        espFns.dazzle = new NativeFunction(dazzleImpl, 'void', ['pointer', 'float', 'pointer']);
+        espFns.dazzleMI = dazzleMI;
+        log('  ESP: Dazzle OK');
+    }
+
+    var getAlliesImpl = getImpl(Match, 'get_allies', 0);
+    var getAlliesMI = api.il2cpp_class_get_method_from_name(
+        Match, Memory.allocUtf8String('get_allies'), 0);
+
+    if (getAlliesImpl && getAlliesMI && !getAlliesMI.isNull()) {
+        espFns.getAllies = new NativeFunction(getAlliesImpl, 'pointer', ['pointer', 'pointer']);
+        espFns.getAlliesMI = getAlliesMI;
+        log('  ESP: get_allies OK');
+    }
+
+    setInterval(espTick, 600);
+    log('  ESP: timer ON (600ms)');
+}
+
+function readList(obj) {
+    if (!safe(obj)) return [];
+    var out = [];
+    try {
+        var inner = obj.add(0x10).readPointer();
+        var size = obj.add(0x18).readS32();
+        if (safe(inner) && size > 0 && size < 32) {
+            for (var i = 0; i < size; i++) {
+                var e = inner.add(0x20 + i * 8).readPointer();
+                if (safe(e)) out.push(e);
+            }
+            if (out.length > 0) return out;
+        }
+    } catch(e) {}
+    try {
+        var len = obj.add(0x18).readU32();
+        if (len > 0 && len < 32) {
+            for (var j = 0; j < len; j++) {
+                var e2 = obj.add(0x20 + j * 8).readPointer();
+                if (safe(e2)) out.push(e2);
+            }
+        }
+    } catch(e) {}
+    return out;
+}
+
+function espTick() {
+    if (!matchRef || !espFns.getFoes) return;
+    try {
+        var foes = espFns.getFoes(matchRef, espFns.getFoesMI);
+        var enemies = readList(foes);
+
+        for (var i = 0; i < enemies.length; i++) {
+            try {
+                if (espFns.dazzle) {
+                    espFns.dazzle(enemies[i], 0.8, espFns.dazzleMI);
+                }
+            } catch(e) {}
+        }
+    } catch(e) {}
+}
+
+// ============================================================
 
 function go() {
     if (installed) return;
@@ -146,8 +234,22 @@ function go() {
 
     // --- ANTI-CHEAT BYPASS (all known checks) ---
     if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'NoReload');
-    if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DmgOK');
-    if (Match) hookRet(Match, 'Harms', 1, 1, 'Harms');
+    if (Match) {
+        var dmgImpl = getImpl(Match, 'get_DamageAllowed', 0);
+        if (dmgImpl) {
+            try {
+                Interceptor.attach(dmgImpl, {
+                    onEnter: function(args) {
+                        if (safe(args[0])) matchRef = args[0];
+                    },
+                    onLeave: function(retval) { retval.replace(ptr(1)); }
+                });
+                hooks++;
+                log('  OK: DmgOK + Match capture');
+            } catch(e) { log('  err: DmgOK ' + e.message); }
+        }
+        hookRet(Match, 'Harms', 1, 1, 'Harms');
+    }
 
     // --- MAX CREDITS (rifle every round) ---
     if (Account) hookRet(Account, 'Purse', 0, 9999, 'MaxCredits');
@@ -284,6 +386,11 @@ function go() {
     }
 
     log('=== ' + hooks + ' hooks ===');
+
+    // --- ESP: enemy glow ---
+    if (Match && PlayerRig) {
+        try { setupEsp(Match, PlayerRig); } catch(e) { log('  ESP setup err: ' + e.message); }
+    }
 }
 
 // ============================================================
