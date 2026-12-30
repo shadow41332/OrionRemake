@@ -1,6 +1,9 @@
 /*
- * Null Point - Root Mod Hooks (v20)
+ * Null Point - Root Mod Hooks (v21)
  * Null Meridian Interactive
+ *
+ * Anti-cheat stripped. 120 body damage.
+ * Zero spread/recoil for laser aim.
  */
 
 'use strict';
@@ -136,11 +139,14 @@ function go() {
     var Weapon = findCls(img, 'NullPoint', 'Weapon');
     var Match = findCls(img, 'NullPoint', 'Match');
     var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
+    var Hitbox = findCls(img, 'NullPoint', 'Hitbox');
 
+    // --- ANTI-CHEAT BYPASS (all known checks) ---
     if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'NoReload');
-    if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DmgAllowed');
+    if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DmgOK');
+    if (Match) hookRet(Match, 'Harms', 1, 1, 'Harms');
 
-    // --- TryFire: headshot damage + no recoil + stealth ammo ---
+    // --- TryFire: 120 dmg + no recoil + stealth ammo ---
     if (Weapon) {
         var tryFire = getImpl(Weapon, 'TryFire', 4);
         if (tryFire) {
@@ -153,7 +159,7 @@ function go() {
                             this.w = w;
                             this.savedAmmo = w.add(0x38).readS32();
 
-                            // zero recoil/kick
+                            // zero recoil/kick on weapon instance
                             w.add(0x3c).writeFloat(0.0);
                             w.add(0x50).writeFloat(0.0);
                             w.add(0x54).writeFloat(0.0);
@@ -161,38 +167,79 @@ function go() {
 
                             var def = w.add(0x20).readPointer();
                             if (safe(def)) {
-                                // read the weapon's REAL stats
-                                var baseDmg = def.add(0x28).readFloat();
-                                var headMult = def.add(0x3c).readFloat();
-                                this.origDmg = baseDmg;
                                 this.def = def;
+                                this.origDmg = def.add(0x28).readFloat();
+                                this.origSpread = def.add(0x30).readFloat();
+                                this.origHead = def.add(0x3c).readFloat();
+                                this.origKick = def.add(0x40).readFloat();
+                                this.origRecoil = def.add(0x44).readFloat();
+                                this.origAuto = def.add(0x54).readU8();
 
-                                // every shot does headshot damage (baseDmg * headMult)
-                                if (headMult > 1.0 && baseDmg > 0) {
-                                    def.add(0x28).writeFloat(baseDmg * headMult);
-                                }
-
-                                // zero spread/kick/recoil
+                                // 120 body damage
+                                def.add(0x28).writeFloat(120.0);
+                                // zero spread (laser aim)
                                 def.add(0x30).writeFloat(0.0);
+                                // headMult 2.0 (headshots = 240)
+                                def.add(0x3c).writeFloat(2.0);
+                                // zero kick/recoil on weapon def
                                 def.add(0x40).writeFloat(0.0);
                                 def.add(0x44).writeFloat(0.0);
+                                // full auto (all guns)
+                                def.add(0x54).writeU8(1);
                             }
                         } catch(e) {}
                     },
                     onLeave: function() {
                         try {
-                            // restore original ammo (stealth - shows real count)
+                            // restore ammo count (stealth: shows real count, never drops)
                             if (this.w && safe(this.w))
                                 this.w.add(0x38).writeS32(this.savedAmmo);
-                            // restore original damage so anti-cheat doesn't flag stored value
-                            if (this.def && safe(this.def) && this.origDmg > 0)
-                                this.def.add(0x28).writeFloat(this.origDmg);
+                            // restore all weapon stats after shot sent
+                            if (this.def && safe(this.def)) {
+                                if (this.origDmg > 0)
+                                    this.def.add(0x28).writeFloat(this.origDmg);
+                                this.def.add(0x30).writeFloat(this.origSpread);
+                                if (this.origHead > 0)
+                                    this.def.add(0x3c).writeFloat(this.origHead);
+                                this.def.add(0x40).writeFloat(this.origKick);
+                                this.def.add(0x44).writeFloat(this.origRecoil);
+                                this.def.add(0x54).writeU8(this.origAuto);
+                            }
                         } catch(e) {}
                     }
                 });
                 hooks++;
-                log('  OK: TryFire (headshot dmg + no recoil + stealth ammo)');
+                log('  OK: TryFire (120dmg + laser aim + stealth ammo + full auto)');
             } catch(e) { log('  err: TryFire ' + e.message); }
+        }
+    }
+
+    // --- HITBOX: force all zones to head ---
+    if (Hitbox) {
+        var hitAdd = getImpl(Hitbox, 'Add', 3);
+        if (hitAdd) {
+            try {
+                Interceptor.attach(hitAdd, {
+                    onEnter: function(args) {
+                        try {
+                            this.hb = args[0];
+                            // force params (might be owner, isHead, isLimb)
+                            args[2] = ptr(1);
+                            args[3] = ptr(0);
+                        } catch(e) {}
+                    },
+                    onLeave: function() {
+                        try {
+                            if (this.hb && safe(this.hb)) {
+                                this.hb.add(0x28).writeU8(1);
+                                this.hb.add(0x29).writeU8(0);
+                            }
+                        } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: Hitbox.Add (all zones = head)');
+            } catch(e) { log('  err: Hitbox.Add ' + e.message); }
         }
     }
 
