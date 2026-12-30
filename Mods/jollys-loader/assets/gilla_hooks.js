@@ -25,8 +25,9 @@
         attempts++;
         if (typeof Il2Cpp !== 'undefined' && Il2Cpp.perform) {
             clearInterval(timer);
-            console.log('[jollys-addon] Il2Cpp global found after ' + attempts + ' checks, starting hooks');
-            startAddon();
+            console.log('[jollys-addon] Il2Cpp global found after ' + attempts + ' checks');
+            console.log('[jollys-addon] DIAGNOSTIC: addon hooks disabled for testing');
+            // startAddon();
         } else if (attempts >= maxAttempts) {
             clearInterval(timer);
             console.log('[jollys-addon] FAIL: Il2Cpp global not found after ' + maxAttempts + ' checks');
