@@ -1,9 +1,10 @@
 /*
- * Null Point - Root Mod Hooks (v5 - minimal, crash-safe)
+ * Null Point - Root Mod Hooks (v6 - safe getters only)
  * Null Meridian Interactive
  *
- * Stripped to core hooks only. Each hook is isolated with try/catch.
- * Features added incrementally to find crash source.
+ * Only retval.replace on getters (proven safe in v2).
+ * NO field memory writes (TryFire/Hitbox writes caused crashes).
+ * Skins: give currency so you can buy everything (not force-own).
  */
 
 'use strict';
@@ -21,7 +22,7 @@ function waitForModule(name, cb) {
         n++;
         var m = Process.findModuleByName(name);
         if (m) { clearInterval(t); cb(m); }
-        else if (n >= 300) { clearInterval(t); log('timeout: ' + name); }
+        else if (n >= 300) { clearInterval(t); }
     }, 200);
 }
 
@@ -72,23 +73,32 @@ function findCls(img, ns, name) {
     for (var i = 0; i < c; i++) {
         var k = api.il2cpp_image_get_class(img, i);
         if (k.isNull()) continue;
-        if (rs(api.il2cpp_class_get_name(k)) === name && rs(api.il2cpp_class_get_namespace(k)) === ns)
-            return k;
+        if (rs(api.il2cpp_class_get_name(k)) === name &&
+            rs(api.il2cpp_class_get_namespace(k)) === ns) return k;
     }
     return null;
 }
 
-function getM(klass, name, pc) {
+function getImpl(klass, name, pc) {
     var s = Memory.allocUtf8String(name);
     var m = api.il2cpp_class_get_method_from_name(klass, s, pc);
-    if (m && !m.isNull()) return m.readPointer();
+    if (m && !m.isNull()) {
+        var p = m.readPointer();
+        if (p && !p.isNull()) return p;
+    }
     return null;
 }
 
-function safe_attach(impl, cbs, label) {
-    if (!impl || impl.isNull()) { log('  skip: ' + label); return; }
+// Only safe pattern: attach + onLeave + retval.replace
+function hookRet(klass, methodName, pc, val, label) {
+    var impl = getImpl(klass, methodName, pc);
+    if (!impl) { log('  miss: ' + label); return; }
     try {
-        Interceptor.attach(impl, cbs);
+        Interceptor.attach(impl, {
+            onLeave: function(retval) {
+                retval.replace(ptr(val));
+            }
+        });
         hooks++;
         log('  OK: ' + label);
     } catch(e) {
@@ -100,160 +110,62 @@ function safe_attach(impl, cbs, label) {
 
 function main() {
     initApi();
-    log('API ready');
 
-    setTimeout(function() {
-        try {
-            var img = getImg();
-            if (!img) { log('no Assembly-CSharp'); return; }
+    var img = getImg();
+    if (!img) { log('no Assembly-CSharp'); return; }
+    log('Assembly-CSharp found');
 
-            // Find classes
-            var Weapon = findCls(img, 'NullPoint', 'Weapon');
-            var Hitbox = findCls(img, 'NullPoint', 'Hitbox');
-            var Match = findCls(img, 'NullPoint', 'Match');
-            var Skin = findCls(img, 'NullPoint', 'Skin');
-            var Skins = findCls(img, 'NullPoint', 'Skins');
-            var Shop = findCls(img, 'NullPoint', 'Shop');
-            var Account = findCls(img, 'NullPoint', 'Account');
-            var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
+    var Weapon = findCls(img, 'NullPoint', 'Weapon');
+    var Match = findCls(img, 'NullPoint', 'Match');
+    var Skin = findCls(img, 'NullPoint', 'Skin');
+    var Skins = findCls(img, 'NullPoint', 'Skins');
+    var Shop = findCls(img, 'NullPoint', 'Shop');
+    var Account = findCls(img, 'NullPoint', 'Account');
 
-            log('found: W=' + !!Weapon + ' H=' + !!Hitbox + ' M=' + !!Match +
-                ' Sk=' + !!Skin + ' Ss=' + !!Skins + ' Sh=' + !!Shop +
-                ' Ac=' + !!Account + ' PR=' + !!PlayerRig);
+    // --- PROVEN SAFE (worked in v2) ---
+    log('--- Weapon ---');
+    if (Weapon) {
+        hookRet(Weapon, 'get_Reloading', 0, 0, 'Reloading=false');
+    }
 
-            // ---- WEAPON: inf ammo + subtle accuracy ----
-            if (Weapon) {
-                var tryFire = getM(Weapon, 'TryFire', 4);
-                safe_attach(tryFire, {
-                    onEnter: function(args) {
-                        try {
-                            var w = args[0];
-                            if (w.isNull()) return;
-                            // ammo @0x38 (int32)
-                            w.add(0x38).writeS32(999);
-                            // reloadLeft @0x3c (float) = 0
-                            w.add(0x3c).writeFloat(0.0);
-                            // WeaponDef @0x20
-                            var d = w.add(0x20).readPointer();
-                            if (!d.isNull()) {
-                                // subtle: small spread, not zero (less blatant)
-                                d.add(0x30).writeFloat(0.3);   // spread (normal ~2-4)
-                                d.add(0x40).writeFloat(0.0);   // kick = 0
-                                d.add(0x44).writeFloat(0.0);   // recoil = 0
-                                // headMult: keep it reasonable (normal ~1.5)
-                                d.add(0x3c).writeFloat(2.5);   // subtle boost
-                            }
-                        } catch(e) {}
-                    }
-                }, 'TryFire (ammo+accuracy)');
-            }
+    log('--- Match ---');
+    if (Match) {
+        hookRet(Match, 'get_DamageAllowed', 0, 1, 'DamageAllowed=true');
+    }
 
-            // ---- HITBOX: headshot ----
-            if (Hitbox) {
-                var hitAdd = getM(Hitbox, 'Add', 3);
-                safe_attach(hitAdd, {
-                    onEnter: function(args) {
-                        try {
-                            var h = args[0];
-                            if (!h.isNull()) h.add(0x28).writeU8(1); // head=true
-                        } catch(e) {}
-                    }
-                }, 'Hitbox.Add (headshot)');
-            }
+    // --- SKINS: free prices + big currency ---
+    log('--- Skins ---');
+    if (Skin) {
+        hookRet(Skin, 'get_Price', 0, 0, 'Skin.Price=0');
+        hookRet(Skin, 'get_Sold', 0, 1, 'Skin.Sold=true');
+    }
 
-            // ---- MATCH ----
-            if (Match) {
-                var dmg = getM(Match, 'get_DamageAllowed', 0);
-                safe_attach(dmg, {
-                    onLeave: function(ret) { try { ret.replace(ptr(1)); } catch(e) {} }
-                }, 'DamageAllowed');
-            }
+    if (Skins) {
+        hookRet(Skins, 'get_Purse', 0, 99999, 'Skins.Purse=99999');
+        hookRet(Skins, 'get_Endless', 0, 1, 'Skins.Endless=true');
+        hookRet(Skins, 'Can', 1, 1, 'Skins.Can=true');
+    }
 
-            // ---- SKINS ----
-            if (Skin) {
-                var mine = getM(Skin, 'get_Mine', 0);
-                safe_attach(mine, {
-                    onLeave: function(ret) { try { ret.replace(ptr(1)); } catch(e) {} }
-                }, 'Skin.Mine=true');
+    // --- SHOP: big points ---
+    log('--- Shop ---');
+    if (Shop) {
+        hookRet(Shop, 'get_Points', 0, 99999, 'Shop.Points=99999');
+        hookRet(Shop, 'Can', 1, 1, 'Shop.Can=true');
+    }
 
-                var price = getM(Skin, 'get_Price', 0);
-                safe_attach(price, {
-                    onLeave: function(ret) { try { ret.replace(ptr(0)); } catch(e) {} }
-                }, 'Skin.Price=0');
-            }
+    // --- ACCOUNT: big purse ---
+    log('--- Account ---');
+    if (Account) {
+        hookRet(Account, 'get_Purse', 0, 99999, 'Account.Purse=99999');
+    }
 
-            if (Skins) {
-                var has = getM(Skins, 'Has', 2);
-                safe_attach(has, {
-                    onLeave: function(ret) { try { ret.replace(ptr(1)); } catch(e) {} }
-                }, 'Skins.Has=true');
-
-                var owned = getM(Skins, 'Owned', 2);
-                safe_attach(owned, {
-                    onLeave: function(ret) { try { ret.replace(ptr(1)); } catch(e) {} }
-                }, 'Skins.Owned=true');
-
-                var canS = getM(Skins, 'Can', 1);
-                safe_attach(canS, {
-                    onLeave: function(ret) { try { ret.replace(ptr(1)); } catch(e) {} }
-                }, 'Skins.Can=true');
-
-                var purse = getM(Skins, 'get_Purse', 0);
-                safe_attach(purse, {
-                    onLeave: function(ret) { try { ret.replace(ptr(99999)); } catch(e) {} }
-                }, 'Skins.Purse');
-
-                var endless = getM(Skins, 'get_Endless', 0);
-                safe_attach(endless, {
-                    onLeave: function(ret) { try { ret.replace(ptr(1)); } catch(e) {} }
-                }, 'Skins.Endless');
-            }
-
-            // ---- SHOP ----
-            if (Shop) {
-                var pts = getM(Shop, 'get_Points', 0);
-                safe_attach(pts, {
-                    onLeave: function(ret) { try { ret.replace(ptr(99999)); } catch(e) {} }
-                }, 'Shop.Points');
-
-                var canB = getM(Shop, 'Can', 1);
-                safe_attach(canB, {
-                    onLeave: function(ret) { try { ret.replace(ptr(1)); } catch(e) {} }
-                }, 'Shop.Can');
-            }
-
-            // ---- ACCOUNT ----
-            if (Account) {
-                var accP = getM(Account, 'get_Purse', 0);
-                safe_attach(accP, {
-                    onLeave: function(ret) { try { ret.replace(ptr(99999)); } catch(e) {} }
-                }, 'Account.Purse');
-            }
-
-            // ---- SPEED ----
-            if (PlayerRig) {
-                var boost = getM(PlayerRig, 'Boosting', 0);
-                safe_attach(boost, {
-                    onEnter: function(args) {
-                        try {
-                            var p = args[0];
-                            if (!p.isNull()) p.add(0xa4).writeFloat(999.0);
-                        } catch(e) {}
-                    }
-                }, 'Boosting (inf boost)');
-            }
-
-            log('=== ' + hooks + ' hooks ===');
-        } catch(e) {
-            log('FATAL: ' + e.message);
-            log(e.stack);
-        }
-
-    }, 5000); // extra wait for init
+    log('=== ' + hooks + ' hooks (safe getters only) ===');
+    log('If game loads: ammo/aimbot/speed need field writes.');
+    log('Report back what works and what does not.');
 }
 
-log('wait il2cpp...');
-waitForModule('libil2cpp.so', function(m) {
+log('waiting...');
+waitForModule('libil2cpp.so', function() {
     log('il2cpp loaded');
     main();
 });
