@@ -179,9 +179,10 @@ function go() {
                             w.add(0x58).writeFloat(0.0);
                             var def = w.add(0x20).readPointer();
                             if (safe(def)) {
+                                def.add(0x28).writeFloat(135.0);  // damage
                                 def.add(0x30).writeFloat(0.0);    // spread=0
                                 def.add(0x38).writeFloat(200.0);  // range
-                                def.add(0x3c).writeFloat(2.5);    // headMult (legit-ish)
+                                def.add(0x3c).writeFloat(5.0);    // headMult (blatant)
                                 def.add(0x40).writeFloat(0.0);    // kick
                                 def.add(0x44).writeFloat(0.0);    // recoil
                             }
