@@ -1,5 +1,5 @@
 /*
- * Null Point - Root Mod Hooks (v16 ULTIMATE)
+ * Null Point - Root Mod Hooks (v17)
  * Null Meridian Interactive
  */
 
@@ -27,10 +27,6 @@ function initApi() {
         'il2cpp_class_get_namespace',
         'il2cpp_class_get_method_from_name',
         'il2cpp_init',
-        'il2cpp_class_get_field_from_name',
-        'il2cpp_field_get_offset',
-        'il2cpp_field_static_get_value',
-        'il2cpp_field_static_set_value',
     ];
     var sigs = {
         il2cpp_domain_get:                 ['pointer', []],
@@ -43,10 +39,6 @@ function initApi() {
         il2cpp_class_get_namespace:        ['pointer', ['pointer']],
         il2cpp_class_get_method_from_name: ['pointer', ['pointer', 'pointer', 'int']],
         il2cpp_init:                       ['pointer', ['pointer']],
-        il2cpp_class_get_field_from_name:  ['pointer', ['pointer', 'pointer']],
-        il2cpp_field_get_offset:           ['int',     ['pointer']],
-        il2cpp_field_static_get_value:     ['void',    ['pointer', 'pointer']],
-        il2cpp_field_static_set_value:     ['void',    ['pointer', 'pointer']],
     };
     var ok = 0;
     for (var i = 0; i < names.length; i++) {
@@ -61,7 +53,7 @@ function initApi() {
             ok++;
         }
     }
-    log('resolved ' + ok + '/' + names.length + ' API');
+    log('resolved ' + ok + '/10 API');
     return ok;
 }
 
@@ -138,23 +130,6 @@ function safe(p) {
     return p.compare(ptr(0x10000)) > 0;
 }
 
-function setStaticFloat(klass, fieldName, val) {
-    if (!api.il2cpp_class_get_field_from_name) return false;
-    try {
-        var s = Memory.allocUtf8String(fieldName);
-        var fi = api.il2cpp_class_get_field_from_name(klass, s);
-        if (!fi || fi.isNull()) return false;
-        var buf = Memory.alloc(4);
-        buf.writeFloat(val);
-        api.il2cpp_field_static_set_value(fi, buf);
-        log('  static ' + fieldName + ' = ' + val);
-        return true;
-    } catch(e) {
-        log('  static ' + fieldName + ' err: ' + e.message);
-        return false;
-    }
-}
-
 // ============================================================
 
 function go() {
@@ -176,14 +151,11 @@ function go() {
     var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
     var Hitbox = findCls(img, 'NullPoint', 'Hitbox');
 
-    // --- core retval hooks ---
+    // --- proven safe retval hooks ---
     if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'NoReload');
-    if (Match) {
-        hookRet(Match, 'get_DamageAllowed', 0, 1, 'DmgAllowed');
-        hookRet(Match, 'Harms', 1, 1, 'Harms=true');
-    }
+    if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DmgAllowed');
 
-    // --- WEAPON: infinite ammo + 135 dmg + full auto + silent + laser ---
+    // --- WEAPON: 135 dmg + full auto + silent + laser + stealth ammo ---
     if (Weapon) {
         var tryFire = getImpl(Weapon, 'TryFire', 4);
         if (tryFire) {
@@ -208,7 +180,7 @@ function go() {
                                 def.add(0x3c).writeFloat(1.5);    // headMult
                                 def.add(0x40).writeFloat(0.0);    // kick=0
                                 def.add(0x44).writeFloat(0.0);    // recoil=0
-                                def.add(0x54).writeU8(1);         // auto=true (full auto)
+                                def.add(0x54).writeU8(1);         // auto=true
                                 def.add(0x91).writeU8(1);         // silent=true
                                 def.add(0x92).writeU8(1);         // laser=true
                             }
@@ -222,12 +194,12 @@ function go() {
                     }
                 });
                 hooks++;
-                log('  OK: TryFire (dmg+auto+silent+laser)');
+                log('  OK: TryFire (135dmg+auto+silent+laser)');
             } catch(e) { log('  err: TryFire ' + e.message); }
         }
     }
 
-    // --- HEADSHOT: force every hit to headshot (onLeave so it sticks) ---
+    // --- HEADSHOT: force every hit ---
     if (Hitbox) {
         var hitAdd = getImpl(Hitbox, 'Add', 3);
         if (hitAdd) {
@@ -236,28 +208,17 @@ function go() {
                     onEnter: function(args) {
                         try {
                             var hb = args[0];
-                            if (safe(hb)) {
-                                hb.add(0x28).writeU8(1); // head=true
-                                hb.add(0x29).writeU8(0); // limb=false (not a limb shot)
-                            }
-                        } catch(e) {}
-                    },
-                    onLeave: function() {
-                        try {
-                            if (this.hb && safe(this.hb)) {
-                                this.hb.add(0x28).writeU8(1);
-                                this.hb.add(0x29).writeU8(0);
-                            }
+                            if (safe(hb)) hb.add(0x28).writeU8(1);
                         } catch(e) {}
                     }
                 });
                 hooks++;
-                log('  OK: Hitbox (force head, onEnter+onLeave)');
-            } catch(e) { log('  err: Hitbox ' + e.message); }
+                log('  OK: Hitbox.Add (headshot)');
+            } catch(e) { log('  err: Hitbox.Add ' + e.message); }
         }
     }
 
-    // --- SPEED: boost + fly + static speed fields ---
+    // --- SPEED: boost + fly ---
     if (PlayerRig) {
         var boost = getImpl(PlayerRig, 'Boosting', 0);
         if (boost) {
@@ -287,29 +248,6 @@ function go() {
                 hooks++;
                 log('  OK: Fly (inf boost)');
             } catch(e) { log('  err: Fly ' + e.message); }
-        }
-
-        // static speed fields
-        setStaticFloat(PlayerRig, 'MaxSpeed', 15.0);
-        setStaticFloat(PlayerRig, 'BoostSpeed', 25.0);
-        setStaticFloat(PlayerRig, 'ThrustSpeed', 30.0);
-        setStaticFloat(PlayerRig, 'Cruise', 12.0);
-        setStaticFloat(PlayerRig, 'BoostRefill', 999.0);
-    }
-
-    // --- ANTI-FLASH: prevent dazzle ---
-    if (PlayerRig) {
-        var dazzle = getImpl(PlayerRig, 'Dazzle', 1);
-        if (dazzle) {
-            try {
-                Interceptor.attach(dazzle, {
-                    onEnter: function(args) {
-                        try { args[1] = ptr(0); } catch(e) {}
-                    }
-                });
-                hooks++;
-                log('  OK: Anti-flash');
-            } catch(e) { log('  err: Dazzle ' + e.message); }
         }
     }
 
