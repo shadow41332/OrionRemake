@@ -153,16 +153,32 @@ function go() {
     var Weapon = findCls(img, 'NullPoint', 'Weapon');
     var Match = findCls(img, 'NullPoint', 'Match');
     var Skin = findCls(img, 'NullPoint', 'Skin');
+    var Skins = findCls(img, 'NullPoint', 'Skins');
+    var Shop = findCls(img, 'NullPoint', 'Shop');
+    var Account = findCls(img, 'NullPoint', 'Account');
     var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
     var Hitbox = findCls(img, 'NullPoint', 'Hitbox');
 
-    log('W=' + !!Weapon + ' M=' + !!Match + ' S=' + !!Skin +
-        ' P=' + !!PlayerRig + ' H=' + !!Hitbox);
-
-    // --- Proven loading-safe ---
+    // --- Weapon/Match ---
     if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'Reloading=false');
     if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DamageAllowed=true');
-    if (Skin) hookRet(Skin, 'get_Price', 0, 0, 'Skin.Price=0');
+
+    // --- Skins to locker (safe after il2cpp_init) ---
+    if (Skin) {
+        hookRet(Skin, 'get_Price', 0, 0, 'Skin.Price=0');
+        hookRet(Skin, 'get_Mine', 0, 1, 'Skin.Mine=true');
+    }
+    if (Skins) {
+        hookRet(Skins, 'Has', 2, 1, 'Skins.Has=true');
+        hookRet(Skins, 'Owned', 2, 1, 'Skins.Owned=true');
+        hookRet(Skins, 'Can', 1, 1, 'Skins.Can=true');
+        hookRet(Skins, 'get_Purse', 0, 99999, 'Skins.Purse=99999');
+    }
+    if (Shop) {
+        hookRet(Shop, 'Can', 1, 1, 'Shop.Can=true');
+        hookRet(Shop, 'get_Points', 0, 99999, 'Shop.Points=99999');
+    }
+    if (Account) hookRet(Account, 'get_Purse', 0, 99999, 'Account.Purse=99999');
 
     // --- Gameplay-only: infinite ammo + no recoil ---
     if (Weapon) {
@@ -181,10 +197,11 @@ function go() {
                             w.add(0x58).writeFloat(0.0);
                             var def = w.add(0x20).readPointer();
                             if (safe(def)) {
-                                def.add(0x30).writeFloat(0.0);
-                                def.add(0x40).writeFloat(0.0);
-                                def.add(0x44).writeFloat(0.0);
-                                def.add(0x3c).writeFloat(3.0);
+                                def.add(0x28).writeFloat(9999.0); // damage
+                                def.add(0x30).writeFloat(0.0);    // spread
+                                def.add(0x40).writeFloat(0.0);    // kick
+                                def.add(0x44).writeFloat(0.0);    // recoil
+                                def.add(0x3c).writeFloat(100.0);  // headMult
                             }
                         } catch(e) {}
                     }
@@ -211,6 +228,35 @@ function go() {
                 hooks++;
                 log('  OK: Hitbox.Add');
             } catch(e) { log('  err: Hitbox.Add ' + e.message); }
+        }
+    }
+
+    // --- Gameplay-only: tank (minimize incoming damage) ---
+    if (PlayerRig) {
+        var netHurt = getImpl(PlayerRig, 'NetHurt', 2);
+        if (netHurt) {
+            try {
+                Interceptor.attach(netHurt, {
+                    onEnter: function(args) {
+                        try { args[1] = ptr(1); } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: NetHurt (tank)');
+            } catch(e) { log('  err: NetHurt ' + e.message); }
+        }
+
+        var onHurt = getImpl(PlayerRig, 'OnHurt', 2);
+        if (onHurt) {
+            try {
+                Interceptor.attach(onHurt, {
+                    onEnter: function(args) {
+                        try { args[1] = ptr(1); } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: OnHurt (tank)');
+            } catch(e) { log('  err: OnHurt ' + e.message); }
         }
     }
 
