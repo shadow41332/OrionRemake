@@ -119,16 +119,39 @@ fi
 echo -e "${GREEN}Gilla found.${NC}"
 
 # Push files (rename frida-inject to hide from detection)
-echo -e "\n${YELLOW}[5/7] Pushing files to Quest...${NC}"
+echo -e "\n${YELLOW}[5/8] Pushing files to Quest...${NC}"
 QUEST_BIN="jl_rt"
 adb push "$FRIDA_FILE" "$QUEST_TMP/$QUEST_BIN"
 adb push "$APPSAFETY_JS" "$QUEST_TMP/jl_appsafety.js"
 adb push "$BUNDLE_FILE" "$QUEST_TMP/jl_bundle.js"
 adb shell "chmod 755 $QUEST_TMP/$QUEST_BIN"
+
+# Push TruffleLoader native menu library + sounds to Gilla's private storage
+GILLA_MENU_DIR="/data/user/0/$PACKAGE/files/gilla-menu"
+MENU_ASSETS="$ASSETS_DIR/gilla-menu"
+if [ -d "$MENU_ASSETS" ]; then
+    echo "  Deploying TruffleLoader native files..."
+    adb shell "su -c 'mkdir -p $GILLA_MENU_DIR'"
+    for f in "$MENU_ASSETS"/*; do
+        fname=$(basename "$f")
+        adb push "$f" "$QUEST_TMP/jl_$fname"
+        adb shell "su -c 'cp $QUEST_TMP/jl_$fname $GILLA_MENU_DIR/$fname'"
+        adb shell "rm $QUEST_TMP/jl_$fname" 2>/dev/null
+    done
+    # Fix ownership to match Gilla's UID
+    GILLA_UID=$(adb shell "su -c 'stat -c %u /data/user/0/$PACKAGE'" 2>/dev/null | tr -d '\r\n')
+    GILLA_GID=$(adb shell "su -c 'stat -c %g /data/user/0/$PACKAGE'" 2>/dev/null | tr -d '\r\n')
+    if [ -n "$GILLA_UID" ] && [ -n "$GILLA_GID" ]; then
+        adb shell "su -c 'chown -R $GILLA_UID:$GILLA_GID $GILLA_MENU_DIR'" 2>/dev/null
+    fi
+    adb shell "su -c 'chmod 755 $GILLA_MENU_DIR $GILLA_MENU_DIR/*.so'" 2>/dev/null
+    adb shell "su -c 'chmod 644 $GILLA_MENU_DIR/*.pcm'" 2>/dev/null
+    echo "  Native menu deployed."
+fi
 echo -e "${GREEN}Files pushed.${NC}"
 
 # Phase 1: appsafety bypass
-echo -e "\n${YELLOW}[6/7] Phase 1: Appsafety bypass...${NC}"
+echo -e "\n${YELLOW}[6/8] Phase 1: Appsafety bypass...${NC}"
 APS_PID=$(adb shell "pidof $APPSAFETY_PKG" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
 if [ -n "$APS_PID" ]; then
     echo "  appsafety PID: $APS_PID"
@@ -140,7 +163,7 @@ else
 fi
 
 # Phase 2: Kill Gilla, then SPAWN-inject (root_hide runs before app code)
-echo -e "\n${YELLOW}[7/7] Phase 2: Spawn-injecting Gilla...${NC}"
+echo -e "\n${YELLOW}[7/8] Phase 2: Spawn-injecting Gilla...${NC}"
 adb shell "am force-stop $PACKAGE" 2>/dev/null
 sleep 1
 
@@ -169,13 +192,9 @@ echo -e "  Gilla:      PID ${GILLA_PID:-starting}"
 echo -e "  Appsafety:  ${APS_PID:-not running}"
 echo -e ""
 echo -e "  Features:"
-echo -e "    ${CYAN}Root hidden (spawn-injected before app code)${NC}"
-echo -e "    ${CYAN}All fur colors unlocked (server-sided)${NC}"
+echo -e "    ${CYAN}TruffleLoader mod menu${NC}"
 echo -e "    ${CYAN}Staff/Mod/Owner/Dev tags (server-sided)${NC}"
 echo -e "    ${CYAN}VIP title + server panel${NC}"
-echo -e "    ${CYAN}Server-sided item dupe${NC}"
-echo -e "    ${CYAN}Infinite bolts + free shop${NC}"
-echo -e "    ${CYAN}TruffleLoader mod menu${NC}"
 echo -e ""
 echo -e "  ${CYAN}Press Ctrl+C to stop.${NC}"
 echo -e "${GREEN}================================================${NC}"
