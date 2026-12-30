@@ -24,7 +24,7 @@ echo -e "${CYAN}  Null Meridian Interactive${NC}"
 echo -e "${CYAN}================================================${NC}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-ASSETS_DIR="$SCRIPT_DIR/../jollys-loader/assets"
+ASSETS_DIR="$SCRIPT_DIR/assets"
 
 APPSAFETY_JS=""
 ROOT_HIDE_JS=""
@@ -34,15 +34,18 @@ FRIDA_FILE=""
 echo "  Script dir: $SCRIPT_DIR"
 echo "  Assets dir: $ASSETS_DIR"
 
-for dir in "$ASSETS_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR/../jollys-loader/assets" "$HOME/OrionRemake/Mods/jollys-loader/assets" "$HOME/orionremake/Mods/jollys-loader/assets"; do
+# Search in assets subdir first, then script dir, then fallback locations
+for dir in "$ASSETS_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR/../jollys-loader/assets" "$HOME/OrionRemake/Mods/jollys-loader/assets" "$HOME/orionremake/Mods/jollys-loader/assets" "$HOME"; do
     [ -f "$dir/appsafety.js" ] && [ -z "$APPSAFETY_JS" ] && APPSAFETY_JS="$dir/appsafety.js"
     [ -f "$dir/root_hide.js" ] && [ -z "$ROOT_HIDE_JS" ] && ROOT_HIDE_JS="$dir/root_hide.js"
     [ -f "$dir/frida-inject" ] && [ -z "$FRIDA_FILE" ] && FRIDA_FILE="$dir/frida-inject"
 done
 
+# od_mods.js: check script dir and assets subdir
 [ -f "$SCRIPT_DIR/od_mods.js" ] && MODS_JS="$SCRIPT_DIR/od_mods.js"
+[ -z "$MODS_JS" ] && [ -f "$ASSETS_DIR/od_mods.js" ] && MODS_JS="$ASSETS_DIR/od_mods.js"
 
-for dir in "$SCRIPT_DIR/../gilla-root-bypass" "$HOME/OrionRemake/Mods/gilla-root-bypass" "$HOME/orionremake/Mods/gilla-root-bypass" "$HOME"; do
+for dir in "$SCRIPT_DIR/../gilla-root-bypass" "$HOME/OrionRemake/Mods/gilla-root-bypass" "$HOME/orionremake/Mods/gilla-root-bypass" "$HOME/Downloads"; do
     [ -f "$dir/frida-inject" ] && [ -z "$FRIDA_FILE" ] && FRIDA_FILE="$dir/frida-inject"
 done
 
