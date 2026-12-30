@@ -1,9 +1,9 @@
 /*
- * Null Point - Root Mod Hooks (v23)
+ * Null Point - Root Mod Hooks (v24)
  * Null Meridian Interactive
  *
  * Anti-cheat stripped. 120 body damage.
- * ESP: enemies glow/flash constantly.
+ * ESP: layer trick + method scan diagnostic.
  * Zero spread/recoil for laser aim.
  */
 
@@ -30,6 +30,9 @@ function initApi() {
         'il2cpp_class_get_name',
         'il2cpp_class_get_namespace',
         'il2cpp_class_get_method_from_name',
+        'il2cpp_class_get_methods',
+        'il2cpp_method_get_name',
+        'il2cpp_method_get_param_count',
         'il2cpp_init',
     ];
     var sigs = {
@@ -42,6 +45,9 @@ function initApi() {
         il2cpp_class_get_name:             ['pointer', ['pointer']],
         il2cpp_class_get_namespace:        ['pointer', ['pointer']],
         il2cpp_class_get_method_from_name: ['pointer', ['pointer', 'pointer', 'int']],
+        il2cpp_class_get_methods:          ['pointer', ['pointer', 'pointer']],
+        il2cpp_method_get_name:            ['pointer', ['pointer']],
+        il2cpp_method_get_param_count:     ['uint32',  ['pointer']],
         il2cpp_init:                       ['pointer', ['pointer']],
     };
     var ok = 0;
@@ -57,7 +63,7 @@ function initApi() {
             ok++;
         }
     }
-    log('resolved ' + ok + '/10 API');
+    log('resolved ' + ok + '/13 API');
     return ok;
 }
 
@@ -132,8 +138,28 @@ function safe(p) {
 
 var matchRef = null;
 var espFns = {};
+var espLog1 = false;
 
-function setupEsp(Match, PlayerRig) {
+function scanMethods(klass, label) {
+    if (!api.il2cpp_class_get_methods) return;
+    try {
+        var iter = Memory.alloc(8);
+        iter.writePointer(ptr(0));
+        var out = [];
+        var m;
+        while (!(m = api.il2cpp_class_get_methods(klass, iter)).isNull()) {
+            var n = rs(api.il2cpp_method_get_name(m));
+            var pc = api.il2cpp_method_get_param_count(m);
+            out.push(n + '(' + pc + ')');
+        }
+        log('  [SCAN] ' + label + ': ' + out.join(', '));
+    } catch(e) { log('  [SCAN] ' + label + ' err: ' + e.message); }
+}
+
+function setupEsp(Match, PlayerRig, img) {
+    scanMethods(PlayerRig, 'PlayerRig');
+    scanMethods(Match, 'Match');
+
     var getFoesImpl = getImpl(Match, 'get_foes', 0);
     var getFoesMI = api.il2cpp_class_get_method_from_name(
         Match, Memory.allocUtf8String('get_foes'), 0);
@@ -147,28 +173,57 @@ function setupEsp(Match, PlayerRig) {
         return;
     }
 
-    var dazzleImpl = getImpl(PlayerRig, 'Dazzle', 1);
-    var dazzleMI = api.il2cpp_class_get_method_from_name(
-        PlayerRig, Memory.allocUtf8String('Dazzle'), 1);
-
-    if (dazzleImpl && dazzleMI && !dazzleMI.isNull()) {
-        espFns.dazzle = new NativeFunction(dazzleImpl, 'void', ['pointer', 'float', 'pointer']);
-        espFns.dazzleMI = dazzleMI;
-        log('  ESP: Dazzle OK');
+    // try get_gameObject (inherited from Component) for layer trick
+    var getGOImpl = getImpl(PlayerRig, 'get_gameObject', 0);
+    var getGOMI = api.il2cpp_class_get_method_from_name(
+        PlayerRig, Memory.allocUtf8String('get_gameObject'), 0);
+    if (getGOImpl && getGOMI && !getGOMI.isNull()) {
+        espFns.getGO = new NativeFunction(getGOImpl, 'pointer', ['pointer', 'pointer']);
+        espFns.getGOMI = getGOMI;
+        log('  ESP: get_gameObject OK');
     }
 
-    var getAlliesImpl = getImpl(Match, 'get_allies', 0);
-    var getAlliesMI = api.il2cpp_class_get_method_from_name(
-        Match, Memory.allocUtf8String('get_allies'), 0);
+    // try set_layer on GameObject class (search all assemblies)
+    var GOCls = null;
+    try {
+        var dom = api.il2cpp_domain_get();
+        var sp = Memory.alloc(8);
+        var asms = api.il2cpp_domain_get_assemblies(dom, sp);
+        var ac = sp.readU32();
+        for (var i = 0; i < ac && !GOCls; i++) {
+            var a = asms.add(i * Process.pointerSize).readPointer();
+            if (!a || a.isNull()) continue;
+            var im = api.il2cpp_assembly_get_image(a);
+            if (!im || im.isNull()) continue;
+            var cc = api.il2cpp_image_get_class_count(im);
+            for (var j = 0; j < cc; j++) {
+                var k = api.il2cpp_image_get_class(im, j);
+                if (k.isNull()) continue;
+                if (rs(api.il2cpp_class_get_name(k)) === 'GameObject' &&
+                    rs(api.il2cpp_class_get_namespace(k)) === 'UnityEngine') {
+                    GOCls = k;
+                    break;
+                }
+            }
+        }
+    } catch(e) {}
 
-    if (getAlliesImpl && getAlliesMI && !getAlliesMI.isNull()) {
-        espFns.getAllies = new NativeFunction(getAlliesImpl, 'pointer', ['pointer', 'pointer']);
-        espFns.getAlliesMI = getAlliesMI;
-        log('  ESP: get_allies OK');
+    if (GOCls) {
+        var setLayerImpl = getImpl(GOCls, 'set_layer', 1);
+        var setLayerMI = api.il2cpp_class_get_method_from_name(
+            GOCls, Memory.allocUtf8String('set_layer'), 1);
+        if (setLayerImpl && setLayerMI && !setLayerMI.isNull()) {
+            espFns.setLayer = new NativeFunction(setLayerImpl, 'void', ['pointer', 'int', 'pointer']);
+            espFns.setLayerMI = setLayerMI;
+            log('  ESP: set_layer OK');
+        }
+        scanMethods(GOCls, 'GameObject');
+    } else {
+        log('  ESP: GameObject class not found');
     }
 
-    setInterval(espTick, 600);
-    log('  ESP: timer ON (600ms)');
+    setInterval(espTick, 800);
+    log('  ESP: timer ON (800ms)');
 }
 
 function readList(obj) {
@@ -198,19 +253,38 @@ function readList(obj) {
 }
 
 function espTick() {
-    if (!matchRef || !espFns.getFoes) return;
+    if (!matchRef) {
+        if (!espLog1) { log('ESP: waiting for matchRef...'); espLog1 = true; }
+        return;
+    }
+    if (!espFns.getFoes) return;
     try {
         var foes = espFns.getFoes(matchRef, espFns.getFoesMI);
         var enemies = readList(foes);
 
+        if (enemies.length > 0 && !espFns.loggedCount) {
+            log('ESP: ' + enemies.length + ' enemies found');
+            espFns.loggedCount = true;
+        }
+
         for (var i = 0; i < enemies.length; i++) {
             try {
-                if (espFns.dazzle) {
-                    espFns.dazzle(enemies[i], 0.8, espFns.dazzleMI);
+                // try setting enemy layer to make them render differently
+                if (espFns.getGO && espFns.setLayer) {
+                    var go = espFns.getGO(enemies[i], espFns.getGOMI);
+                    if (safe(go)) {
+                        // layer 10 often used for highlighted/always-visible
+                        espFns.setLayer(go, 10, espFns.setLayerMI);
+                    }
                 }
             } catch(e) {}
         }
-    } catch(e) {}
+    } catch(e) {
+        if (!espFns.loggedErr) {
+            log('ESP tick err: ' + e.message);
+            espFns.loggedErr = true;
+        }
+    }
 }
 
 // ============================================================
@@ -387,9 +461,9 @@ function go() {
 
     log('=== ' + hooks + ' hooks ===');
 
-    // --- ESP: enemy glow ---
+    // --- ESP: enemy visibility ---
     if (Match && PlayerRig) {
-        try { setupEsp(Match, PlayerRig); } catch(e) { log('  ESP setup err: ' + e.message); }
+        try { setupEsp(Match, PlayerRig, img); } catch(e) { log('  ESP setup err: ' + e.message); }
     }
 }
 
