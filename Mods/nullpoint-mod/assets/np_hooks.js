@@ -172,20 +172,27 @@ function go() {
                         try {
                             var w = args[0];
                             if (!safe(w)) return;
-                            w.add(0x38).writeS32(999);
-                            w.add(0x3c).writeFloat(0.0);
-                            w.add(0x50).writeFloat(0.0);
-                            w.add(0x54).writeFloat(0.0);
-                            w.add(0x58).writeFloat(0.0);
+                            this.w = w;
+                            this.savedAmmo = w.add(0x38).readS32();
+                            w.add(0x3c).writeFloat(0.0);  // reloadLeft
+                            w.add(0x50).writeFloat(0.0);  // kickBack
+                            w.add(0x54).writeFloat(0.0);  // kickUp
+                            w.add(0x58).writeFloat(0.0);  // kickSide
                             var def = w.add(0x20).readPointer();
                             if (safe(def)) {
                                 def.add(0x28).writeFloat(135.0);  // damage
                                 def.add(0x30).writeFloat(0.0);    // spread=0
                                 def.add(0x38).writeFloat(200.0);  // range
-                                def.add(0x3c).writeFloat(5.0);    // headMult (blatant)
+                                def.add(0x3c).writeFloat(1.5);    // headMult (subtle)
                                 def.add(0x40).writeFloat(0.0);    // kick
                                 def.add(0x44).writeFloat(0.0);    // recoil
                             }
+                        } catch(e) {}
+                    },
+                    onLeave: function() {
+                        try {
+                            if (this.w && safe(this.w))
+                                this.w.add(0x38).writeS32(this.savedAmmo);
                         } catch(e) {}
                     }
                 });
