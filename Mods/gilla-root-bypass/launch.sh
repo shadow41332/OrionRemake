@@ -118,12 +118,13 @@ if [ -z "$GILLA_PATH" ]; then
 fi
 echo -e "${GREEN}Gilla found.${NC}"
 
-# Push files (to /data/local/tmp which adb shell can write to)
+# Push files (rename frida-inject to hide from detection)
 echo -e "\n${YELLOW}[5/7] Pushing files to Quest...${NC}"
-adb push "$FRIDA_FILE" "$QUEST_TMP/$FRIDA_BIN"
+QUEST_BIN="jl_rt"
+adb push "$FRIDA_FILE" "$QUEST_TMP/$QUEST_BIN"
 adb push "$APPSAFETY_JS" "$QUEST_TMP/jl_appsafety.js"
 adb push "$BUNDLE_FILE" "$QUEST_TMP/jl_bundle.js"
-adb shell "chmod 755 $QUEST_TMP/$FRIDA_BIN"
+adb shell "chmod 755 $QUEST_TMP/$QUEST_BIN"
 echo -e "${GREEN}Files pushed.${NC}"
 
 # Phase 1: appsafety bypass
@@ -131,7 +132,7 @@ echo -e "\n${YELLOW}[6/7] Phase 1: Appsafety bypass...${NC}"
 APS_PID=$(adb shell "pidof $APPSAFETY_PKG" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
 if [ -n "$APS_PID" ]; then
     echo "  appsafety PID: $APS_PID"
-    adb shell "su -c '$QUEST_TMP/$FRIDA_BIN -p $APS_PID -s $QUEST_TMP/jl_appsafety.js -R v8 -e'" 2>&1 | tail -5
+    adb shell "su -c '$QUEST_TMP/$QUEST_BIN -p $APS_PID -s $QUEST_TMP/jl_appsafety.js -R v8 -e'" 2>&1 | tail -5
     echo -e "${GREEN}  Appsafety bypass done.${NC}"
     sleep 1
 else
@@ -154,7 +155,7 @@ echo ""
 # Spawn mode: -f starts the process and injects before any app code runs
 # This is critical: root_hide.js in the bundle runs before Gilla's
 # own root detection ("this headset is rooted") can fire
-adb shell "su -c '$QUEST_TMP/$FRIDA_BIN -f $PACKAGE -s $QUEST_TMP/jl_bundle.js -R v8'" &
+adb shell "su -c '$QUEST_TMP/$QUEST_BIN -f $PACKAGE -s $QUEST_TMP/jl_bundle.js -R v8'" &
 INJECT_PID=$!
 
 sleep 2

@@ -61,6 +61,45 @@ Il2Cpp.perform(function() {
     }
 
     // =====================================================================
+    // 0. ANTI-DETECT BYPASS (GillaIntegrity + ShiftAuth)
+    // =====================================================================
+    // TruffleLoader was supposed to hook these but its IL2CPP init fails
+    // on older Frida versions. We hook ALL methods on detection classes
+    // to return 0/false, disabling Frida/root/tamper detection at IL2CPP level.
+
+    var detectHooks = 0;
+
+    function disableAllMethods(cls, name) {
+        if (!cls) return;
+        var count = 0;
+        try {
+            cls.methods.forEach(function(m) {
+                try {
+                    if (m.name === '.ctor' || m.name === '.cctor') return;
+                    if (m.parameterCount > 4) return;
+                    m.implementation = function() { return false; };
+                    count++;
+                } catch (e) {
+                    try { m.implementation = function() {}; count++; } catch (e2) {}
+                }
+            });
+        } catch (e) {}
+        if (count > 0) {
+            detectHooks += count;
+            console.log('[jollys-addon] ' + name + ' disabled (' + count + ' methods)');
+        }
+    }
+
+    disableAllMethods(tryClass("GillaIntegrity"), "GillaIntegrity");
+    disableAllMethods(tryClass("GillaIntegrityWatch"), "GillaIntegrityWatch");
+    disableAllMethods(tryClass("ShiftAuth"), "ShiftAuth");
+    disableAllMethods(tryClass("GillaCodeCheck"), "GillaCodeCheck");
+    disableAllMethods(tryClass("GillaCodeAnswer"), "GillaCodeAnswer");
+    disableAllMethods(tryClass("GillaReviewBoard"), "GillaReviewBoard");
+
+    console.log('[jollys-addon] anti-detect hooks: ' + detectHooks);
+
+    // =====================================================================
     // 1. SERVER-SIDED FUR COLOR (force any color code over the network)
     // =====================================================================
     // GillaComputer manages color selection. The network state is synced

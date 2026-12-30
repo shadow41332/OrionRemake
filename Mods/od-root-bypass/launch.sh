@@ -1,21 +1,18 @@
 #!/bin/bash
 # ============================================================
-# OD Root Bypass Launcher
+# OD Online Mod Launcher
 # Null Meridian Interactive
 #
-# Runs on your Chromebook/PC. Pushes frida-inject + script
-# to Quest, starts OD, injects the bypass.
-#
-# Requirements:
-#   - Quest connected via USB with adb
-#   - Quest is ROOTED (adb root works)
-#   - OD installed (com.AnotherAxiom.A2)
+# Two-phase injection (same architecture as Gilla launcher):
+#   Phase 1: Inject appsafety.js into com.oculus.appsafety
+#            (hides root from Meta so Quest stays online)
+#   Phase 2: Spawn-inject OD with root_hide + mod bundle
+#            (root_hide runs before app code via -f flag)
 # ============================================================
 
 PACKAGE="com.AnotherAxiom.A2"
-SCRIPT_NAME="od_bypass.js"
-FRIDA_BIN="frida-inject"
-QUEST_DIR="/data/local/tmp/nm"
+APPSAFETY_PKG="com.oculus.appsafety"
+QUEST_TMP="/data/local/tmp"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -24,109 +21,148 @@ CYAN='\033[0;36m'
 NC='\033[0m'
 
 echo -e "${CYAN}================================================${NC}"
-echo -e "${CYAN}  OD Root Bypass Launcher${NC}"
+echo -e "${CYAN}  OD Online Mod Launcher${NC}"
 echo -e "${CYAN}  Null Meridian Interactive${NC}"
 echo -e "${CYAN}================================================${NC}"
 
-# Check adb connection
-echo -e "\n${YELLOW}[1/6] Checking ADB connection...${NC}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ASSETS_DIR="$SCRIPT_DIR/../jollys-loader/assets"
+
+# Locate required files
+APPSAFETY_JS=""
+ROOT_HIDE_JS=""
+OD_MOD_JS=""
+FRIDA_FILE=""
+
+for dir in "$ASSETS_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR/../jollys-loader/assets"; do
+    [ -f "$dir/appsafety.js" ] && APPSAFETY_JS="$dir/appsafety.js"
+    [ -f "$dir/root_hide.js" ] && ROOT_HIDE_JS="$dir/root_hide.js"
+    [ -f "$dir/frida-inject" ] && FRIDA_FILE="$dir/frida-inject"
+done
+
+[ -f "$SCRIPT_DIR/od_online.js" ] && OD_MOD_JS="$SCRIPT_DIR/od_online.js"
+[ -z "$OD_MOD_JS" ] && [ -f "$SCRIPT_DIR/od_bypass.js" ] && OD_MOD_JS="$SCRIPT_DIR/od_bypass.js"
+
+for dir in "$SCRIPT_DIR/../gilla-root-bypass" "$HOME"; do
+    [ -f "$dir/frida-inject" ] && [ -z "$FRIDA_FILE" ] && FRIDA_FILE="$dir/frida-inject"
+done
+
+MISSING=""
+[ -z "$APPSAFETY_JS" ] && MISSING="$MISSING appsafety.js"
+[ -z "$OD_MOD_JS" ] && MISSING="$MISSING od_online.js"
+[ -z "$FRIDA_FILE" ] && MISSING="$MISSING frida-inject"
+
+if [ -n "$MISSING" ]; then
+    echo -e "${RED}Missing files:$MISSING${NC}"
+    exit 1
+fi
+
+echo -e "${GREEN}Files found.${NC}"
+
+# Build the mod bundle
+echo -e "\n${YELLOW}[1/7] Building OD mod bundle...${NC}"
+BUNDLE_FILE="/tmp/od_bundle.js"
+
+: > "$BUNDLE_FILE"
+
+# Root hide must be FIRST
+if [ -n "$ROOT_HIDE_JS" ]; then
+    cat "$ROOT_HIDE_JS" >> "$BUNDLE_FILE"
+    printf '\n' >> "$BUNDLE_FILE"
+    echo "  + root_hide.js"
+fi
+
+# OD mod script
+cat "$OD_MOD_JS" >> "$BUNDLE_FILE"
+echo "  + $(basename "$OD_MOD_JS")"
+
+BUNDLE_SIZE=$(wc -c < "$BUNDLE_FILE" | tr -d ' ')
+echo -e "${GREEN}Bundle: ${BUNDLE_SIZE} bytes${NC}"
+
+# Check adb
+echo -e "\n${YELLOW}[2/7] Checking ADB connection...${NC}"
 if ! adb devices | grep -q "device$"; then
-    echo -e "${RED}No Quest detected. Connect via USB and enable ADB.${NC}"
+    echo -e "${RED}No Quest detected.${NC}"
     exit 1
 fi
 echo -e "${GREEN}Quest connected.${NC}"
 
 # Check root
-echo -e "\n${YELLOW}[2/6] Checking root access...${NC}"
+echo -e "\n${YELLOW}[3/7] Checking root access...${NC}"
 ROOT_CHECK=$(adb shell "su -c 'id'" 2>/dev/null)
 if echo "$ROOT_CHECK" | grep -q "uid=0"; then
     echo -e "${GREEN}Root access confirmed.${NC}"
-    SU_PREFIX="su -c"
 else
-    echo -e "${RED}Root access failed. Is your Quest rooted?${NC}"
-    echo -e "Output: $ROOT_CHECK"
+    echo -e "${RED}Root access failed.${NC}"
     exit 1
 fi
 
 # Check OD installed
-echo -e "\n${YELLOW}[3/6] Checking Orion Drift installation...${NC}"
+echo -e "\n${YELLOW}[4/7] Checking Orion Drift...${NC}"
 OD_PATH=$(adb shell "pm path $PACKAGE" 2>/dev/null)
 if [ -z "$OD_PATH" ]; then
-    echo -e "${RED}Orion Drift not installed ($PACKAGE)${NC}"
+    echo -e "${RED}Orion Drift not installed.${NC}"
     exit 1
 fi
-echo -e "${GREEN}OD found: $OD_PATH${NC}"
+echo -e "${GREEN}OD found.${NC}"
 
-# Push files to Quest
-echo -e "\n${YELLOW}[4/6] Pushing files to Quest...${NC}"
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-
-# Find the script and binary (check multiple locations)
-SCRIPT_FILE=""
-FRIDA_FILE=""
-
-for dir in "$SCRIPT_DIR" "$SCRIPT_DIR/../jollys-loader/assets" "$SCRIPT_DIR/.."; do
-    [ -f "$dir/$SCRIPT_NAME" ] && SCRIPT_FILE="$dir/$SCRIPT_NAME"
-    [ -f "$dir/$FRIDA_BIN" ] && FRIDA_FILE="$dir/$FRIDA_BIN"
-done
-
-if [ -z "$SCRIPT_FILE" ]; then
-    echo -e "${RED}Cannot find $SCRIPT_NAME${NC}"
-    exit 1
-fi
-if [ -z "$FRIDA_FILE" ]; then
-    echo -e "${RED}Cannot find $FRIDA_BIN${NC}"
-    exit 1
-fi
-
-echo "  Script: $SCRIPT_FILE"
-echo "  Binary: $FRIDA_FILE"
-
-adb shell "mkdir -p $QUEST_DIR" 2>/dev/null
-adb push "$SCRIPT_FILE" "$QUEST_DIR/$SCRIPT_NAME"
-adb push "$FRIDA_FILE" "$QUEST_DIR/$FRIDA_BIN"
-adb shell "chmod 755 $QUEST_DIR/$FRIDA_BIN"
-
+# Push files (rename frida binary to hide from detection)
+echo -e "\n${YELLOW}[5/7] Pushing files to Quest...${NC}"
+QUEST_BIN="jl_rt"
+adb push "$FRIDA_FILE" "$QUEST_TMP/$QUEST_BIN"
+adb push "$APPSAFETY_JS" "$QUEST_TMP/jl_appsafety.js"
+adb push "$BUNDLE_FILE" "$QUEST_TMP/od_bundle.js"
+adb shell "chmod 755 $QUEST_TMP/$QUEST_BIN"
 echo -e "${GREEN}Files pushed.${NC}"
 
-# Kill existing OD if running
-echo -e "\n${YELLOW}[5/6] Starting Orion Drift...${NC}"
+# Phase 1: appsafety bypass (hide root from Meta -> Quest stays online)
+echo -e "\n${YELLOW}[6/7] Phase 1: Appsafety bypass...${NC}"
+APS_PID=$(adb shell "pidof $APPSAFETY_PKG" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
+if [ -n "$APS_PID" ]; then
+    echo "  appsafety PID: $APS_PID"
+    adb shell "su -c '$QUEST_TMP/$QUEST_BIN -p $APS_PID -s $QUEST_TMP/jl_appsafety.js -R v8 -e'" 2>&1 | tail -5
+    echo -e "${GREEN}  Appsafety bypass done.${NC}"
+    sleep 1
+else
+    echo -e "${YELLOW}  appsafety not running (skipping)${NC}"
+fi
+
+# Phase 2: Kill OD, then SPAWN-inject
+echo -e "\n${YELLOW}[7/7] Phase 2: Spawn-injecting OD...${NC}"
 adb shell "am force-stop $PACKAGE" 2>/dev/null
 sleep 1
 
-# Start OD
-adb shell "am start -n $PACKAGE/com.epicgames.unreal.GameActivity"
-echo "Waiting for OD to start..."
-sleep 4
+# Kill any leftover injection processes
+adb shell "su -c 'pkill -f jl_rt'" 2>/dev/null
+sleep 0.5
 
-# Get PID
-OD_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n')
-if [ -z "$OD_PID" ]; then
-    echo -e "${RED}OD process not found. It may have crashed on start.${NC}"
-    echo "Trying again with longer wait..."
-    sleep 3
-    OD_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n')
-    if [ -z "$OD_PID" ]; then
-        echo -e "${RED}OD still not running. Check if the APK is installed correctly.${NC}"
-        exit 1
-    fi
-fi
-echo -e "${GREEN}OD running (PID: $OD_PID)${NC}"
+echo "  Using spawn mode (-f) so root hiding runs first..."
+echo "  OD will start with mods active while online."
+echo ""
 
-# Inject
-echo -e "\n${YELLOW}[6/6] Injecting bypass...${NC}"
-echo "Running frida-inject as root..."
-adb shell "$SU_PREFIX '$QUEST_DIR/$FRIDA_BIN -p $OD_PID -s $QUEST_DIR/$SCRIPT_NAME'" &
+adb shell "su -c '$QUEST_TMP/$QUEST_BIN -f $PACKAGE -s $QUEST_TMP/od_bundle.js -R v8'" &
 INJECT_PID=$!
 
+sleep 3
+
+OD_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
+
 echo -e "\n${GREEN}================================================${NC}"
-echo -e "${GREEN}  INJECTED${NC}"
+echo -e "${GREEN}  OD INJECTED (online mode)${NC}"
 echo -e "${GREEN}================================================${NC}"
-echo -e "  Process: $PACKAGE (PID $OD_PID)"
-echo -e "  Script:  od_bypass.js v3.0"
+echo -e "  OD:         PID ${OD_PID:-starting}"
+echo -e "  Appsafety:  ${APS_PID:-not running}"
+echo -e ""
+echo -e "  Features:"
+echo -e "    ${CYAN}Root hidden (spawn-injected before app code)${NC}"
+echo -e "    ${CYAN}Frida hidden (native maps/file/thread hiding)${NC}"
+echo -e "    ${CYAN}Attestation blocked${NC}"
+echo -e "    ${CYAN}All cosmetics unlocked${NC}"
+echo -e "    ${CYAN}Admin role + God Mic + Dev Cam${NC}"
+echo -e "    ${CYAN}Infinite Driftium, free shop${NC}"
+echo -e "    ${CYAN}Infinite boost${NC}"
 echo -e ""
 echo -e "  ${CYAN}Press Ctrl+C to stop.${NC}"
 echo -e "${GREEN}================================================${NC}"
 
-# Keep running until user stops
 wait $INJECT_PID 2>/dev/null
