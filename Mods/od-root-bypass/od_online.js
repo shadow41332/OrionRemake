@@ -2,7 +2,7 @@
 (function () {
   var TAG = '[od]';
   var ST = Date.now();
-  console.log(TAG + ' v8.0 - minimal bypass + mods');
+  console.log(TAG + ' v8.1 - exit fix');
 
   var state = { ovrHooked: false, initCalls: 0, entCalls: 0, finishBlocked: 0, abortCalls: 0, fakesOut: 0 };
   var qbt = Date.now();
@@ -42,16 +42,14 @@
     }
   } catch (e) {}
 
-  // ---- ABORT (no-freeze) ----
+  // ---- ABORT (return, don't sleep) ----
   try {
     var ab = Module.findExportByName(null, 'abort');
     if (ab) {
       Interceptor.replace(ab, new NativeCallback(function () {
         state.abortCalls++;
-        console.log(TAG + ' ABORT #' + state.abortCalls + ' tid=' + Process.getCurrentThreadId());
-        if ((Date.now() - qbt) < QW) { while (true) { Thread.sleep(60); } }
-        var ex = Module.findExportByName(null, '_exit');
-        if (ex) new NativeFunction(ex, 'void', ['int'])(1);
+        console.log(TAG + ' BLOCKED abort #' + state.abortCalls);
+        // just return, don't sleep (sleep causes ANR)
       }, 'void', []));
     }
   } catch (e) {}
@@ -197,9 +195,27 @@
     if (sv) Interceptor.attach(sv, { onEnter: function (a) { a[1] = ptr(0); } });
   } catch (e) {}
 
-  // ---- EXIT BLOCKERS ----
-  try { var ex = Module.findExportByName(null, 'exit'); if (ex) Interceptor.attach(ex, { onEnter: function (a) { if (Date.now() - qbt < QW) a[0] = ptr(0); } }); } catch (e) {}
-  try { var ex2 = Module.findExportByName(null, '_exit'); if (ex2) Interceptor.attach(ex2, { onEnter: function (a) { if (Date.now() - qbt < QW) a[0] = ptr(0); } }); } catch (e) {}
+  // ---- EXIT BLOCKERS (must use replace, not attach!) ----
+  try {
+    var exAddr = Module.findExportByName(null, 'exit');
+    if (exAddr) {
+      var origExit = new NativeFunction(exAddr, 'void', ['int']);
+      Interceptor.replace(exAddr, new NativeCallback(function (code) {
+        if (Date.now() - qbt < QW) { console.log(TAG + ' BLOCKED exit(' + code + ')'); return; }
+        origExit(code);
+      }, 'void', ['int']));
+    }
+  } catch (e) {}
+  try {
+    var ex2Addr = Module.findExportByName(null, '_exit');
+    if (ex2Addr) {
+      var origExit2 = new NativeFunction(ex2Addr, 'void', ['int']);
+      Interceptor.replace(ex2Addr, new NativeCallback(function (code) {
+        if (Date.now() - qbt < QW) { console.log(TAG + ' BLOCKED _exit(' + code + ')'); return; }
+        origExit2(code);
+      }, 'void', ['int']));
+    }
+  } catch (e) {}
 
   // ---- JAVA MODS ----
   if (typeof Java !== 'undefined' && Java.available) {
@@ -265,5 +281,5 @@
     console.log(TAG + ' init:' + state.initCalls + ' ent:' + state.entCalls + ' fakes:' + state.fakesOut + ' finish:' + state.finishBlocked + ' abort:' + state.abortCalls);
   }, 30000);
 
-  console.log(TAG + ' v8.0 ready');
+  console.log(TAG + ' v8.1 ready');
 })();
