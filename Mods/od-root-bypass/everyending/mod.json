@@ -1,0 +1,8 @@
+{
+  "name": "Every Ending",
+  "creator": "Boosterfrank",
+  "version": "v1.6.2",
+  "summary": "Hand menu: movement, colour, aim teleport, grapple, inspector, platforms and goal explosions",
+  "description": "Click the left stick to open a menu above your left hand; point with the right hand, press with the grip or trigger. Move, World, Players, Colour, Fun, Tools, Inspect, Extra, Menu and goalfx tabs. Replaces BP_VRPawn, so disable other pawn mods.",
+  "tags": ["menu", "movement", "teleport", "colour", "fun", "driftball"]
+}
