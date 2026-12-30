@@ -1,356 +1,357 @@
 /*
- * Null Point - Root Mod Hooks
+ * Null Point - Root Mod Hooks (v2 - Direct IL2CPP API)
  * Null Meridian Interactive
  *
- * Inf ammo, subtle head aimbot (team-aware), all skins
- * Uses frida-il2cpp-bridge via TruffleLoader's IL2CPP runtime
- * or standalone Il2Cpp.perform if available.
+ * Uses il2cpp C API directly from libil2cpp.so exports.
+ * No frida-il2cpp-bridge dependency.
  */
 
 'use strict';
 
 (function() {
 
-var MOD_TAG = '[np]';
+var TAG = '[np]';
 var hookCount = 0;
 
-function log(msg) { console.log(MOD_TAG + ' ' + msg); }
+function log(msg) { console.log(TAG + ' ' + msg); }
+function logErr(msg) { console.log(TAG + ' ERROR: ' + msg); }
 
-function waitForIl2Cpp(cb) {
+function waitForModule(name, cb) {
     var attempts = 0;
+    var maxAttempts = 300;
     var timer = setInterval(function() {
         attempts++;
-        if (typeof Il2Cpp !== 'undefined' && Il2Cpp.perform) {
+        var mod = Process.findModuleByName(name);
+        if (mod) {
             clearInterval(timer);
-            cb();
-        } else if (attempts >= 400) {
+            log(name + ' found at ' + mod.base + ' (' + mod.size + ' bytes)');
+            cb(mod);
+        } else if (attempts >= maxAttempts) {
             clearInterval(timer);
-            log('Il2Cpp not available, trying direct hooks');
-            tryDirectHooks();
+            logErr(name + ' not found after ' + maxAttempts + ' attempts');
         }
     }, 200);
 }
 
-function tryMethod(cls, name, argc) {
-    try { return cls.method(name, argc); } catch(e) { return null; }
-}
+function resolveApi(mod) {
+    var api = {};
+    var funcs = {
+        'il2cpp_domain_get': ['pointer', []],
+        'il2cpp_domain_get_assemblies': ['pointer', ['pointer', 'pointer']],
+        'il2cpp_assembly_get_image': ['pointer', ['pointer']],
+        'il2cpp_image_get_name': ['pointer', ['pointer']],
+        'il2cpp_image_get_class_count': ['uint32', ['pointer']],
+        'il2cpp_image_get_class': ['pointer', ['pointer', 'uint32']],
+        'il2cpp_class_get_name': ['pointer', ['pointer']],
+        'il2cpp_class_get_namespace': ['pointer', ['pointer']],
+        'il2cpp_class_get_methods': ['pointer', ['pointer', 'pointer']],
+        'il2cpp_class_get_method_from_name': ['pointer', ['pointer', 'pointer', 'int']],
+        'il2cpp_method_get_name': ['pointer', ['pointer']],
+        'il2cpp_method_get_param_count': ['uint32', ['pointer']],
+        'il2cpp_class_get_fields': ['pointer', ['pointer', 'pointer']],
+        'il2cpp_field_get_name': ['pointer', ['pointer']],
+        'il2cpp_field_get_offset': ['int32', ['pointer']],
+    };
 
-function tryProp(cls, name) {
-    try { return cls.method('get_' + name, 0); } catch(e) { return null; }
-}
-
-function hookReturn(cls, name, argc, val, label) {
-    var m = tryMethod(cls, name, argc);
-    if (m) {
-        m.implementation = function() { return val; };
-        hookCount++;
-        if (label) log('  ' + label);
-        return true;
+    var resolved = 0;
+    var missing = [];
+    for (var name in funcs) {
+        var addr = Module.findExportByName('libil2cpp.so', name);
+        if (addr) {
+            var sig = funcs[name];
+            api[name] = new NativeFunction(addr, sig[0], sig[1]);
+            resolved++;
+        } else {
+            missing.push(name);
+        }
     }
-    return false;
+    log('Resolved ' + resolved + '/' + Object.keys(funcs).length + ' API functions');
+    if (missing.length > 0) {
+        log('Missing: ' + missing.join(', '));
+    }
+    return api;
 }
 
-function hookPropReturn(cls, name, val, label) {
-    return hookReturn(cls, 'get_' + name, 0, val, label);
+function readStr(ptr) {
+    if (ptr.isNull()) return '';
+    try { return ptr.readUtf8String(); } catch(e) { return ''; }
 }
 
-// ============================================================
-// IL2CPP HOOKS (runs when Il2Cpp bridge is available)
-// ============================================================
-function installHooks() {
-    Il2Cpp.perform(function() {
-        var img;
-        try {
-            img = Il2Cpp.domain.assembly("Assembly-CSharp").image;
-        } catch(e) {
-            log('Assembly-CSharp not found');
-            return;
+function getGameImage(api) {
+    var domain = api.il2cpp_domain_get();
+    if (domain.isNull()) { logErr('domain is null'); return null; }
+
+    var sizePtr = Memory.alloc(4);
+    var assemblies = api.il2cpp_domain_get_assemblies(domain, sizePtr);
+    var count = sizePtr.readU32();
+    log('Found ' + count + ' assemblies');
+
+    for (var i = 0; i < count; i++) {
+        var assembly = assemblies.add(i * Process.pointerSize).readPointer();
+        if (assembly.isNull()) continue;
+        var image = api.il2cpp_assembly_get_image(assembly);
+        if (image.isNull()) continue;
+        var namePtr = api.il2cpp_image_get_name(image);
+        var name = readStr(namePtr);
+        if (name === 'Assembly-CSharp.dll' || name === 'Assembly-CSharp') {
+            log('Found Assembly-CSharp image');
+            return image;
         }
-
-        function cls(name) {
-            try { return img.class(name); } catch(e) { return null; }
-        }
-
-        log('=== Installing hooks ===');
-
-        // ---- INFINITE AMMO ----
-        log('--- Ammo ---');
-        var weaponNames = ['Weapon', 'WeaponDef', 'WeaponController', 'GunController',
-                           'WeaponData', 'PlayerWeapon', 'WeaponSystem', 'ShootController'];
-        for (var w = 0; w < weaponNames.length; w++) {
-            var wc = cls(weaponNames[w]);
-            if (!wc) continue;
-            log('Found: ' + weaponNames[w]);
-
-            // Hook ammo getters to return max
-            var ammoFields = ['ammoT', 'currentAmmo', 'ammo', 'clipAmmo', 'magazineAmmo',
-                              'AmmoCount', 'ammoCount', 'remainingAmmo', 'bulletsLeft'];
-            for (var a = 0; a < ammoFields.length; a++) {
-                hookPropReturn(wc, ammoFields[a], 999, 'inf ' + ammoFields[a]);
-            }
-
-            // Hook reload state
-            hookPropReturn(wc, 'Reloading', false, 'no reload state');
-            hookReturn(wc, 'Reload', 0, null, 'skip reload');
-
-            // Hook reloadLeft to always be 0 (no reload needed)
-            hookPropReturn(wc, 'reloadLeft', 0, 'no reload timer');
-
-            // Try to hook fire rate limiters
-            hookPropReturn(wc, 'CanFire', true, 'always can fire');
-            hookPropReturn(wc, 'canShoot', true, 'always can shoot');
-
-            // Try hooking all methods to find ammo consumption
-            try {
-                var methods = wc.methods;
-                for (var mi = 0; mi < methods.length; mi++) {
-                    var mname = methods[mi].name;
-                    var lower = mname.toLowerCase();
-                    // Hook methods that consume ammo
-                    if (lower.indexOf('consumeammo') !== -1 ||
-                        lower.indexOf('useammo') !== -1 ||
-                        lower.indexOf('spendammo') !== -1 ||
-                        lower.indexOf('decreaseammo') !== -1 ||
-                        lower.indexOf('removeammo') !== -1) {
-                        methods[mi].implementation = function() { return; };
-                        hookCount++;
-                        log('  blocked: ' + mname);
-                    }
-                    // Hook ammo setters to prevent setting to lower values
-                    if ((lower === 'set_ammot' || lower === 'set_ammo' ||
-                         lower === 'set_currentammo' || lower === 'set_clipammo') &&
-                        methods[mi].parameterCount === 1) {
-                        // Don't set ammo, keep it high
-                        methods[mi].implementation = function() { return; };
-                        hookCount++;
-                        log('  blocked setter: ' + mname);
-                    }
-                }
-            } catch(e) {}
-        }
-
-        // Also check for standalone ammo class
-        var ammoClass = cls('AmmoSystem') || cls('AmmoManager') || cls('Ammo');
-        if (ammoClass) {
-            log('Found: ' + ammoClass.name);
-            hookPropReturn(ammoClass, 'Count', 999, 'inf ammo count');
-            hookPropReturn(ammoClass, 'Amount', 999, 'inf ammo amount');
-        }
-
-        // ---- SUBTLE HEAD AIMBOT (team-aware) ----
-        log('--- Aimbot ---');
-
-        // Hook AimError to reduce it (subtle, not zero)
-        var shooterClasses = ['PoseShooter', 'AimGun', 'ShootController', 'AimController',
-                              'WeaponAim', 'PlayerAim', 'GunAim'];
-        for (var sc = 0; sc < shooterClasses.length; sc++) {
-            var aimCls = cls(shooterClasses[sc]);
-            if (!aimCls) continue;
-            log('Found: ' + shooterClasses[sc]);
-
-            // Reduce aim error (not zero, subtle)
-            var aimErrM = tryProp(aimCls, 'AimError');
-            if (aimErrM) {
-                aimErrM.implementation = function() { return 0.001; };
-                hookCount++;
-                log('  aim error minimized');
-            }
-
-            // Reduce spread
-            var spreadNames = ['Spread', 'spread', 'SpreadAngle', 'currentSpread',
-                               'hipSpread', 'adsSpread', 'bloomSpread'];
-            for (var sp = 0; sp < spreadNames.length; sp++) {
-                hookPropReturn(aimCls, spreadNames[sp], 0.001, 'min spread: ' + spreadNames[sp]);
-            }
-
-            // Reduce recoil
-            var recoilNames = ['Recoil', 'recoil', 'recoilAmount', 'verticalRecoil',
-                               'horizontalRecoil', 'RecoilForce'];
-            for (var r = 0; r < recoilNames.length; r++) {
-                hookPropReturn(aimCls, recoilNames[r], 0.0, 'no recoil: ' + recoilNames[r]);
-            }
-
-            // Try to find aim assist / magnetism methods
-            try {
-                var aimMethods = aimCls.methods;
-                for (var am = 0; am < aimMethods.length; am++) {
-                    var amName = aimMethods[am].name.toLowerCase();
-                    if (amName.indexOf('aimassist') !== -1 || amName.indexOf('magnetism') !== -1 ||
-                        amName.indexOf('stickiness') !== -1 || amName.indexOf('autoaim') !== -1) {
-                        log('  found aim assist: ' + aimMethods[am].name);
-                    }
-                }
-            } catch(e) {}
-        }
-
-        // Hook damage to always be allowed / boosted
-        log('--- Damage ---');
-        var dmgClasses = ['Damage', 'DamageHandler', 'DamageSystem', 'DamageController',
-                          'PlayerHealth', 'HealthSystem', 'HitDetection'];
-        for (var dc = 0; dc < dmgClasses.length; dc++) {
-            var dmgCls = cls(dmgClasses[dc]);
-            if (!dmgCls) continue;
-            log('Found: ' + dmgClasses[dc]);
-
-            hookPropReturn(dmgCls, 'DamageAllowed', true, 'damage always allowed');
-
-            // Check for headshot multiplier
-            try {
-                var dmgMethods = dmgCls.methods;
-                for (var dm = 0; dm < dmgMethods.length; dm++) {
-                    var dmName = dmgMethods[dm].name.toLowerCase();
-                    if (dmName.indexOf('headshot') !== -1 || dmName.indexOf('headdamage') !== -1 ||
-                        dmName.indexOf('criticalhit') !== -1 || dmName.indexOf('bonusdamage') !== -1) {
-                        log('  found: ' + dmgMethods[dm].name + ' (pc=' + dmgMethods[dm].parameterCount + ')');
-                    }
-                    // Hook isHeadshot to always return true
-                    if ((dmName === 'isheadshot' || dmName === 'get_isheadshot' ||
-                         dmName === 'get_iscritical') && dmgMethods[dm].parameterCount === 0) {
-                        dmgMethods[dm].implementation = function() { return true; };
-                        hookCount++;
-                        log('  always headshot');
-                    }
-                }
-            } catch(e) {}
-        }
-
-        // ---- HITBOX EXPANSION (subtle head aimbot approach) ----
-        log('--- Hitbox ---');
-        var hitboxCls = cls('Hitbox') || cls('HitboxController') || cls('HitboxSystem') ||
-                        cls('PlayerHitbox') || cls('DamageHitbox');
-        if (hitboxCls) {
-            log('Found: ' + hitboxCls.name);
-            // Look for head hitbox size/scale
-            try {
-                var hbMethods = hitboxCls.methods;
-                for (var hb = 0; hb < hbMethods.length; hb++) {
-                    var hbName = hbMethods[hb].name.toLowerCase();
-                    if (hbName.indexOf('head') !== -1 || hbName.indexOf('size') !== -1 ||
-                        hbName.indexOf('radius') !== -1 || hbName.indexOf('scale') !== -1) {
-                        log('  hitbox method: ' + hbMethods[hb].name + ' (pc=' + hbMethods[hb].parameterCount + ')');
-                    }
-                }
-            } catch(e) {}
-        }
-
-        // ---- ALL SKINS / COSMETICS ----
-        log('--- Skins ---');
-        var skinClasses = ['SkinManager', 'CosmeticManager', 'ShopManager', 'StoreManager',
-                           'InventoryManager', 'ItemManager', 'PlayerInventory', 'Loadout',
-                           'LoadoutManager', 'UnlockManager', 'WeaponSkin', 'SkinData',
-                           'CosmeticData', 'ItemData', 'ShopItem', 'StoreItem', 'PurchaseManager'];
-        for (var ski = 0; ski < skinClasses.length; ski++) {
-            var skinCls = cls(skinClasses[ski]);
-            if (!skinCls) continue;
-            log('Found: ' + skinClasses[ski]);
-
-            // Hook ownership checks
-            var ownNames = ['IsOwned', 'isOwned', 'IsUnlocked', 'isUnlocked', 'HasItem',
-                           'hasItem', 'IsPurchased', 'isPurchased', 'Owned', 'Unlocked',
-                           'CanEquip', 'canEquip', 'Available', 'isAvailable'];
-            for (var oi = 0; oi < ownNames.length; oi++) {
-                hookPropReturn(skinCls, ownNames[oi], true, 'unlocked: ' + ownNames[oi]);
-                // Also try as regular method with 0 and 1 params
-                hookReturn(skinCls, ownNames[oi], 0, true, 'unlocked: ' + ownNames[oi] + '()');
-                hookReturn(skinCls, ownNames[oi], 1, true, 'unlocked: ' + ownNames[oi] + '(1)');
-            }
-
-            // Hook price to 0
-            hookPropReturn(skinCls, 'Price', 0, 'free price');
-            hookPropReturn(skinCls, 'price', 0, 'free price');
-            hookPropReturn(skinCls, 'Cost', 0, 'free cost');
-            hookPropReturn(skinCls, 'cost', 0, 'free cost');
-        }
-
-        // NullPoint.Store.Tag (found in metadata)
-        var storeTag = cls('NullPoint.Store.Tag') || cls('Tag');
-        if (storeTag) {
-            log('Found: NullPoint.Store.Tag');
-            hookPropReturn(storeTag, 'Owned', true, 'tag owned');
-            hookPropReturn(storeTag, 'Unlocked', true, 'tag unlocked');
-        }
-
-        // ---- AUTH / ONLINE ----
-        log('--- Online ---');
-        var authClasses = ['NullPoint.Account.Outer', 'NullPoint.Account.Reply',
-                           'AuthManager', 'LoginManager', 'SessionManager',
-                           'OculusAuth', 'PlatformAuth'];
-        for (var ai = 0; ai < authClasses.length; ai++) {
-            var authCls = cls(authClasses[ai]);
-            if (!authCls) continue;
-            log('Found: ' + authClasses[ai]);
-            // Don't break auth, just log what's there
-            try {
-                var authMethods = authCls.methods;
-                for (var ami = 0; ami < authMethods.length; ami++) {
-                    log('  method: ' + authMethods[ami].name + ' (pc=' + authMethods[ami].parameterCount + ')');
-                }
-            } catch(e) {}
-        }
-
-        // ---- DISCOVERY: scan for all game classes ----
-        log('--- Scanning game classes ---');
-        try {
-            var classes = img.classes;
-            for (var ci = 0; ci < classes.length; ci++) {
-                var cname = classes[ci].name;
-                // Log game-specific classes (not Unity/System internals)
-                if (cname && cname.length > 2 && cname.length < 60) {
-                    var lower = cname.toLowerCase();
-                    if (lower.indexOf('ammo') !== -1 || lower.indexOf('weapon') !== -1 ||
-                        lower.indexOf('gun') !== -1 || lower.indexOf('shoot') !== -1 ||
-                        lower.indexOf('aim') !== -1 || lower.indexOf('damage') !== -1 ||
-                        lower.indexOf('health') !== -1 || lower.indexOf('skin') !== -1 ||
-                        lower.indexOf('cosmetic') !== -1 || lower.indexOf('shop') !== -1 ||
-                        lower.indexOf('store') !== -1 || lower.indexOf('unlock') !== -1 ||
-                        lower.indexOf('inventory') !== -1 || lower.indexOf('loadout') !== -1 ||
-                        lower.indexOf('player') !== -1 || lower.indexOf('team') !== -1 ||
-                        lower.indexOf('enemy') !== -1 || lower.indexOf('hitbox') !== -1 ||
-                        lower.indexOf('recoil') !== -1 || lower.indexOf('spread') !== -1 ||
-                        lower.indexOf('lobby') !== -1 || lower.indexOf('match') !== -1 ||
-                        lower.indexOf('score') !== -1 || lower.indexOf('kill') !== -1 ||
-                        lower.indexOf('armor') !== -1 || lower.indexOf('shield') !== -1 ||
-                        lower.indexOf('grenade') !== -1 || lower.indexOf('projectile') !== -1 ||
-                        lower.indexOf('bullet') !== -1 || lower.indexOf('fire') !== -1 ||
-                        lower.indexOf('reload') !== -1 || lower.indexOf('pickup') !== -1 ||
-                        lower.indexOf('loot') !== -1 || lower.indexOf('equip') !== -1 ||
-                        lower.indexOf('currency') !== -1 || lower.indexOf('coin') !== -1 ||
-                        lower.indexOf('purchase') !== -1 || lower.indexOf('auth') !== -1 ||
-                        lower.indexOf('nullpoint') !== -1) {
-                        // Print class name and method count
-                        try {
-                            var mc = classes[ci].methods.length;
-                            log('  CLASS: ' + cname + ' (' + mc + ' methods)');
-                            // Also print method names for small classes
-                            if (mc <= 30) {
-                                var ms = classes[ci].methods;
-                                for (var mi2 = 0; mi2 < ms.length; mi2++) {
-                                    log('    -> ' + ms[mi2].name + '(' + ms[mi2].parameterCount + ')');
-                                }
-                            }
-                        } catch(e2) {
-                            log('  CLASS: ' + cname);
-                        }
-                    }
-                }
-            }
-        } catch(e) {
-            log('class scan error: ' + e);
-        }
-
-        log('=== DONE: ' + hookCount + ' hooks installed ===');
-    });
+    }
+    logErr('Assembly-CSharp not found');
+    return null;
 }
 
-// Direct native hooks as fallback if Il2Cpp bridge unavailable
-function tryDirectHooks() {
-    log('Direct hooks not implemented for Null Point (needs Il2Cpp bridge)');
+function scanClasses(api, image) {
+    var classCount = api.il2cpp_image_get_class_count(image);
+    log('Scanning ' + classCount + ' classes...');
+
+    var found = {};
+    var keywords = [
+        'weapon', 'gun', 'pistol', 'smg', 'grenade', 'rifle',
+        'ammo', 'reload', 'magazine', 'clip', 'bullet',
+        'aim', 'shoot', 'fire', 'recoil', 'spread',
+        'damage', 'health', 'hitbox', 'hit',
+        'skin', 'cosmetic', 'shop', 'store', 'inventory', 'loadout', 'unlock', 'purchase',
+        'player', 'team', 'enemy', 'character',
+        'move', 'speed', 'fly', 'locomotion',
+        'score', 'kill', 'match', 'lobby',
+        'armor', 'shield', 'projectile',
+        'nullpoint', 'account', 'tag'
+    ];
+
+    for (var i = 0; i < classCount; i++) {
+        var klass = api.il2cpp_image_get_class(image, i);
+        if (klass.isNull()) continue;
+
+        var namePtr = api.il2cpp_class_get_name(klass);
+        var className = readStr(namePtr);
+        if (!className || className.length < 2) continue;
+
+        var lower = className.toLowerCase();
+        var matched = false;
+        for (var k = 0; k < keywords.length; k++) {
+            if (lower.indexOf(keywords[k]) !== -1) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) continue;
+
+        var nsPtr = api.il2cpp_class_get_namespace(klass);
+        var ns = readStr(nsPtr);
+        var fullName = ns ? ns + '.' + className : className;
+
+        var methods = [];
+        var iterPtr = Memory.alloc(Process.pointerSize);
+        iterPtr.writePointer(ptr(0));
+        while (true) {
+            var method = api.il2cpp_class_get_methods(klass, iterPtr);
+            if (method.isNull()) break;
+            var mNamePtr = api.il2cpp_method_get_name(method);
+            var mName = readStr(mNamePtr);
+            var pCount = api.il2cpp_method_get_param_count(method);
+            methods.push({ name: mName, params: pCount, ptr: method });
+        }
+
+        var fields = [];
+        var fIterPtr = Memory.alloc(Process.pointerSize);
+        fIterPtr.writePointer(ptr(0));
+        while (true) {
+            var field = api.il2cpp_class_get_fields(klass, fIterPtr);
+            if (field.isNull()) break;
+            var fNamePtr = api.il2cpp_field_get_name(field);
+            var fName = readStr(fNamePtr);
+            var offset = api.il2cpp_field_get_offset(field);
+            fields.push({ name: fName, offset: offset, ptr: field });
+        }
+
+        found[fullName] = { klass: klass, methods: methods, fields: fields };
+
+        log('CLASS: ' + fullName + ' (' + methods.length + 'm, ' + fields.length + 'f)');
+        for (var m = 0; m < methods.length; m++) {
+            log('  M: ' + methods[m].name + '(' + methods[m].params + ')');
+        }
+        for (var f = 0; f < fields.length; f++) {
+            log('  F: ' + fields[f].name + ' @0x' + fields[f].offset.toString(16));
+        }
+    }
+
+    log('Found ' + Object.keys(found).length + ' game classes');
+    return found;
 }
 
-// Start
-waitForIl2Cpp(function() {
-    log('Il2Cpp bridge found');
-    installHooks();
-});
+function getMethodImpl(m) {
+    return m.ptr.readPointer();
+}
+
+function hookReturnInt(m, val, label) {
+    if (!m) return false;
+    var impl = getMethodImpl(m);
+    if (impl.isNull()) return false;
+    try {
+        Interceptor.replace(impl, new NativeCallback(function() {
+            return val;
+        }, 'int', ['pointer']));
+        hookCount++;
+        log('  HOOK: ' + label);
+        return true;
+    } catch(e) {
+        log('  hook fail: ' + label + ' (' + e.message + ')');
+        return false;
+    }
+}
+
+function hookReturnFloat(m, val, label) {
+    if (!m) return false;
+    var impl = getMethodImpl(m);
+    if (impl.isNull()) return false;
+    try {
+        Interceptor.replace(impl, new NativeCallback(function() {
+            return val;
+        }, 'float', ['pointer']));
+        hookCount++;
+        log('  HOOK: ' + label);
+        return true;
+    } catch(e) {
+        log('  hook fail: ' + label + ' (' + e.message + ')');
+        return false;
+    }
+}
+
+function hookVoidNoop(m, label) {
+    if (!m) return false;
+    var impl = getMethodImpl(m);
+    if (impl.isNull()) return false;
+    try {
+        Interceptor.replace(impl, new NativeCallback(function() {}, 'void', ['pointer']));
+        hookCount++;
+        log('  HOOK: ' + label);
+        return true;
+    } catch(e) {
+        log('  hook fail: ' + label + ' (' + e.message + ')');
+        return false;
+    }
+}
+
+function installHooks(classes) {
+    log('');
+    log('=== Installing hooks ===');
+
+    for (var name in classes) {
+        var info = classes[name];
+        var lower = name.toLowerCase();
+
+        for (var i = 0; i < info.methods.length; i++) {
+            var m = info.methods[i];
+            var ml = m.name.toLowerCase();
+
+            // --- AMMO ---
+            if (ml.indexOf('consumeammo') !== -1 || ml.indexOf('useammo') !== -1 ||
+                ml.indexOf('spendammo') !== -1 || ml.indexOf('removeammo') !== -1 ||
+                ml.indexOf('decreaseammo') !== -1 || ml.indexOf('subtractammo') !== -1) {
+                hookVoidNoop(m, name + '.' + m.name + ' -> noop');
+            }
+            if (ml === 'set_ammot' || ml === 'set_ammo' || ml === 'set_currentammo' ||
+                ml === 'set_clipammo' || ml === 'set_magazineammo' ||
+                ml === 'set_ammocount' || ml === 'set_bulletsleft') {
+                hookVoidNoop(m, name + '.' + m.name + ' -> blocked');
+            }
+            if (ml === 'get_ammot' || ml === 'get_ammo' || ml === 'get_currentammo' ||
+                ml === 'get_clipammo' || ml === 'get_ammocount' ||
+                ml === 'get_bulletsleft' || ml === 'get_remainingammo' ||
+                ml === 'get_magazineammo') {
+                hookReturnInt(m, 999, name + '.' + m.name + ' -> 999');
+            }
+
+            // --- RELOAD ---
+            if (ml === 'get_reloading' || ml === 'get_isreloading') {
+                hookReturnInt(m, 0, name + '.' + m.name + ' -> false');
+            }
+            if (ml === 'get_reloadleft' || ml === 'get_reloadtime' || ml === 'get_reloadtimer') {
+                hookReturnFloat(m, 0.0, name + '.' + m.name + ' -> 0');
+            }
+            if (ml === 'get_canfire' || ml === 'get_canshoot') {
+                hookReturnInt(m, 1, name + '.' + m.name + ' -> true');
+            }
+
+            // --- AIM / RECOIL / SPREAD ---
+            if (ml === 'get_spread' || ml === 'get_currentspread' || ml === 'get_hipspread' ||
+                ml === 'get_adsspread' || ml === 'get_bloomspread' || ml === 'get_spreadangle') {
+                hookReturnFloat(m, 0.001, name + '.' + m.name + ' -> 0');
+            }
+            if (ml === 'get_recoil' || ml === 'get_recoilamount' || ml === 'get_verticalrecoil' ||
+                ml === 'get_horizontalrecoil' || ml === 'get_recoilforce') {
+                hookReturnFloat(m, 0.0, name + '.' + m.name + ' -> 0');
+            }
+            if (ml === 'applyrecoil' || ml === 'addrecoil') {
+                hookVoidNoop(m, name + '.' + m.name + ' -> noop');
+            }
+            if (ml === 'get_aimerror' || ml === 'get_aimoffset') {
+                hookReturnFloat(m, 0.001, name + '.' + m.name + ' -> min');
+            }
+
+            // --- DAMAGE ---
+            if (ml === 'get_damageallowed') {
+                hookReturnInt(m, 1, name + '.' + m.name + ' -> true');
+            }
+            if (ml === 'get_isheadshot' || ml === 'get_iscritical' || ml === 'isheadshot') {
+                hookReturnInt(m, 1, name + '.' + m.name + ' -> true');
+            }
+            if (ml === 'get_headshotmultiplier' || ml === 'get_criticalmultiplier') {
+                hookReturnFloat(m, 10.0, name + '.' + m.name + ' -> 10x');
+            }
+
+            // --- SKINS / COSMETICS ---
+            if (ml === 'get_isowned' || ml === 'get_owned' || ml === 'get_isunlocked' ||
+                ml === 'get_unlocked' || ml === 'get_hasitem' || ml === 'get_ispurchased' ||
+                ml === 'get_available' || ml === 'get_isavailable' || ml === 'get_canequip' ||
+                ml === 'isowned' || ml === 'isunlocked' || ml === 'hasitem' || ml === 'ispurchased') {
+                hookReturnInt(m, 1, name + '.' + m.name + ' -> true');
+            }
+            if (ml === 'get_price' || ml === 'get_cost') {
+                hookReturnInt(m, 0, name + '.' + m.name + ' -> 0');
+            }
+            if (ml === 'get_balance' || ml === 'get_coins' || ml === 'get_currency' ||
+                ml === 'get_credits' || ml === 'get_money') {
+                hookReturnInt(m, 999999, name + '.' + m.name + ' -> 999999');
+            }
+
+            // --- MOVEMENT / FLY SPEED ---
+            if (ml === 'get_speed' || ml === 'get_movespeed' || ml === 'get_movementspeed' ||
+                ml === 'get_flyspeed' || ml === 'get_maxspeed' || ml === 'get_runspeed' ||
+                ml === 'get_walkspeed' || ml === 'get_sprintspeed') {
+                hookReturnFloat(m, 20.0, name + '.' + m.name + ' -> 20 (fast)');
+            }
+            if (ml === 'get_speedlimit' || ml === 'get_maxvelocity') {
+                hookReturnFloat(m, 100.0, name + '.' + m.name + ' -> 100');
+            }
+        }
+    }
+
+    log('=== COMPLETE: ' + hookCount + ' hooks installed ===');
+}
+
+function main(mod) {
+    log('Initializing direct IL2CPP hooks...');
+
+    var api = resolveApi(mod);
+    if (!api.il2cpp_domain_get) {
+        logErr('Critical API functions missing');
+        return;
+    }
+
+    setTimeout(function() {
+        var image = getGameImage(api);
+        if (!image) return;
+
+        var classes = scanClasses(api, image);
+        installHooks(classes);
+
+    }, 3000);
+}
+
+log('Waiting for libil2cpp.so...');
+waitForModule('libil2cpp.so', main);
 
 })();
