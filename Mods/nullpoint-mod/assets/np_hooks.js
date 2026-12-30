@@ -155,7 +155,8 @@ function go() {
     if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'NoReload');
     if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DmgAllowed');
 
-    // --- WEAPON: 135 dmg + full auto + silent + laser + stealth ammo ---
+    // --- WEAPON: no recoil + stealth ammo (NO damage/stat mods) ---
+    var fireCount = 0;
     if (Weapon) {
         var tryFire = getImpl(Weapon, 'TryFire', 4);
         if (tryFire) {
@@ -167,22 +168,17 @@ function go() {
                             if (!safe(w)) return;
                             this.w = w;
                             this.savedAmmo = w.add(0x38).readS32();
+                            fireCount++;
+                            if (fireCount <= 5) log('FIRE #' + fireCount + ' ammo=' + this.savedAmmo);
                             w.add(0x3c).writeFloat(0.0);  // reloadLeft=0
                             w.add(0x50).writeFloat(0.0);  // kickBack=0
                             w.add(0x54).writeFloat(0.0);  // kickUp=0
                             w.add(0x58).writeFloat(0.0);  // kickSide=0
                             var def = w.add(0x20).readPointer();
                             if (safe(def)) {
-                                def.add(0x28).writeFloat(135.0);  // damage
                                 def.add(0x30).writeFloat(0.0);    // spread=0
-                                def.add(0x34).writeFloat(0.0);    // reload time=0
-                                def.add(0x38).writeFloat(999.0);  // range
-                                def.add(0x3c).writeFloat(1.5);    // headMult
                                 def.add(0x40).writeFloat(0.0);    // kick=0
                                 def.add(0x44).writeFloat(0.0);    // recoil=0
-                                def.add(0x54).writeU8(1);         // auto=true
-                                def.add(0x91).writeU8(1);         // silent=true
-                                def.add(0x92).writeU8(1);         // laser=true
                             }
                         } catch(e) {}
                     },
@@ -194,7 +190,7 @@ function go() {
                     }
                 });
                 hooks++;
-                log('  OK: TryFire (135dmg+auto+silent+laser)');
+                log('  OK: TryFire (no recoil, stealth ammo)');
             } catch(e) { log('  err: TryFire ' + e.message); }
         }
     }
