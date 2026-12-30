@@ -3,7 +3,7 @@
   var TAG = '[od]';
   var ST = Date.now();
   console.log(TAG + ' ================================================');
-  console.log(TAG + '   OD Online Mod v7.3 - net timeout + user fakes');
+  console.log(TAG + '   OD Online Mod v7.4 - java net timeout + user fakes');
   console.log(TAG + '   Null Meridian Interactive');
   console.log(TAG + ' ================================================');
 
@@ -37,34 +37,7 @@
   }
   function isFk(p) { return fakeMap[p.toString()] !== undefined; }
 
-  // ---- NETWORK TIMEOUT (prevent blocking main thread) ----
-  try {
-    var setsockoptPtr = Module.findExportByName('libc.so', 'setsockopt');
-    var connectFn = Module.findExportByName('libc.so', 'connect');
-    if (connectFn && setsockoptPtr) {
-      var setsockopt = new NativeFunction(setsockoptPtr, 'int', ['int', 'int', 'int', 'pointer', 'int']);
-      Interceptor.attach(connectFn, {
-        onEnter: function (args) {
-          var fd = args[0].toInt32();
-          var tv = Memory.alloc(16);
-          tv.writeU64(3);
-          tv.add(8).writeU64(0);
-          setsockopt(fd, 1, 21, tv, 16);
-          setsockopt(fd, 1, 20, tv, 16);
-          state.netConns++;
-          try {
-            var sa = args[1];
-            if (sa.readU16() === 2) {
-              var p = (sa.add(2).readU8() << 8) | sa.add(3).readU8();
-              var ip = sa.add(4).readU8() + '.' + sa.add(5).readU8() + '.' + sa.add(6).readU8() + '.' + sa.add(7).readU8();
-              if (state.netConns <= 20) console.log(TAG + ' TCP #' + state.netConns + ' ' + ip + ':' + p);
-            }
-          } catch (e) {}
-        }
-      });
-      console.log(TAG + ' Network timeout=3s on all sockets');
-    }
-  } catch (e) { console.log(TAG + ' net hook err: ' + e); }
+  // Network timeouts set at Java level (see Java section below)
 
   // ---- MODULE LOAD TRACKER (50ms polling) ----
   var seenMods = {};
@@ -629,6 +602,30 @@
       try { Java.use('java.lang.System').exit.implementation = function (c) { if (Date.now() - qbt < QW) { console.log(TAG + ' BLK System.exit'); return; } return this.exit(c); }; } catch (e) {}
 
       try {
+        var HURLC = Java.use('java.net.HttpURLConnection');
+        HURLC.getInputStream.implementation = function () {
+          try { this.setConnectTimeout(3000); this.setReadTimeout(3000); } catch (e) {}
+          state.netConns++;
+          if (state.netConns <= 10) {
+            try { console.log(TAG + ' HTTP: ' + this.getURL().toString().substring(0, 80)); } catch (e) {}
+          }
+          return this.getInputStream();
+        };
+        console.log(TAG + ' HTTP timeout=3s');
+      } catch (e) {}
+      try {
+        var URLConn = Java.use('java.net.URL');
+        URLConn.openConnection.overloads.forEach(function (ov) {
+          ov.implementation = function () {
+            var conn = ov.apply(this, arguments);
+            try { conn.setConnectTimeout(3000); conn.setReadTimeout(3000); } catch (e) {}
+            return conn;
+          };
+        });
+        console.log(TAG + ' URL.openConnection timeout=3s');
+      } catch (e) {}
+
+      try {
         var JO = Java.use('org.json.JSONObject');
         JO.put.overload('java.lang.String', 'boolean').implementation = function (k, v) {
           var ks = String(k);
@@ -711,5 +708,5 @@
     console.log(TAG + ' aborts: ' + state.abortCalls + ', net: ' + state.netConns);
   }, 60000);
 
-  console.log(TAG + ' v7.3 loaded');
+  console.log(TAG + ' v7.4 loaded');
 })();
