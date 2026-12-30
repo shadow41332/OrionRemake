@@ -25,21 +25,24 @@ echo -e "${CYAN}================================================${NC}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ASSETS_DIR="$SCRIPT_DIR/../jollys-loader/assets"
 
-# Find files
+# Find files (same search as launch.sh)
 APPSAFETY_JS=""
 ROOT_HIDE_JS=""
 MODS_JS=""
 FRIDA_FILE=""
 
-for dir in "$ASSETS_DIR" "$SCRIPT_DIR"; do
-    [ -f "$dir/appsafety.js" ] && APPSAFETY_JS="$dir/appsafety.js"
-    [ -f "$dir/root_hide.js" ] && ROOT_HIDE_JS="$dir/root_hide.js"
-    [ -f "$dir/frida-inject" ] && FRIDA_FILE="$dir/frida-inject"
+echo "  Script dir: $SCRIPT_DIR"
+echo "  Assets dir: $ASSETS_DIR"
+
+for dir in "$ASSETS_DIR" "$SCRIPT_DIR" "$SCRIPT_DIR/../jollys-loader/assets" "$HOME/OrionRemake/Mods/jollys-loader/assets" "$HOME/orionremake/Mods/jollys-loader/assets"; do
+    [ -f "$dir/appsafety.js" ] && [ -z "$APPSAFETY_JS" ] && APPSAFETY_JS="$dir/appsafety.js"
+    [ -f "$dir/root_hide.js" ] && [ -z "$ROOT_HIDE_JS" ] && ROOT_HIDE_JS="$dir/root_hide.js"
+    [ -f "$dir/frida-inject" ] && [ -z "$FRIDA_FILE" ] && FRIDA_FILE="$dir/frida-inject"
 done
 
 [ -f "$SCRIPT_DIR/od_mods.js" ] && MODS_JS="$SCRIPT_DIR/od_mods.js"
 
-for dir in "$SCRIPT_DIR/../gilla-root-bypass" "$HOME"; do
+for dir in "$SCRIPT_DIR/../gilla-root-bypass" "$HOME/OrionRemake/Mods/gilla-root-bypass" "$HOME/orionremake/Mods/gilla-root-bypass" "$HOME"; do
     [ -f "$dir/frida-inject" ] && [ -z "$FRIDA_FILE" ] && FRIDA_FILE="$dir/frida-inject"
 done
 
