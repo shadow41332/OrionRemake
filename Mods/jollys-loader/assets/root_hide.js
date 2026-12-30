@@ -10,6 +10,38 @@
 'use strict';
 
 // ===================================================================
+// POLYFILL: Process.attachModuleObserver (for Frida < 16)
+// Without this, TruffleLoader and ALL IL2CPP hooks fail.
+// Simulates the observer by polling enumerateModulesSync every 250ms.
+// This MUST run before anything else in the bundle.
+// ===================================================================
+if (typeof Process !== 'undefined' && typeof Process.attachModuleObserver !== 'function') {
+    (function() {
+        var known = {};
+        Process.attachModuleObserver = function(observer) {
+            try {
+                Process.enumerateModulesSync().forEach(function(mod) {
+                    known[mod.path] = true;
+                    try { if (observer.onModuleLoaded) observer.onModuleLoaded(mod); } catch(e) {}
+                });
+            } catch(e) {}
+            var iv = setInterval(function() {
+                try {
+                    Process.enumerateModulesSync().forEach(function(mod) {
+                        if (!known[mod.path]) {
+                            known[mod.path] = true;
+                            try { if (observer.onModuleLoaded) observer.onModuleLoaded(mod); } catch(e) {}
+                        }
+                    });
+                } catch(e) {}
+            }, 250);
+            return { detach: function() { clearInterval(iv); } };
+        };
+        console.log('[hide] polyfill: Process.attachModuleObserver installed');
+    })();
+}
+
+// ===================================================================
 // NATIVE FRIDA HIDING (no Java dependency, runs immediately)
 // ===================================================================
 (function nativeHide() {
@@ -256,6 +288,60 @@
         onLeave: function (retval) {
           if (this.fridaNeedle && !retval.isNull()) {
             retval.replace(ptr(0));
+          }
+        }
+      });
+    }
+  } catch (e) {}
+
+  // Hook dl_iterate_phdr to hide frida modules from library enumeration
+  try {
+    var dlIterPhdr = Module.findExportByName(null, 'dl_iterate_phdr');
+    if (dlIterPhdr) {
+      Interceptor.attach(dlIterPhdr, {
+        onEnter: function(args) {
+          var origCb = args[0];
+          var wrappedCb = new NativeCallback(function(info, size, data) {
+            try {
+              var namePtr = info.add(Process.pointerSize).readPointer();
+              if (!namePtr.isNull()) {
+                var name = namePtr.readCString();
+                if (name && isFridaString(name)) return 0;
+              }
+            } catch(e) {}
+            return new NativeFunction(origCb, 'int', ['pointer', 'uint64', 'pointer'])(info, size, data);
+          }, 'int', ['pointer', 'uint64', 'pointer']);
+          this._wrappedCb = wrappedCb;
+          args[0] = wrappedCb;
+        }
+      });
+    }
+  } catch (e) {}
+
+  // Hook __system_property_get to hide root props at native level
+  try {
+    var sysPropGet = Module.findExportByName('libc.so', '__system_property_get');
+    if (sysPropGet) {
+      Interceptor.attach(sysPropGet, {
+        onEnter: function(args) {
+          try {
+            this.propName = args[0].readCString();
+            this.valueBuf = args[1];
+          } catch(e) {}
+        },
+        onLeave: function(retval) {
+          if (!this.propName) return;
+          var spoofs = {
+            'ro.debuggable': '0',
+            'ro.secure': '1',
+            'ro.build.tags': 'release-keys',
+            'ro.build.type': 'user',
+            'service.adb.root': '0',
+            'ro.build.selinux': '1'
+          };
+          var val = spoofs[this.propName];
+          if (val) {
+            this.valueBuf.writeUtf8String(val);
           }
         }
       });
