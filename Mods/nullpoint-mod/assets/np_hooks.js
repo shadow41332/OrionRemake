@@ -195,7 +195,10 @@ function go() {
         }
     }
 
-    // --- HEADSHOT: force every hit ---
+    // --- HEADSHOT: multiple approaches ---
+
+    // approach 1: Hitbox.Add - log to see when it fires
+    var hbCount = 0;
     if (Hitbox) {
         var hitAdd = getImpl(Hitbox, 'Add', 3);
         if (hitAdd) {
@@ -204,13 +207,80 @@ function go() {
                     onEnter: function(args) {
                         try {
                             var hb = args[0];
-                            if (safe(hb)) hb.add(0x28).writeU8(1);
+                            if (safe(hb)) {
+                                hb.add(0x28).writeU8(1); // head=true
+                                hb.add(0x29).writeU8(0); // limb=false
+                            }
+                            hbCount++;
+                            if (hbCount <= 10) log('HB.Add #' + hbCount);
                         } catch(e) {}
                     }
                 });
                 hooks++;
-                log('  OK: Hitbox.Add (headshot)');
+                log('  OK: Hitbox.Add');
             } catch(e) { log('  err: Hitbox.Add ' + e.message); }
+        }
+    }
+
+    // approach 2: hook OnDealt - fires when YOU deal damage
+    if (PlayerRig) {
+        var onDealt = getImpl(PlayerRig, 'OnDealt', 4);
+        if (onDealt) {
+            try {
+                var dealCount = 0;
+                Interceptor.attach(onDealt, {
+                    onEnter: function(args) {
+                        try {
+                            dealCount++;
+                            if (dealCount <= 10) {
+                                log('DEALT #' + dealCount +
+                                    ' a1=' + args[1] +
+                                    ' a2=' + args[2] +
+                                    ' a3=' + args[3] +
+                                    ' a4=' + args[4]);
+                            }
+                        } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: OnDealt (logging)');
+            } catch(e) { log('  err: OnDealt ' + e.message); }
+        }
+
+        // approach 3: hook Trace - the raycast that determines what was hit
+        var trace = getImpl(Weapon, 'Trace', 7);
+        if (trace) {
+            try {
+                var trCount = 0;
+                Interceptor.attach(trace, {
+                    onEnter: function(args) {
+                        try {
+                            trCount++;
+                            if (trCount <= 5) log('TRACE #' + trCount);
+                        } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: Trace (logging)');
+            } catch(e) { log('  err: Trace ' + e.message); }
+        }
+
+        // approach 4: hook Ray - the actual raycast
+        var ray = getImpl(Weapon, 'Ray', 3);
+        if (ray) {
+            try {
+                var rayCount = 0;
+                Interceptor.attach(ray, {
+                    onEnter: function(args) {
+                        try {
+                            rayCount++;
+                            if (rayCount <= 5) log('RAY #' + rayCount);
+                        } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: Ray (logging)');
+            } catch(e) { log('  err: Ray ' + e.message); }
         }
     }
 
