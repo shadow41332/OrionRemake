@@ -179,11 +179,11 @@ function go() {
                             w.add(0x58).writeFloat(0.0);
                             var def = w.add(0x20).readPointer();
                             if (safe(def)) {
-                                def.add(0x28).writeFloat(9999.0); // damage
-                                def.add(0x30).writeFloat(0.0);    // spread
+                                def.add(0x30).writeFloat(0.0);    // spread=0
+                                def.add(0x38).writeFloat(200.0);  // range
+                                def.add(0x3c).writeFloat(2.5);    // headMult (legit-ish)
                                 def.add(0x40).writeFloat(0.0);    // kick
                                 def.add(0x44).writeFloat(0.0);    // recoil
-                                def.add(0x3c).writeFloat(100.0);  // headMult
                             }
                         } catch(e) {}
                     }
@@ -210,35 +210,6 @@ function go() {
                 hooks++;
                 log('  OK: Hitbox.Add');
             } catch(e) { log('  err: Hitbox.Add ' + e.message); }
-        }
-    }
-
-    // --- Gameplay-only: tank (minimize incoming damage) ---
-    if (PlayerRig) {
-        var netHurt = getImpl(PlayerRig, 'NetHurt', 2);
-        if (netHurt) {
-            try {
-                Interceptor.attach(netHurt, {
-                    onEnter: function(args) {
-                        try { args[1] = ptr(1); } catch(e) {}
-                    }
-                });
-                hooks++;
-                log('  OK: NetHurt (tank)');
-            } catch(e) { log('  err: NetHurt ' + e.message); }
-        }
-
-        var onHurt = getImpl(PlayerRig, 'OnHurt', 2);
-        if (onHurt) {
-            try {
-                Interceptor.attach(onHurt, {
-                    onEnter: function(args) {
-                        try { args[1] = ptr(1); } catch(e) {}
-                    }
-                });
-                hooks++;
-                log('  OK: OnHurt (tank)');
-            } catch(e) { log('  err: OnHurt ' + e.message); }
         }
     }
 
