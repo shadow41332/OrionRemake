@@ -3,23 +3,31 @@
   var TAG = '[od]';
   var ST = Date.now();
   console.log(TAG + ' ================================================');
-  console.log(TAG + '   OD Online Mod v7.2 - no-freeze abort + no driftium cap');
+  console.log(TAG + '   OD Online Mod v7.3 - net timeout + user fakes');
   console.log(TAG + '   Null Meridian Interactive');
   console.log(TAG + ' ================================================');
 
   var state = {
     ovrHooked: false, popCalls: 0, popNulls: 0, msgsIn: 0,
     initForced: false, finishBlocked: 0, fakesOut: 0,
-    initCalls: 0, entCalls: 0, dlCalls: 0, abortCalls: 0
+    initCalls: 0, entCalls: 0, dlCalls: 0, abortCalls: 0,
+    netConns: 0
   };
 
   // ---- FAKE MESSAGE SYSTEM ----
   var POOL = [];
-  for (var fi = 0; fi < 16; fi++) POOL.push(Memory.alloc(512));
+  for (var fi = 0; fi < 32; fi++) POOL.push(Memory.alloc(512));
   var pidx = 0;
   var fakeQ = [];
   var fakeMap = {};
   var nextRid = 10001;
+  var pendingRids = {};
+
+  var fakeUserBuf = Memory.alloc(256);
+  for (var uz = 0; uz < 256; uz += 8) fakeUserBuf.add(uz).writeU64(0);
+  var fakeNameStr = Memory.allocUtf8String('NullPlayer');
+  var fakeEmptyStr = Memory.allocUtf8String('');
+  var fakeImgStr = Memory.allocUtf8String('');
 
   function qFake(rid) {
     var h = POOL[pidx++ % POOL.length];
@@ -28,6 +36,35 @@
     fakeQ.push(h);
   }
   function isFk(p) { return fakeMap[p.toString()] !== undefined; }
+
+  // ---- NETWORK TIMEOUT (prevent blocking main thread) ----
+  try {
+    var setsockoptPtr = Module.findExportByName('libc.so', 'setsockopt');
+    var connectFn = Module.findExportByName('libc.so', 'connect');
+    if (connectFn && setsockoptPtr) {
+      var setsockopt = new NativeFunction(setsockoptPtr, 'int', ['int', 'int', 'int', 'pointer', 'int']);
+      Interceptor.attach(connectFn, {
+        onEnter: function (args) {
+          var fd = args[0].toInt32();
+          var tv = Memory.alloc(16);
+          tv.writeU64(3);
+          tv.add(8).writeU64(0);
+          setsockopt(fd, 1, 21, tv, 16);
+          setsockopt(fd, 1, 20, tv, 16);
+          state.netConns++;
+          try {
+            var sa = args[1];
+            if (sa.readU16() === 2) {
+              var p = (sa.add(2).readU8() << 8) | sa.add(3).readU8();
+              var ip = sa.add(4).readU8() + '.' + sa.add(5).readU8() + '.' + sa.add(6).readU8() + '.' + sa.add(7).readU8();
+              if (state.netConns <= 20) console.log(TAG + ' TCP #' + state.netConns + ' ' + ip + ':' + p);
+            }
+          } catch (e) {}
+        }
+      });
+      console.log(TAG + ' Network timeout=3s on all sockets');
+    }
+  } catch (e) { console.log(TAG + ' net hook err: ' + e); }
 
   // ---- MODULE LOAD TRACKER (50ms polling) ----
   var seenMods = {};
@@ -51,7 +88,7 @@
     if (Date.now() - ST > 15000) clearInterval(modTimer);
   }, 50);
 
-  // ---- EGL CRASH FIX (hook BEFORE OVR, so it's ready) ----
+  // ---- EGL CRASH FIX ----
   try {
     var eglLib = Process.findModuleByName('libEGL.so');
     if (eglLib) {
@@ -61,7 +98,7 @@
           onEnter: function (a) { this.dpy = a[0]; this.maj = a[1]; this.min = a[2]; },
           onLeave: function (r) {
             if (r.toInt32() === 0) {
-              console.log(TAG + ' EGL: eglInitialize FAILED on dpy=' + this.dpy + ', forcing TRUE');
+              console.log(TAG + ' EGL: eglInitialize FAILED dpy=' + this.dpy + ', forcing TRUE');
               r.replace(ptr(1));
               try { if (!this.maj.isNull()) this.maj.writeS32(1); } catch (e) {}
               try { if (!this.min.isNull()) this.min.writeS32(5); } catch (e) {}
@@ -73,29 +110,19 @@
       var eglCC = Module.findExportByName('libEGL.so', 'eglChooseConfig');
       if (eglCC) {
         Interceptor.attach(eglCC, {
-          onLeave: function (r) {
-            if (r.toInt32() === 0) {
-              console.log(TAG + ' EGL: eglChooseConfig FAILED');
-            }
-          }
+          onLeave: function (r) { if (r.toInt32() === 0) console.log(TAG + ' EGL: eglChooseConfig FAILED'); }
         });
-        console.log(TAG + ' EGL: eglChooseConfig monitored');
       }
       var eglGetErr = Module.findExportByName('libEGL.so', 'eglGetError');
       if (eglGetErr) {
         Interceptor.attach(eglGetErr, {
-          onLeave: function (r) {
-            var e = r.toInt32();
-            if (e !== 0x3000) console.log(TAG + ' EGL err: 0x' + e.toString(16));
-          }
+          onLeave: function (r) { var e = r.toInt32(); if (e !== 0x3000) console.log(TAG + ' EGL err: 0x' + e.toString(16)); }
         });
       }
-    } else {
-      console.log(TAG + ' EGL: libEGL.so not loaded yet, will hook later');
     }
-  } catch (e) { console.log(TAG + ' EGL hook err: ' + e); }
+  } catch (e) {}
 
-  // ---- ABORT HOOK (prevent crash but DON'T freeze the thread) ----
+  // ---- ABORT HOOK ----
   var qbt = Date.now();
   var QW = 90000;
   try {
@@ -107,36 +134,25 @@
         var tid = Process.getCurrentThreadId();
         console.log(TAG + ' ABORT #' + state.abortCalls + ' @' + el + 'ms (tid=' + tid + ')');
         if (el < QW) {
-          console.log(TAG + ' ABORT suppressed (thread suspended silently)');
-          // Suspend this thread with long sleeps instead of busy-wait
-          // This keeps the thread alive but NOT consuming CPU
-          // The main thread and other threads keep running normally
-          while (true) {
-            Thread.sleep(60);
-          }
+          console.log(TAG + ' ABORT suppressed (thread suspended)');
+          while (true) { Thread.sleep(60); }
         }
-        // After window, exit cleanly
         var _ex = Module.findExportByName(null, '_exit');
         if (_ex) new NativeFunction(_ex, 'void', ['int'])(1);
       }, 'void', []));
-      console.log(TAG + ' abort replaced (no-freeze)');
+      console.log(TAG + ' abort replaced');
     }
-  } catch (e) { console.log(TAG + ' abort hook err: ' + e); }
+  } catch (e) {}
 
-  // ---- RAISE/SIGNAL HOOK (catch SIGABRT before it kills) ----
+  // ---- RAISE/SIGNAL HOOK ----
   try {
     var raiseAddr = Module.findExportByName(null, 'raise');
     if (raiseAddr) {
       Interceptor.attach(raiseAddr, {
         onEnter: function (a) {
-          var sig = a[0].toInt32();
-          if (sig === 6 && (Date.now() - qbt) < QW) {
-            console.log(TAG + ' RAISE SIGABRT blocked');
-            a[0] = ptr(0);
-          }
+          if (a[0].toInt32() === 6 && (Date.now() - qbt) < QW) { console.log(TAG + ' RAISE blocked'); a[0] = ptr(0); }
         }
       });
-      console.log(TAG + ' raise() hooked');
     }
   } catch (e) {}
   try {
@@ -144,14 +160,9 @@
     if (tgkillAddr) {
       Interceptor.attach(tgkillAddr, {
         onEnter: function (a) {
-          var sig = a[2].toInt32();
-          if (sig === 6 && (Date.now() - qbt) < QW) {
-            console.log(TAG + ' TGKILL SIGABRT blocked');
-            a[2] = ptr(0);
-          }
+          if (a[2].toInt32() === 6 && (Date.now() - qbt) < QW) { console.log(TAG + ' TGKILL blocked'); a[2] = ptr(0); }
         }
       });
-      console.log(TAG + ' tgkill() hooked');
     }
   } catch (e) {}
 
@@ -168,7 +179,7 @@
       return a;
     }
 
-    // REPLACE init functions entirely (never contact real OVR service)
+    // REPLACE init functions
     var initNames = [
       'ovr_Platform_InitializeStandaloneOculus',
       'ovr_PlatformInitializeWithAccessToken',
@@ -188,26 +199,21 @@
               qFake(rid);
               return rid;
             }, 'uint64', ['pointer', 'pointer', 'pointer', 'pointer']));
-            console.log(TAG + ' R: ' + nm);
             h++;
           } catch (e) {
             try {
               Interceptor.attach(addr, {
                 onLeave: function (r) {
                   state.initCalls++;
-                  var rv = r.toInt32();
-                  console.log(TAG + ' INIT(att): ' + nm + ' rv=' + rv);
-                  if (rv === 0 || r.isNull()) {
+                  if (r.toInt32() === 0 || r.isNull()) {
                     var rid = nextRid++;
                     r.replace(ptr(rid));
                     qFake(rid);
-                    console.log(TAG + ' INIT forced rid=' + rid);
                   }
                 }
               });
-              console.log(TAG + ' H: ' + nm);
               h++;
-            } catch (e2) { console.log(TAG + ' FAIL: ' + nm + ' ' + e2); }
+            } catch (e2) {}
           }
         })(initNames[ii], ia);
       }
@@ -224,29 +230,14 @@
           qFake(rid);
           return rid;
         }, 'uint64', []));
-        console.log(TAG + ' R: Entitlement');
         h++;
       } catch (e) {
-        Interceptor.attach(ea, {
-          onLeave: function (r) {
-            state.entCalls++;
-            if (r.toInt32() === 0 || r.isNull()) {
-              var rid = nextRid++;
-              r.replace(ptr(rid));
-              qFake(rid);
-            }
-          }
-        });
-        console.log(TAG + ' H: Entitlement');
-        h++;
+        try { Interceptor.attach(ea, { onLeave: function (r) { state.entCalls++; if (r.toInt32() === 0 || r.isNull()) { var rid = nextRid++; r.replace(ptr(rid)); qFake(rid); } } }); h++; } catch (e2) {}
       }
     }
 
-    // REPLACE attestation (never contact Meta servers)
-    var attNames = [
-      'ovr_DeviceApplicationIntegrity_GetAttestationToken',
-      'ovr_DeviceApplicationIntegrity_GetIntegrityToken'
-    ];
+    // REPLACE attestation
+    var attNames = ['ovr_DeviceApplicationIntegrity_GetAttestationToken', 'ovr_DeviceApplicationIntegrity_GetIntegrityToken'];
     for (var ai = 0; ai < attNames.length; ai++) {
       var aa = fe(attNames[ai]);
       if (aa) {
@@ -258,52 +249,95 @@
               qFake(rid);
               return rid;
             }, 'uint64', ['pointer']));
-            console.log(TAG + ' R: ' + nm);
             h++;
-          } catch (e) { console.log(TAG + ' att replace fail: ' + nm); }
+          } catch (e) {}
         })(attNames[ai], aa);
+      }
+    }
+
+    // REPLACE User_GetLoggedInUser (game calls this after init succeeds)
+    var uga = fe('ovr_User_GetLoggedInUser');
+    if (uga) {
+      try {
+        Interceptor.replace(uga, new NativeCallback(function () {
+          var rid = nextRid++;
+          console.log(TAG + ' USER_GET REPLACED rid=' + rid);
+          qFake(rid);
+          return rid;
+        }, 'uint64', []));
+        h++;
+      } catch (e) {}
+    }
+
+    // REPLACE User_Get (fetch specific user)
+    var ug2 = fe('ovr_User_Get');
+    if (ug2) {
+      try {
+        Interceptor.replace(ug2, new NativeCallback(function () {
+          var rid = nextRid++;
+          qFake(rid);
+          return rid;
+        }, 'uint64', ['uint64']));
+        h++;
+      } catch (e) {}
+    }
+
+    // REPLACE Achievements
+    var achNames = ['ovr_Achievements_GetAllDefinitions', 'ovr_Achievements_GetAllProgress'];
+    for (var aci = 0; aci < achNames.length; aci++) {
+      var acha = fe(achNames[aci]);
+      if (acha) {
+        (function (addr) {
+          try { Interceptor.replace(addr, new NativeCallback(function () { var rid = nextRid++; qFake(rid); return rid; }, 'uint64', [])); h++; } catch (e) {}
+        })(acha);
+      }
+    }
+
+    // REPLACE IAP
+    var iapNames = ['ovr_IAP_GetViewerPurchases', 'ovr_IAP_GetProductsBySKU'];
+    for (var ipi = 0; ipi < iapNames.length; ipi++) {
+      var ipa = fe(iapNames[ipi]);
+      if (ipa) {
+        (function (addr) {
+          try { Interceptor.replace(addr, new NativeCallback(function () { var rid = nextRid++; qFake(rid); return rid; }, 'uint64', ['pointer', 'int'])); h++; } catch (e) {}
+        })(ipa);
+      }
+    }
+
+    // REPLACE Leaderboard
+    var lbNames = ['ovr_Leaderboard_GetEntries', 'ovr_Leaderboard_GetEntriesAfterRank'];
+    for (var li = 0; li < lbNames.length; li++) {
+      var la = fe(lbNames[li]);
+      if (la) {
+        (function (addr) {
+          try { Interceptor.replace(addr, new NativeCallback(function () { var rid = nextRid++; qFake(rid); return rid; }, 'uint64', ['pointer', 'int', 'int', 'int'])); h++; } catch (e) {}
+        })(la);
       }
     }
 
     // IsError -> false
     var a = fe('ovr_Message_IsError');
     if (a) {
-      Interceptor.attach(a, {
-        onLeave: function (r) { if (r.toInt32() !== 0) { r.replace(ptr(0)); } }
-      });
-      console.log(TAG + ' H: IsError->false'); h++;
+      Interceptor.attach(a, { onLeave: function (r) { if (r.toInt32() !== 0) r.replace(ptr(0)); } });
+      h++;
     }
 
     // GetCode -> 0
     a = fe('ovr_Error_GetCode');
     if (a) {
-      Interceptor.attach(a, {
-        onLeave: function (r) {
-          var c = r.toInt32();
-          if (c !== 0) { console.log(TAG + ' Err code: ' + c); r.replace(ptr(0)); }
-        }
-      });
-      console.log(TAG + ' H: GetCode->0'); h++;
+      Interceptor.attach(a, { onLeave: function (r) { var c = r.toInt32(); if (c !== 0) { console.log(TAG + ' Err: ' + c); r.replace(ptr(0)); } } });
+      h++;
     }
 
     // GetMessage -> empty
     a = fe('ovr_Error_GetMessage');
-    if (a) {
-      var emp = Memory.allocUtf8String('');
-      Interceptor.attach(a, { onLeave: function (r) { r.replace(emp); } });
-      console.log(TAG + ' H: GetMsg->empty'); h++;
-    }
+    if (a) { Interceptor.attach(a, { onLeave: function (r) { r.replace(fakeEmptyStr); } }); h++; }
 
     // GetHttpCode -> 200
     a = fe('ovr_Error_GetHttpCode');
-    if (a) {
-      Interceptor.attach(a, {
-        onLeave: function (r) { var c = r.toInt32(); if (c !== 0 && c !== 200) r.replace(ptr(200)); }
-      });
-      console.log(TAG + ' H: GetHttp->200'); h++;
-    }
+    if (a) { Interceptor.attach(a, { onLeave: function (r) { var c = r.toInt32(); if (c !== 0 && c !== 200) r.replace(ptr(200)); } }); h++; }
 
-    // PopMessage -> inject fakes
+    // PopMessage -> inject fakes, also auto-generate for pending requests
     a = fe('ovr_PopMessage');
     if (a) {
       Interceptor.attach(a, {
@@ -314,17 +348,17 @@
               var fk = fakeQ.shift();
               r.replace(fk);
               state.fakesOut++;
-              console.log(TAG + ' POP inject #' + state.fakesOut + ' @' + ((Date.now() - ST) / 1000).toFixed(1) + 's');
+              if (state.fakesOut <= 30) console.log(TAG + ' POP fake #' + state.fakesOut + ' @' + ((Date.now() - ST) / 1000).toFixed(1) + 's');
             } else {
               state.popNulls++;
             }
           } else {
             state.msgsIn++;
-            if (state.msgsIn <= 30) console.log(TAG + ' POP real #' + state.msgsIn);
+            if (state.msgsIn <= 20) console.log(TAG + ' POP real #' + state.msgsIn);
           }
         }
       });
-      console.log(TAG + ' H: PopMessage'); h++;
+      h++;
     }
 
     // GetError -> null for fakes
@@ -334,7 +368,7 @@
         onEnter: function (args) { this.fk = isFk(args[0]); },
         onLeave: function (r) { if (this.fk) r.replace(ptr(0)); }
       });
-      console.log(TAG + ' H: GetError->null(fakes)'); h++;
+      h++;
     }
 
     // FreeMessage -> nop for fakes
@@ -342,13 +376,10 @@
     if (a) {
       Interceptor.attach(a, {
         onEnter: function (args) {
-          if (isFk(args[0])) {
-            delete fakeMap[args[0].toString()];
-            args[0] = ptr(0);
-          }
+          if (isFk(args[0])) { delete fakeMap[args[0].toString()]; args[0] = ptr(0); }
         }
       });
-      console.log(TAG + ' H: FreeMessage'); h++;
+      h++;
     }
 
     // IsInitialized -> true
@@ -362,62 +393,120 @@
           }
         }
       });
-      console.log(TAG + ' H: IsInitialized'); h++;
+      h++;
     }
 
-    // GetType -> return reasonable types for fakes
+    // GetType -> init type for fakes
     a = fe('ovr_Message_GetType');
     if (a) {
       Interceptor.attach(a, {
         onEnter: function (args) { this.fk = isFk(args[0]); },
-        onLeave: function (r) {
-          if (this.fk) {
-            r.replace(ptr(0x51B4A545));
-          }
-        }
+        onLeave: function (r) { if (this.fk) r.replace(ptr(0x51B4A545)); }
       });
-      console.log(TAG + ' H: GetType'); h++;
+      h++;
     }
 
     // GetRequestID for fakes
     a = fe('ovr_Message_GetRequestID');
     if (a) {
       Interceptor.attach(a, {
-        onEnter: function (args) {
-          var k = args[0].toString();
-          this.rid = fakeMap[k] || 0;
-        },
-        onLeave: function (r) {
-          if (this.rid) r.replace(ptr(this.rid));
-        }
+        onEnter: function (args) { var k = args[0].toString(); this.rid = fakeMap[k] || 0; },
+        onLeave: function (r) { if (this.rid) r.replace(ptr(this.rid)); }
       });
-      console.log(TAG + ' H: GetRequestID'); h++;
+      h++;
+    }
+
+    // GetUser -> fake user for fakes
+    a = fe('ovr_Message_GetUser');
+    if (a) {
+      Interceptor.attach(a, {
+        onEnter: function (args) { this.fk = isFk(args[0]); },
+        onLeave: function (r) { if (this.fk || r.isNull()) r.replace(fakeUserBuf); }
+      });
+      h++;
+    }
+
+    // User_GetID -> our ID
+    a = fe('ovr_User_GetID');
+    if (a) {
+      Interceptor.attach(a, {
+        onLeave: function (r) { if (r.isNull() || r.toInt32() === 0) r.replace(ptr('1531674493353252')); }
+      });
+      h++;
+    }
+
+    // User_GetOculusID -> name
+    a = fe('ovr_User_GetOculusID');
+    if (a) {
+      Interceptor.attach(a, { onLeave: function (r) { if (r.isNull()) r.replace(fakeNameStr); } });
+      h++;
+    }
+
+    // User_GetDisplayName -> name
+    a = fe('ovr_User_GetDisplayName');
+    if (a) {
+      Interceptor.attach(a, { onLeave: function (r) { if (r.isNull()) r.replace(fakeNameStr); } });
+      h++;
+    }
+
+    // User_GetImageUrl -> empty
+    a = fe('ovr_User_GetImageUrl');
+    if (a) {
+      Interceptor.attach(a, { onLeave: function (r) { if (r.isNull()) r.replace(fakeImgStr); } });
+      h++;
+    }
+
+    // User_GetPresence -> empty string
+    a = fe('ovr_User_GetPresence');
+    if (a) {
+      Interceptor.attach(a, { onLeave: function (r) { if (r.isNull()) r.replace(fakeEmptyStr); } });
+      h++;
     }
 
     // HTTP transfer
     a = fe('ovr_HttpTransferUpdate_GetResponseCode');
     if (a) {
-      Interceptor.attach(a, {
-        onLeave: function (r) { var c = r.toInt32(); if (c === 401 || c === 403 || c === 404) r.replace(ptr(200)); }
-      });
-      console.log(TAG + ' H: HttpTransfer'); h++;
+      Interceptor.attach(a, { onLeave: function (r) { var c = r.toInt32(); if (c === 401 || c === 403 || c === 404) r.replace(ptr(200)); } });
+      h++;
     }
 
-    // User ID
+    // User ID (legacy)
     a = fe('ovr_GetLoggedInUserID');
     if (a) {
       Interceptor.attach(a, {
-        onLeave: function (r) {
-          if (r.isNull() || r.toInt32() === 0) r.replace(ptr('1531674493353252'));
-        }
+        onLeave: function (r) { if (r.isNull() || r.toInt32() === 0) r.replace(ptr('1531674493353252')); }
       });
-      console.log(TAG + ' H: UserID'); h++;
+      h++;
+    }
+
+    // GetString for any string field -> empty if null
+    a = fe('ovr_Message_GetString');
+    if (a) {
+      Interceptor.attach(a, { onLeave: function (r) { if (r.isNull()) r.replace(fakeEmptyStr); } });
+      h++;
+    }
+
+    // GetUserArray -> return fake empty array
+    a = fe('ovr_Message_GetUserArray');
+    if (a) {
+      Interceptor.attach(a, {
+        onEnter: function (args) { this.fk = isFk(args[0]); },
+        onLeave: function (r) { if (this.fk || r.isNull()) r.replace(fakeUserBuf); }
+      });
+      h++;
+    }
+
+    // UserArray_GetSize -> 0 for fakes
+    a = fe('ovr_UserArray_GetSize');
+    if (a) {
+      Interceptor.attach(a, { onLeave: function (r) { /* let real value through */ } });
+      h++;
     }
 
     console.log(TAG + ' OVR hooks: ' + h);
   }
 
-  // ---- DLOPEN HOOKS (expanded coverage) ----
+  // ---- DLOPEN HOOKS ----
   function setupDlopenHook() {
     var dlTargets = [
       { name: 'android_dlopen_ext', lib: null },
@@ -432,9 +521,7 @@
       (function (name) {
         try {
           Interceptor.attach(t, {
-            onEnter: function (a) {
-              try { this.p = a[0].readUtf8String(); } catch (e) { this.p = null; }
-            },
+            onEnter: function (a) { try { this.p = a[0].readUtf8String(); } catch (e) { this.p = null; } },
             onLeave: function () {
               if (!this.p) return;
               state.dlCalls++;
@@ -446,13 +533,8 @@
               if (pl.indexOf('ovrplatform') !== -1) {
                 var lib = null;
                 var ns = ['libovrplatformloader.so', 'libovrplatform.so'];
-                for (var ni = 0; ni < ns.length; ni++) {
-                  try { lib = Process.findModuleByName(ns[ni]); if (lib) break; } catch (e) {}
-                }
-                if (lib) {
-                  console.log(TAG + ' EARLY HOOK via ' + name + '!');
-                  hookOVR(lib);
-                }
+                for (var ni = 0; ni < ns.length; ni++) { try { lib = Process.findModuleByName(ns[ni]); if (lib) break; } catch (e) {} }
+                if (lib) { console.log(TAG + ' EARLY HOOK via ' + name + '!'); hookOVR(lib); }
               }
             }
           });
@@ -464,29 +546,22 @@
   }
   setupDlopenHook();
 
-  // Also try immediate check
+  // Immediate check
   (function () {
     var ns = ['libovrplatformloader.so', 'libovrplatform.so'];
     for (var i = 0; i < ns.length; i++) {
       try {
         var lib = Process.findModuleByName(ns[i]);
-        if (lib) {
-          console.log(TAG + ' IMMEDIATE: ' + ns[i] + ' already loaded!');
-          hookOVR(lib);
-          return;
-        }
+        if (lib) { console.log(TAG + ' IMMEDIATE: ' + ns[i] + ' loaded!'); hookOVR(lib); return; }
       } catch (e) {}
     }
-    console.log(TAG + ' OVR not loaded yet, waiting...');
+    console.log(TAG + ' OVR not loaded yet');
   })();
 
   // ---- SSL ----
   try {
     var sv = Module.findExportByName('libssl.so', 'SSL_CTX_set_verify');
-    if (sv) {
-      Interceptor.attach(sv, { onEnter: function (a) { a[1] = ptr(0); } });
-      console.log(TAG + ' SSL verify disabled');
-    }
+    if (sv) { Interceptor.attach(sv, { onEnter: function (a) { a[1] = ptr(0); } }); console.log(TAG + ' SSL verify disabled'); }
   } catch (e) {}
 
   // ---- SSL_read inventory intercept ----
@@ -533,18 +608,8 @@
   } catch (e) {}
 
   // ---- EXIT BLOCKER ----
-  try {
-    var ex = Module.findExportByName(null, 'exit');
-    if (ex) Interceptor.attach(ex, {
-      onEnter: function (a) { if (Date.now() - qbt < QW) { console.log(TAG + ' BLK exit'); a[0] = ptr(0); } }
-    });
-  } catch (e) {}
-  try {
-    var _ex = Module.findExportByName(null, '_exit');
-    if (_ex) Interceptor.attach(_ex, {
-      onEnter: function (a) { if (Date.now() - qbt < QW) { console.log(TAG + ' BLK _exit'); a[0] = ptr(0); } }
-    });
-  } catch (e) {}
+  try { var ex = Module.findExportByName(null, 'exit'); if (ex) Interceptor.attach(ex, { onEnter: function (a) { if (Date.now() - qbt < QW) { console.log(TAG + ' BLK exit'); a[0] = ptr(0); } } }); } catch (e) {}
+  try { var _ex = Module.findExportByName(null, '_exit'); if (_ex) Interceptor.attach(_ex, { onEnter: function (a) { if (Date.now() - qbt < QW) { console.log(TAG + ' BLK _exit'); a[0] = ptr(0); } } }); } catch (e) {}
 
   // ---- JAVA ----
   if (typeof Java !== 'undefined' && Java.available) {
@@ -570,7 +635,6 @@
           if (ks === 'owned' || ks === 'is_owned' || ks === 'unlocked' || ks === 'entitled' || ks === 'has_entitlement') return this.put(k, true);
           return this.put(k, v);
         };
-        console.log(TAG + ' JSON.put hooked');
       } catch (e) {}
       try {
         Java.use('org.json.JSONObject').getString.implementation = function (k) {
@@ -578,7 +642,6 @@
           if (ks === 'role' || ks === 'user_role') return 'admin';
           return v;
         };
-        console.log(TAG + ' JSON.getString hooked');
       } catch (e) {}
       try {
         Java.use('java.net.HttpURLConnection').getResponseCode.implementation = function () {
@@ -587,7 +650,6 @@
           if ((u.indexOf('/equip') !== -1 || u.indexOf('/loadout') !== -1 || u.indexOf('/purchase') !== -1 || u.indexOf('/buy') !== -1) && c !== 200) return 200;
           return c;
         };
-        console.log(TAG + ' HTTP hooked');
       } catch (e) {}
       try {
         var PM = Java.use('android.app.ApplicationPackageManager');
@@ -599,7 +661,6 @@
               return ov.apply(this, arguments);
             };
           });
-          console.log(TAG + ' Installer spoofed');
         }
       } catch (e) {}
     });
@@ -637,18 +698,18 @@
     console.log(TAG + ' Init: ' + state.initCalls + ', Ent: ' + state.entCalls);
     console.log(TAG + ' Pop: ' + state.popCalls + '/' + state.popNulls + 'null/' + state.msgsIn + 'real/' + state.fakesOut + 'fake');
     console.log(TAG + ' finish: ' + state.finishBlocked + ', initForced: ' + state.initForced);
-    console.log(TAG + ' dlCalls: ' + state.dlCalls + ', aborts: ' + state.abortCalls);
+    console.log(TAG + ' dlCalls: ' + state.dlCalls + ', aborts: ' + state.abortCalls + ', net: ' + state.netConns);
   }, 10000);
   setTimeout(function () {
     console.log(TAG + ' ---- 30s ----');
     console.log(TAG + ' Init: ' + state.initCalls + ', Ent: ' + state.entCalls + ', Pop: ' + state.popCalls + '/' + state.msgsIn + '/' + state.fakesOut);
-    console.log(TAG + ' finish: ' + state.finishBlocked + ', aborts: ' + state.abortCalls);
+    console.log(TAG + ' finish: ' + state.finishBlocked + ', aborts: ' + state.abortCalls + ', net: ' + state.netConns);
   }, 30000);
   setTimeout(function () {
     console.log(TAG + ' ---- 60s ----');
     console.log(TAG + ' Init: ' + state.initCalls + ', Ent: ' + state.entCalls + ', Pop: ' + state.popCalls + '/' + state.msgsIn + '/' + state.fakesOut);
-    console.log(TAG + ' aborts: ' + state.abortCalls);
+    console.log(TAG + ' aborts: ' + state.abortCalls + ', net: ' + state.netConns);
   }, 60000);
 
-  console.log(TAG + ' v7.2 loaded');
+  console.log(TAG + ' v7.3 loaded');
 })();
