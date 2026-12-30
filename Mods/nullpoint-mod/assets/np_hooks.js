@@ -1,10 +1,6 @@
 /*
- * Null Point - Root Mod Hooks (v10)
+ * Null Point - Root Mod Hooks (v16 ULTIMATE)
  * Null Meridian Interactive
- *
- * Fixed: retry loop polling il2cpp API during init was breaking
- * the game's startup. Now hooks il2cpp_init directly (fires when
- * il2cpp finishes) with a one-shot delayed fallback. No polling.
  */
 
 'use strict';
@@ -31,6 +27,10 @@ function initApi() {
         'il2cpp_class_get_namespace',
         'il2cpp_class_get_method_from_name',
         'il2cpp_init',
+        'il2cpp_class_get_field_from_name',
+        'il2cpp_field_get_offset',
+        'il2cpp_field_static_get_value',
+        'il2cpp_field_static_set_value',
     ];
     var sigs = {
         il2cpp_domain_get:                 ['pointer', []],
@@ -43,6 +43,10 @@ function initApi() {
         il2cpp_class_get_namespace:        ['pointer', ['pointer']],
         il2cpp_class_get_method_from_name: ['pointer', ['pointer', 'pointer', 'int']],
         il2cpp_init:                       ['pointer', ['pointer']],
+        il2cpp_class_get_field_from_name:  ['pointer', ['pointer', 'pointer']],
+        il2cpp_field_get_offset:           ['int',     ['pointer']],
+        il2cpp_field_static_get_value:     ['void',    ['pointer', 'pointer']],
+        il2cpp_field_static_set_value:     ['void',    ['pointer', 'pointer']],
     };
     var ok = 0;
     for (var i = 0; i < names.length; i++) {
@@ -57,7 +61,7 @@ function initApi() {
             ok++;
         }
     }
-    log('resolved ' + ok + '/10 API');
+    log('resolved ' + ok + '/' + names.length + ' API');
     return ok;
 }
 
@@ -134,6 +138,23 @@ function safe(p) {
     return p.compare(ptr(0x10000)) > 0;
 }
 
+function setStaticFloat(klass, fieldName, val) {
+    if (!api.il2cpp_class_get_field_from_name) return false;
+    try {
+        var s = Memory.allocUtf8String(fieldName);
+        var fi = api.il2cpp_class_get_field_from_name(klass, s);
+        if (!fi || fi.isNull()) return false;
+        var buf = Memory.alloc(4);
+        buf.writeFloat(val);
+        api.il2cpp_field_static_set_value(fi, buf);
+        log('  static ' + fieldName + ' = ' + val);
+        return true;
+    } catch(e) {
+        log('  static ' + fieldName + ' err: ' + e.message);
+        return false;
+    }
+}
+
 // ============================================================
 
 function go() {
@@ -152,17 +173,17 @@ function go() {
 
     var Weapon = findCls(img, 'NullPoint', 'Weapon');
     var Match = findCls(img, 'NullPoint', 'Match');
-    var Skin = findCls(img, 'NullPoint', 'Skin');
     var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
     var Hitbox = findCls(img, 'NullPoint', 'Hitbox');
 
-    // --- Weapon/Match ---
-    if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'Reloading=false');
-    if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DamageAllowed=true');
+    // --- core retval hooks ---
+    if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'NoReload');
+    if (Match) {
+        hookRet(Match, 'get_DamageAllowed', 0, 1, 'DmgAllowed');
+        hookRet(Match, 'Harms', 1, 1, 'Harms=true');
+    }
 
-    // skins removed (crashes game)
-
-    // --- Gameplay-only: infinite ammo + no recoil ---
+    // --- WEAPON: infinite ammo + 135 dmg + full auto + silent + laser ---
     if (Weapon) {
         var tryFire = getImpl(Weapon, 'TryFire', 4);
         if (tryFire) {
@@ -174,18 +195,22 @@ function go() {
                             if (!safe(w)) return;
                             this.w = w;
                             this.savedAmmo = w.add(0x38).readS32();
-                            w.add(0x3c).writeFloat(0.0);  // reloadLeft
-                            w.add(0x50).writeFloat(0.0);  // kickBack
-                            w.add(0x54).writeFloat(0.0);  // kickUp
-                            w.add(0x58).writeFloat(0.0);  // kickSide
+                            w.add(0x3c).writeFloat(0.0);  // reloadLeft=0
+                            w.add(0x50).writeFloat(0.0);  // kickBack=0
+                            w.add(0x54).writeFloat(0.0);  // kickUp=0
+                            w.add(0x58).writeFloat(0.0);  // kickSide=0
                             var def = w.add(0x20).readPointer();
                             if (safe(def)) {
                                 def.add(0x28).writeFloat(135.0);  // damage
                                 def.add(0x30).writeFloat(0.0);    // spread=0
-                                def.add(0x38).writeFloat(200.0);  // range
-                                def.add(0x3c).writeFloat(1.5);    // headMult (subtle)
-                                def.add(0x40).writeFloat(0.0);    // kick
-                                def.add(0x44).writeFloat(0.0);    // recoil
+                                def.add(0x34).writeFloat(0.0);    // reload time=0
+                                def.add(0x38).writeFloat(999.0);  // range
+                                def.add(0x3c).writeFloat(1.5);    // headMult
+                                def.add(0x40).writeFloat(0.0);    // kick=0
+                                def.add(0x44).writeFloat(0.0);    // recoil=0
+                                def.add(0x54).writeU8(1);         // auto=true (full auto)
+                                def.add(0x91).writeU8(1);         // silent=true
+                                def.add(0x92).writeU8(1);         // laser=true
                             }
                         } catch(e) {}
                     },
@@ -197,12 +222,12 @@ function go() {
                     }
                 });
                 hooks++;
-                log('  OK: TryFire');
+                log('  OK: TryFire (dmg+auto+silent+laser)');
             } catch(e) { log('  err: TryFire ' + e.message); }
         }
     }
 
-    // --- Gameplay-only: headshot ---
+    // --- HEADSHOT: force every hit to headshot (onLeave so it sticks) ---
     if (Hitbox) {
         var hitAdd = getImpl(Hitbox, 'Add', 3);
         if (hitAdd) {
@@ -211,17 +236,28 @@ function go() {
                     onEnter: function(args) {
                         try {
                             var hb = args[0];
-                            if (safe(hb)) hb.add(0x28).writeU8(1);
+                            if (safe(hb)) {
+                                hb.add(0x28).writeU8(1); // head=true
+                                hb.add(0x29).writeU8(0); // limb=false (not a limb shot)
+                            }
+                        } catch(e) {}
+                    },
+                    onLeave: function() {
+                        try {
+                            if (this.hb && safe(this.hb)) {
+                                this.hb.add(0x28).writeU8(1);
+                                this.hb.add(0x29).writeU8(0);
+                            }
                         } catch(e) {}
                     }
                 });
                 hooks++;
-                log('  OK: Hitbox.Add');
-            } catch(e) { log('  err: Hitbox.Add ' + e.message); }
+                log('  OK: Hitbox (force head, onEnter+onLeave)');
+            } catch(e) { log('  err: Hitbox ' + e.message); }
         }
     }
 
-    // --- Gameplay-only: speed ---
+    // --- SPEED: boost + fly + static speed fields ---
     if (PlayerRig) {
         var boost = getImpl(PlayerRig, 'Boosting', 0);
         if (boost) {
@@ -234,7 +270,7 @@ function go() {
                     }
                 });
                 hooks++;
-                log('  OK: Boosting');
+                log('  OK: Boosting (inf)');
             } catch(e) { log('  err: Boosting ' + e.message); }
         }
 
@@ -249,8 +285,31 @@ function go() {
                     }
                 });
                 hooks++;
-                log('  OK: Fly');
+                log('  OK: Fly (inf boost)');
             } catch(e) { log('  err: Fly ' + e.message); }
+        }
+
+        // static speed fields
+        setStaticFloat(PlayerRig, 'MaxSpeed', 15.0);
+        setStaticFloat(PlayerRig, 'BoostSpeed', 25.0);
+        setStaticFloat(PlayerRig, 'ThrustSpeed', 30.0);
+        setStaticFloat(PlayerRig, 'Cruise', 12.0);
+        setStaticFloat(PlayerRig, 'BoostRefill', 999.0);
+    }
+
+    // --- ANTI-FLASH: prevent dazzle ---
+    if (PlayerRig) {
+        var dazzle = getImpl(PlayerRig, 'Dazzle', 1);
+        if (dazzle) {
+            try {
+                Interceptor.attach(dazzle, {
+                    onEnter: function(args) {
+                        try { args[1] = ptr(0); } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: Anti-flash');
+            } catch(e) { log('  err: Dazzle ' + e.message); }
         }
     }
 
@@ -258,13 +317,12 @@ function go() {
 }
 
 // ============================================================
-// ENTRY: two paths to install hooks, whichever fires first wins
+// ENTRY
 
 function onModuleReady(mod) {
     log('il2cpp at ' + mod.base + ' (' + mod.size + ' bytes)');
     initApi();
 
-    // Path A: hook il2cpp_init, fires when il2cpp finishes setup
     var initAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_init');
     if (initAddr) {
         try {
@@ -282,7 +340,6 @@ function onModuleReady(mod) {
         log('il2cpp_init not found');
     }
 
-    // Path B: delayed fallback in case il2cpp_init already ran
     setTimeout(function() {
         if (!installed) {
             log('fallback: trying API after 5s delay');
@@ -290,7 +347,6 @@ function onModuleReady(mod) {
         }
     }, 5000);
 
-    // Path C: second fallback at 10s
     setTimeout(function() {
         if (!installed) {
             log('fallback2: trying API after 10s delay');
