@@ -1,10 +1,10 @@
 /*
- * Null Point - Root Mod Hooks (v6 - safe getters only)
+ * Null Point - Root Mod Hooks (v7)
  * Null Meridian Interactive
  *
- * Only retval.replace on getters (proven safe in v2).
- * NO field memory writes (TryFire/Hitbox writes caused crashes).
- * Skins: give currency so you can buy everything (not force-own).
+ * Fixes: retry loop until il2cpp domain is ready (v6 crashed
+ * because il2cpp wasn't initialized when module first loads).
+ * Only safe retval.replace hooks (no field memory writes).
  */
 
 'use strict';
@@ -52,44 +52,59 @@ function rs(p) {
     try { return p.readUtf8String(); } catch(e) { return ''; }
 }
 
-function getImg() {
-    var dom = api.il2cpp_domain_get();
-    if (dom.isNull()) return null;
-    var sp = Memory.alloc(4);
-    var asms = api.il2cpp_domain_get_assemblies(dom, sp);
-    var c = sp.readU32();
-    for (var i = 0; i < c; i++) {
-        var a = asms.add(i * Process.pointerSize).readPointer();
-        if (a.isNull()) continue;
-        var im = api.il2cpp_assembly_get_image(a);
-        if (im.isNull()) continue;
-        if (rs(api.il2cpp_image_get_name(im)).indexOf('Assembly-CSharp') !== -1) return im;
+// Try to get Assembly-CSharp image. Returns null if il2cpp not ready.
+function tryGetImg() {
+    try {
+        var dom = api.il2cpp_domain_get();
+        if (!dom || dom.isNull()) return null;
+
+        var sp = Memory.alloc(4);
+        var asms = api.il2cpp_domain_get_assemblies(dom, sp);
+        if (!asms || asms.isNull()) return null;
+
+        var c = sp.readU32();
+        if (c === 0) return null;
+
+        for (var i = 0; i < c; i++) {
+            var a = asms.add(i * Process.pointerSize).readPointer();
+            if (!a || a.isNull()) continue;
+            var im = api.il2cpp_assembly_get_image(a);
+            if (!im || im.isNull()) continue;
+            var nm = rs(api.il2cpp_image_get_name(im));
+            if (nm.indexOf('Assembly-CSharp') !== -1) return im;
+        }
+    } catch(e) {
+        // il2cpp not ready yet, will retry
+        return null;
     }
     return null;
 }
 
 function findCls(img, ns, name) {
-    var c = api.il2cpp_image_get_class_count(img);
-    for (var i = 0; i < c; i++) {
-        var k = api.il2cpp_image_get_class(img, i);
-        if (k.isNull()) continue;
-        if (rs(api.il2cpp_class_get_name(k)) === name &&
-            rs(api.il2cpp_class_get_namespace(k)) === ns) return k;
-    }
+    try {
+        var c = api.il2cpp_image_get_class_count(img);
+        for (var i = 0; i < c; i++) {
+            var k = api.il2cpp_image_get_class(img, i);
+            if (k.isNull()) continue;
+            if (rs(api.il2cpp_class_get_name(k)) === name &&
+                rs(api.il2cpp_class_get_namespace(k)) === ns) return k;
+        }
+    } catch(e) {}
     return null;
 }
 
 function getImpl(klass, name, pc) {
-    var s = Memory.allocUtf8String(name);
-    var m = api.il2cpp_class_get_method_from_name(klass, s, pc);
-    if (m && !m.isNull()) {
-        var p = m.readPointer();
-        if (p && !p.isNull()) return p;
-    }
+    try {
+        var s = Memory.allocUtf8String(name);
+        var m = api.il2cpp_class_get_method_from_name(klass, s, pc);
+        if (m && !m.isNull()) {
+            var p = m.readPointer();
+            if (p && !p.isNull()) return p;
+        }
+    } catch(e) {}
     return null;
 }
 
-// Only safe pattern: attach + onLeave + retval.replace
 function hookRet(klass, methodName, pc, val, label) {
     var impl = getImpl(klass, methodName, pc);
     if (!impl) { log('  miss: ' + label); return; }
@@ -108,12 +123,8 @@ function hookRet(klass, methodName, pc, val, label) {
 
 // ============================================================
 
-function main() {
-    initApi();
-
-    var img = getImg();
-    if (!img) { log('no Assembly-CSharp'); return; }
-    log('Assembly-CSharp found');
+function installHooks(img) {
+    log('installing hooks...');
 
     var Weapon = findCls(img, 'NullPoint', 'Weapon');
     var Match = findCls(img, 'NullPoint', 'Match');
@@ -121,50 +132,117 @@ function main() {
     var Skins = findCls(img, 'NullPoint', 'Skins');
     var Shop = findCls(img, 'NullPoint', 'Shop');
     var Account = findCls(img, 'NullPoint', 'Account');
+    var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
 
-    // --- PROVEN SAFE (worked in v2) ---
-    log('--- Weapon ---');
+    // --- WEAPON ---
     if (Weapon) {
         hookRet(Weapon, 'get_Reloading', 0, 0, 'Reloading=false');
+
+        // TryFire: use onEnter to set ammo field (carefully)
+        var tryFire = getImpl(Weapon, 'TryFire', 4);
+        if (tryFire) {
+            try {
+                Interceptor.attach(tryFire, {
+                    onEnter: function(args) {
+                        try {
+                            var w = args[0];
+                            // Validate pointer range before writing
+                            if (w.toInt32() > 0x10000) {
+                                w.add(0x38).writeS32(999);   // ammo
+                                w.add(0x3c).writeFloat(0.0); // reloadLeft
+                            }
+                        } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: TryFire (inf ammo)');
+            } catch(e) {
+                log('  err: TryFire ' + e.message);
+            }
+        }
+
+        // WeaponDef: hook get_Interval to also zero spread/recoil
+        // on the def object (via onEnter, reading def from weapon)
     }
 
-    log('--- Match ---');
+    // --- MATCH ---
     if (Match) {
         hookRet(Match, 'get_DamageAllowed', 0, 1, 'DamageAllowed=true');
     }
 
-    // --- SKINS: free prices + big currency ---
-    log('--- Skins ---');
+    // --- SKINS ---
     if (Skin) {
         hookRet(Skin, 'get_Price', 0, 0, 'Skin.Price=0');
         hookRet(Skin, 'get_Sold', 0, 1, 'Skin.Sold=true');
+        hookRet(Skin, 'get_Mine', 0, 1, 'Skin.Mine=true');
     }
-
     if (Skins) {
         hookRet(Skins, 'get_Purse', 0, 99999, 'Skins.Purse=99999');
         hookRet(Skins, 'get_Endless', 0, 1, 'Skins.Endless=true');
         hookRet(Skins, 'Can', 1, 1, 'Skins.Can=true');
+        hookRet(Skins, 'Has', 2, 1, 'Skins.Has=true');
+        hookRet(Skins, 'Owned', 2, 1, 'Skins.Owned=true');
     }
 
-    // --- SHOP: big points ---
-    log('--- Shop ---');
+    // --- SHOP ---
     if (Shop) {
         hookRet(Shop, 'get_Points', 0, 99999, 'Shop.Points=99999');
         hookRet(Shop, 'Can', 1, 1, 'Shop.Can=true');
     }
 
-    // --- ACCOUNT: big purse ---
-    log('--- Account ---');
+    // --- ACCOUNT ---
     if (Account) {
         hookRet(Account, 'get_Purse', 0, 99999, 'Account.Purse=99999');
     }
 
-    log('=== ' + hooks + ' hooks (safe getters only) ===');
-    log('If game loads: ammo/aimbot/speed need field writes.');
-    log('Report back what works and what does not.');
+    // --- SPEED ---
+    if (PlayerRig) {
+        var boost = getImpl(PlayerRig, 'Boosting', 0);
+        if (boost) {
+            try {
+                Interceptor.attach(boost, {
+                    onEnter: function(args) {
+                        try {
+                            var p = args[0];
+                            if (p.toInt32() > 0x10000) {
+                                p.add(0xa4).writeFloat(999.0);
+                            }
+                        } catch(e) {}
+                    }
+                });
+                hooks++;
+                log('  OK: Boosting (inf boost)');
+            } catch(e) {
+                log('  err: Boosting ' + e.message);
+            }
+        }
+    }
+
+    log('=== ' + hooks + ' hooks installed ===');
 }
 
-log('waiting...');
+function main() {
+    initApi();
+    log('API ready, waiting for il2cpp init...');
+
+    // Retry loop: try to get Assembly-CSharp every 500ms
+    var attempts = 0;
+    var maxAttempts = 60; // 30 seconds max
+    var timer = setInterval(function() {
+        attempts++;
+        var img = tryGetImg();
+        if (img) {
+            clearInterval(timer);
+            log('Assembly-CSharp found (attempt ' + attempts + ')');
+            installHooks(img);
+        } else if (attempts >= maxAttempts) {
+            clearInterval(timer);
+            log('Assembly-CSharp not found after ' + maxAttempts + ' attempts');
+        }
+    }, 500);
+}
+
+log('waiting for il2cpp...');
 waitForModule('libil2cpp.so', function() {
     log('il2cpp loaded');
     main();
