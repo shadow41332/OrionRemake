@@ -1,10 +1,11 @@
 #!/bin/bash
 # ============================================================
-# OD Two-Phase Mod Launcher v2
+# OD Two-Phase Mod Launcher v3
 # Null Meridian Interactive
 #
-# Phase 1: Spawn-inject root_hide.js ONLY (game loads clean)
-# Phase 2: Attach to running game, inject mods separately
+# Phase 1: Spawn-inject root_hide.js (NO eternalize)
+# Phase 2: Kill first frida so agent unloads
+# Phase 3: Attach fresh frida with mods
 # ============================================================
 
 PACKAGE="com.AnotherAxiom.A2"
@@ -18,14 +19,13 @@ CYAN='\033[0;36m'
 NC='\033[0m'
 
 echo -e "${CYAN}================================================${NC}"
-echo -e "${CYAN}  OD Two-Phase Mod Launcher${NC}"
+echo -e "${CYAN}  OD Mod Launcher v3${NC}"
 echo -e "${CYAN}  Null Meridian Interactive${NC}"
 echo -e "${CYAN}================================================${NC}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ASSETS_DIR="$SCRIPT_DIR/../jollys-loader/assets"
 
-# Find files (same search as launch.sh)
 APPSAFETY_JS=""
 ROOT_HIDE_JS=""
 MODS_JS=""
@@ -59,7 +59,7 @@ fi
 echo -e "${GREEN}Files found.${NC}"
 
 # Check adb
-echo -e "\n${YELLOW}[1/6] Checking ADB...${NC}"
+echo -e "\n${YELLOW}[1/7] Checking ADB...${NC}"
 if ! adb devices | grep -q "device$"; then
     echo -e "${RED}No Quest.${NC}"
     exit 1
@@ -67,7 +67,7 @@ fi
 echo -e "${GREEN}Quest connected.${NC}"
 
 # Check root
-echo -e "\n${YELLOW}[2/6] Checking root...${NC}"
+echo -e "\n${YELLOW}[2/7] Checking root...${NC}"
 ROOT_CHECK=$(adb shell "su -c 'id'" 2>/dev/null)
 if ! echo "$ROOT_CHECK" | grep -q "uid=0"; then
     echo -e "${RED}No root.${NC}"
@@ -76,7 +76,7 @@ fi
 echo -e "${GREEN}Root OK.${NC}"
 
 # Check OD
-echo -e "\n${YELLOW}[3/6] Checking OD...${NC}"
+echo -e "\n${YELLOW}[3/7] Checking OD...${NC}"
 OD_PATH=$(adb shell "pm path $PACKAGE" 2>/dev/null)
 if [ -z "$OD_PATH" ]; then
     echo -e "${RED}OD not installed.${NC}"
@@ -85,17 +85,21 @@ fi
 echo -e "${GREEN}OD found.${NC}"
 
 # Push files
-echo -e "\n${YELLOW}[4/6] Pushing files...${NC}"
+echo -e "\n${YELLOW}[4/7] Pushing files...${NC}"
 QUEST_BIN="jl_rt"
-adb push "$FRIDA_FILE" "$QUEST_TMP/$QUEST_BIN"
-adb push "$APPSAFETY_JS" "$QUEST_TMP/jl_appsafety.js"
-adb push "$ROOT_HIDE_JS" "$QUEST_TMP/od_roothide.js"
-adb push "$MODS_JS" "$QUEST_TMP/od_mods.js"
+adb push "$FRIDA_FILE" "$QUEST_TMP/$QUEST_BIN" 2>&1 | tail -1
+adb push "$APPSAFETY_JS" "$QUEST_TMP/jl_appsafety.js" 2>&1 | tail -1
+adb push "$ROOT_HIDE_JS" "$QUEST_TMP/od_roothide.js" 2>&1 | tail -1
+adb push "$MODS_JS" "$QUEST_TMP/od_mods.js" 2>&1 | tail -1
 adb shell "chmod 755 $QUEST_TMP/$QUEST_BIN"
 echo -e "${GREEN}Files pushed.${NC}"
 
+# Kill any leftover frida
+adb shell "su -c 'pkill -f jl_rt'" 2>/dev/null
+sleep 0.5
+
 # Phase 1: Appsafety bypass
-echo -e "\n${YELLOW}[5/6] Phase 1: Appsafety bypass...${NC}"
+echo -e "\n${YELLOW}[5/7] Phase 1: Appsafety bypass...${NC}"
 APS_PID=$(adb shell "pidof $APPSAFETY_PKG" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
 if [ -n "$APS_PID" ]; then
     echo "  appsafety PID: $APS_PID"
@@ -106,53 +110,68 @@ else
     echo -e "${YELLOW}  appsafety not running (skipping)${NC}"
 fi
 
-# Phase 2: Spawn OD with ONLY root_hide (eternalize + exit)
-echo -e "\n${YELLOW}[6/6] Phase 2: Spawn game with root hide...${NC}"
+# Phase 2: Spawn OD with ONLY root_hide (NO -e flag)
+echo -e "\n${YELLOW}[6/7] Phase 2: Spawn game with root hide...${NC}"
 adb shell "am force-stop $PACKAGE" 2>/dev/null
 sleep 1
-adb shell "su -c 'pkill -f jl_rt'" 2>/dev/null
-sleep 0.5
 
-echo "  Spawning with root_hide only (eternalized)..."
-adb shell "su -c '$QUEST_TMP/$QUEST_BIN -f $PACKAGE -s $QUEST_TMP/od_roothide.js -R v8 -e'" 2>&1 &
+echo "  Spawning with root_hide only (frida stays connected)..."
+# NO -e flag: frida-inject stays running as a foreground process
+# We run it in background so we can kill it later
+adb shell "su -c '$QUEST_TMP/$QUEST_BIN -f $PACKAGE -s $QUEST_TMP/od_roothide.js -R v8'" 2>&1 &
 SPAWN_PID=$!
 
-echo "  Waiting for game to start..."
-sleep 8
+echo "  Waiting for game to start (12s)..."
+sleep 12
 
 # Check if game is running
 OD_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
 if [ -z "$OD_PID" ]; then
     echo -e "${RED}  Game didn't start. Trying longer wait...${NC}"
-    sleep 7
+    sleep 8
     OD_PID=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
 fi
 
 if [ -z "$OD_PID" ]; then
-    echo -e "${RED}  Game process not found. Something killed it.${NC}"
+    echo -e "${RED}  Game process not found.${NC}"
+    kill $SPAWN_PID 2>/dev/null
     exit 1
 fi
 
 echo -e "${GREEN}  Game running (PID: $OD_PID)${NC}"
-echo ""
 
-# Phase 3: Attach mods to running game
-echo -e "${YELLOW}  Attaching mods to running game...${NC}"
-echo ""
+# Phase 3: Kill first frida agent so we can attach fresh
+echo -e "\n${YELLOW}[7/7] Phase 3: Attach mods...${NC}"
+echo "  Killing spawn frida (agent unloads, root hide already did its job)..."
+kill $SPAWN_PID 2>/dev/null
+adb shell "su -c 'pkill -f jl_rt'" 2>/dev/null
+sleep 3
 
+# Verify game is still alive after killing frida
+OD_PID2=$(adb shell "pidof $PACKAGE" 2>/dev/null | tr -d '\r\n' | awk '{print $1}')
+if [ -z "$OD_PID2" ]; then
+    echo -e "${RED}  Game died after frida disconnect.${NC}"
+    exit 1
+fi
+echo -e "${GREEN}  Game still alive (PID: $OD_PID2)${NC}"
+
+echo "  Attaching mods to running game..."
+
+echo -e "\n${GREEN}================================================${NC}"
+echo -e "${GREEN}  OD MODDED - v3${NC}"
 echo -e "${GREEN}================================================${NC}"
-echo -e "${GREEN}  OD MODDED${NC}"
-echo -e "${GREEN}================================================${NC}"
-echo -e "  OD PID:     $OD_PID"
+echo -e "  OD PID:     $OD_PID2"
 echo -e ""
 echo -e "  Features:"
-echo -e "    ${CYAN}Root hidden (spawn-injected)${NC}"
+echo -e "    ${CYAN}Root hidden (applied at spawn)${NC}"
+echo -e "    ${CYAN}Infinite boost${NC}"
+echo -e "    ${CYAN}Speed boost (2x)${NC}"
 echo -e "    ${CYAN}All cosmetics unlocked${NC}"
 echo -e "    ${CYAN}Moderator role (yellow tag)${NC}"
-echo -e "    ${CYAN}Equip/purchase fix${NC}"
 echo -e ""
 echo -e "  ${CYAN}Press Ctrl+C to stop.${NC}"
 echo -e "${GREEN}================================================${NC}"
+echo ""
 
-# Attach mods via PID (separate injection)
-adb shell "su -c '$QUEST_TMP/$QUEST_BIN -p $OD_PID -s $QUEST_TMP/od_mods.js -R v8'"
+# Attach mods via PID (fresh agent, no conflict)
+adb shell "su -c '$QUEST_TMP/$QUEST_BIN -p $OD_PID2 -s $QUEST_TMP/od_mods.js -R v8'"
