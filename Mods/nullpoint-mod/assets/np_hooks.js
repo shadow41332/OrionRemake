@@ -153,9 +153,6 @@ function go() {
     var Weapon = findCls(img, 'NullPoint', 'Weapon');
     var Match = findCls(img, 'NullPoint', 'Match');
     var Skin = findCls(img, 'NullPoint', 'Skin');
-    var Skins = findCls(img, 'NullPoint', 'Skins');
-    var Shop = findCls(img, 'NullPoint', 'Shop');
-    var Account = findCls(img, 'NullPoint', 'Account');
     var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
     var Hitbox = findCls(img, 'NullPoint', 'Hitbox');
 
@@ -163,22 +160,7 @@ function go() {
     if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'Reloading=false');
     if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DamageAllowed=true');
 
-    // --- Skins to locker (safe after il2cpp_init) ---
-    if (Skin) {
-        hookRet(Skin, 'get_Price', 0, 0, 'Skin.Price=0');
-        hookRet(Skin, 'get_Mine', 0, 1, 'Skin.Mine=true');
-    }
-    if (Skins) {
-        hookRet(Skins, 'Has', 2, 1, 'Skins.Has=true');
-        hookRet(Skins, 'Owned', 2, 1, 'Skins.Owned=true');
-        hookRet(Skins, 'Can', 1, 1, 'Skins.Can=true');
-        hookRet(Skins, 'get_Purse', 0, 99999, 'Skins.Purse=99999');
-    }
-    if (Shop) {
-        hookRet(Shop, 'Can', 1, 1, 'Shop.Can=true');
-        hookRet(Shop, 'get_Points', 0, 99999, 'Shop.Points=99999');
-    }
-    if (Account) hookRet(Account, 'get_Purse', 0, 99999, 'Account.Purse=99999');
+    // skins removed (crashes game)
 
     // --- Gameplay-only: infinite ammo + no recoil ---
     if (Weapon) {
