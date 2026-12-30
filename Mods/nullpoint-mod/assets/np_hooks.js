@@ -1,5 +1,5 @@
 /*
- * Null Point - Root Mod Hooks (v21)
+ * Null Point - Root Mod Hooks (v22)
  * Null Meridian Interactive
  *
  * Anti-cheat stripped. 120 body damage.
@@ -141,10 +141,17 @@ function go() {
     var PlayerRig = findCls(img, 'NullPoint', 'PlayerRig');
     var Hitbox = findCls(img, 'NullPoint', 'Hitbox');
 
+    var Shop = findCls(img, 'NullPoint', 'Shop');
+    var Account = findCls(img, 'NullPoint', 'Account');
+
     // --- ANTI-CHEAT BYPASS (all known checks) ---
     if (Weapon) hookRet(Weapon, 'get_Reloading', 0, 0, 'NoReload');
     if (Match) hookRet(Match, 'get_DamageAllowed', 0, 1, 'DmgOK');
     if (Match) hookRet(Match, 'Harms', 1, 1, 'Harms');
+
+    // --- MAX CREDITS (rifle every round) ---
+    if (Account) hookRet(Account, 'Purse', 0, 9999, 'MaxCredits');
+    if (Shop) hookRet(Shop, 'Points', 0, 9999, 'MaxPoints');
 
     // --- TryFire: 120 dmg + no recoil + stealth ammo ---
     if (Weapon) {
