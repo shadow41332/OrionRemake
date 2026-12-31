@@ -28,11 +28,13 @@
         {
           "version": "nm-2.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-nm-2.0.0.zip",
-          "size": 18082,
-          "sha256": "fc27ae712e61157e1d0edb802542713f207f75ae315db94e726199986c860327",
+          "size": 18205,
+          "sha256": "87a2ea963eb0bdc9107f72ced6d51d54c4cd9493b2cea220c522aec8108c7b31",
           "entry": "run.sh",
           "notes": [
             "JKL Menu Port",
+            "Detach-safe RPC",
+            "Retry injection",
             "Diagnostic logging"
           ]
         }
@@ -67,8 +69,8 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-nm-1.0.0.zip",
-          "size": 10696,
-          "sha256": "1887fc1d3df321f38ce053c710f9835cde959ca0cd699f39f41eed755db69639",
+          "size": 10771,
+          "sha256": "e7e182bb5c06a8fa7c53b5864007a1cab153540f4e3629368090a16e91314d5d",
           "entry": "run.sh",
           "notes": [
             "Class scanner + mods",
@@ -83,16 +85,18 @@
       "id": "gilla",
       "name": "Gilla",
       "package": "com.playgilla.gilla",
-      "description": "NM mod - IL2CPP class scanner + root bypass",
+      "description": "NM mod v3 - aggressive root/Frida bypass + IL2CPP scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 8645,
-          "sha256": "1a137d2bad1a6dd7ec0c0698ab0236d42a238843a3d927bc5eca08597d75d766",
+          "size": 10831,
+          "sha256": "a77407d2123e06b1ddffba6abeefe0e4eb756494c000d9a2ecb6f72b48546efd",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner",
+            "Java-level root/Frida hide",
+            "IL2CPP anti-cheat bypass",
+            "Class scanner",
             "Diagnostic logging"
           ]
         }
@@ -107,8 +111,8 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 8666,
-          "sha256": "0a57c2e905363bc3576f9cdef26ca19de01c65c3ae8729c62d1dd012964ee136",
+          "size": 8745,
+          "sha256": "fe5b9ffef62f5aeb972cae1a4decda7494c1c2912472a6df23d06b695cafe6b4",
           "entry": "run.sh",
           "notes": [
             "IL2CPP class scanner",
@@ -126,8 +130,8 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-          "size": 8650,
-          "sha256": "96f48bd1e09d2926c401080be06e5dde7b194af2b2aa90ee2af96c295107b888",
+          "size": 8729,
+          "sha256": "9562cd386051048cf5fdee4a71e4d36247d258bd54e2af1aab5c33062641568f",
           "entry": "run.sh",
           "notes": [
             "IL2CPP class scanner",
@@ -140,16 +144,19 @@
       "id": "reel",
       "name": "Reel",
       "package": "com.mostsanestudios.reel",
-      "description": "NM mod - IL2CPP class scanner + root bypass",
+      "description": "NM mod v3 - full gameplay mods (ModPass bypass, speed, fishing, permissions)",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-          "size": 8646,
-          "sha256": "141437e726866b804b40af34ee2124924dcd35c4cdf6167d1f78b3d5ee8c3bea",
+          "size": 10317,
+          "sha256": "f5a6dec7250a27759216c5fe859750cf7a6c36d2df4750847ee0f36b946c401e",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner",
+            "ModPass/Ed25519 bypass",
+            "Boat speed 3x",
+            "Perfect cast + 10x bite",
+            "All permissions unlocked",
             "Diagnostic logging"
           ]
         }
@@ -164,8 +171,8 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
-          "size": 8648,
-          "sha256": "7039176b152fde0fc402c698dabed840c0bcc5de322f594bd2f0281c932281e5",
+          "size": 8727,
+          "sha256": "8773b8384ee7c1a5451fb978292a163ba265c2501907b2c6dbaa47beb11d8b1f",
           "entry": "run.sh",
           "notes": [
             "IL2CPP class scanner",
@@ -178,16 +185,19 @@
       "id": "lethal-ape",
       "name": "Lethal Ape",
       "package": "com.SigmaCatStudios.LethalApe",
-      "description": "NM mod - IL2CPP class scanner + root bypass",
+      "description": "NM mod v3 - auto AC/kick bypass + godmode + scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-nm-1.0.0.zip",
-          "size": 8557,
-          "sha256": "d8edf914f544c13416f733390a4aacc3eef96b064bb089391a3736a7f37cb1e5",
+          "size": 9583,
+          "sha256": "3e8e2d132f30e3be36c527630d2ca57d3adff2afb1c2a7225fdb88d322b48adb",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner",
+            "Auto anti-cheat bypass",
+            "Anti-kick + godmode",
+            "Class dump + scanner",
+            "Retry injection",
             "Diagnostic logging"
           ]
         }
