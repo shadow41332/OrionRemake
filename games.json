@@ -13,7 +13,9 @@
           "size": 25449236,
           "sha256": "f0fc41e35defa46df6029dc28bdf91fc92f9efbd4ad10f3af2afbaab0e38ce85",
           "entry": "run.sh",
-          "notes": ["Seralyth Menu Port", "WORKING", "Fixed Menu Not Opening", "Fixed Tag Mods"]
+          "notes": [
+            "Seralyth Menu Port"
+          ]
         }
       ]
     },
@@ -26,15 +28,13 @@
         {
           "version": "nm-2.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-nm-2.0.0.zip",
-<<<<<<< HEAD
-          "size": 10432,
-          "sha256": "7329ac56d08334c884fca1205a941ea031fa99fdcd29d5a2de2f35a89957e831",
-=======
           "size": 17906,
           "sha256": "ac483ca33b883cc7f56d7f6c602d1633e92f609ca5d1e539b3bab3055963b9ba",
->>>>>>> 4f847aa (Stability audit: fix all pack crashes and injection failures)
-          "entry": "sb-nm/run.sh",
-          "notes": ["v2.0: Frida rewrite", "Movement + spawner + cosmetics + anti-kick", "Requires GT pack for frida-inject"]
+          "entry": "run.sh",
+          "notes": [
+            "JKL Menu Port",
+            "IL2CPP class scanner"
+          ]
         }
       ]
     },
@@ -42,7 +42,7 @@
       "id": "orion-drift",
       "name": "Orion Drift",
       "package": "com.AnotherAxiom.A2",
-      "description": "NM signing bypass + root hide + cosmetics",
+      "description": "NM mod - signing bypass + root hide",
       "versions": [
         {
           "version": "nm-1.0.0",
@@ -50,7 +50,10 @@
           "size": 24085753,
           "sha256": "81a66059ad5cdc2cd32dcbf1c5745285bccd219d6490d6b99c3b7fbf061b6d95",
           "entry": "run.sh",
-          "restore": true
+          "notes": [
+            "Signing bypass",
+            "Root hide"
+          ]
         }
       ]
     },
@@ -58,20 +61,19 @@
       "id": "animal-rivals",
       "name": "Animal Rivals",
       "package": "com.dogelabs.deadeye",
-      "description": "NM Mod - Frida AC bypass + root hide + scanner",
+      "description": "NM mod - gameplay mods + IL2CPP scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-nm-1.0.0.zip",
-<<<<<<< HEAD
-          "size": 8769,
-          "sha256": "b04937aedd0a0b17e52407745edd655fd03ec6aa719d89ef592c89a16ba94902",
-=======
           "size": 9494,
           "sha256": "b4d0b08a922a4430630ef5ce519ebccc5587d3b3d597ade11adf12dbcd4d6780",
->>>>>>> 4f847aa (Stability audit: fix all pack crashes and injection failures)
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for frida-inject"]
+          "notes": [
+            "Movement mods",
+            "Cosmetics",
+            "Anti-kick"
+          ]
         }
       ]
     },
@@ -79,20 +81,17 @@
       "id": "gilla",
       "name": "Gilla",
       "package": "com.playgilla.gilla",
-      "description": "NM Mod v2 - AC bypass + root hide + IL2CPP scanner",
+      "description": "NM mod - IL2CPP class scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-<<<<<<< HEAD
-          "size": 8493,
-          "sha256": "ade64ded9410da860d45a3669b906a113edbc9da7b235c88bfd996890eb6338c",
-=======
           "size": 8492,
           "sha256": "0d92bf14a71863dad780c063e94cedac9fa63d3d598029116ea3e310dafc2b46",
->>>>>>> 4f847aa (Stability audit: fix all pack crashes and injection failures)
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for frida-inject"]
+          "notes": [
+            "IL2CPP class scanner"
+          ]
         }
       ]
     },
@@ -100,20 +99,17 @@
       "id": "monkrot",
       "name": "MonkRot",
       "package": "com.shiftworksvr.monkrot",
-      "description": "NM Mod v2 - AC bypass + root hide + IL2CPP scanner",
+      "description": "NM mod - IL2CPP class scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-<<<<<<< HEAD
-          "size": 8512,
-          "sha256": "3644225a1a4f00c78d1208aee388a1f675e8fb105d0c165f86e4fd162c3d6f34",
-=======
           "size": 8514,
           "sha256": "11c73c9a48af180111f6898c381129635c493ca14632ab23cd840cd42c9df7d6",
->>>>>>> 4f847aa (Stability audit: fix all pack crashes and injection failures)
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for frida-inject"]
+          "notes": [
+            "IL2CPP class scanner"
+          ]
         }
       ]
     },
@@ -121,20 +117,17 @@
       "id": "argos",
       "name": "ARGOS",
       "package": "com.villanstudios.ARGOS",
-      "description": "NM Mod v2 - AC bypass + root hide + IL2CPP scanner",
+      "description": "NM mod - IL2CPP class scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-<<<<<<< HEAD
-          "size": 8495,
-          "sha256": "05f691909bbb6cba88ef4ca2e337610e6f3859187284e3bb8576a9af53383ff2",
-=======
           "size": 8497,
           "sha256": "e22caf23c4d5ce7003ad1fb20e3306224bc3e361ab33c45bf7a5cae5f6d1a1fe",
->>>>>>> 4f847aa (Stability audit: fix all pack crashes and injection failures)
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for frida-inject"]
+          "notes": [
+            "IL2CPP class scanner"
+          ]
         }
       ]
     },
@@ -142,20 +135,17 @@
       "id": "reel",
       "name": "Reel",
       "package": "com.mostsanestudios.reel",
-      "description": "NM Mod v2 - Root hide + IL2CPP scanner",
+      "description": "NM mod - IL2CPP class scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-<<<<<<< HEAD
-          "size": 8577,
-          "sha256": "2922aba5a2161a11422464a19cac4415219a967423ce4da245096aff18f9d5ee",
-=======
           "size": 8493,
           "sha256": "23c2d299cb8412eb216616566435a4d42407b374b9866b828e476c8ae98aebae",
->>>>>>> 4f847aa (Stability audit: fix all pack crashes and injection failures)
           "entry": "run.sh",
-          "notes": ["Root hide + scanner", "Requires GT pack for frida-inject"]
+          "notes": [
+            "IL2CPP class scanner"
+          ]
         }
       ]
     },
@@ -163,43 +153,34 @@
       "id": "vail-vr",
       "name": "Vail VR",
       "package": "com.aexlab.vail",
-      "description": "NM Mod v1 - AC bypass + root hide + IL2CPP/UE scanner",
+      "description": "NM mod - IL2CPP class scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
           "size": 8495,
-<<<<<<< HEAD
-          "sha256": "94f826cfa95ced62669e78d9ec2c7c09a3a476da89f45e922a4a2fbaa6766cab",
+          "sha256": "dc49ea991d9bfe39a01582f22e0b077e1e126bf839974d1fd9226bc7b65fb6a9",
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide", "Requires GT pack for frida-inject"]
+          "notes": [
+            "IL2CPP class scanner"
+          ]
         }
       ]
     },
     {
-      "id": "nm-unbanner",
-      "name": "NM Unbanner",
-      "package": "universal",
-      "description": "Universal unbanner - HWID spoof + ban bypass for any IL2CPP game",
+      "id": "lethal-ape",
+      "name": "Lethal Ape",
+      "package": "com.SigmaCatStudios.LethalApe",
+      "description": "NM mod - IL2CPP class scanner",
       "versions": [
         {
-          "version": "1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/nm-unbanner-1.0.0.zip",
-          "size": 8717,
-          "sha256": "f10ef9ac6948742f08fc2e90e2d267c8bbd35687cf4cb31af1dee235b0f27ab0",
-=======
-          "sha256": "dc49ea991d9bfe39a01582f22e0b077e1e126bf839974d1fd9226bc7b65fb6a9",
->>>>>>> 4f847aa (Stability audit: fix all pack crashes and injection failures)
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-nm-1.0.0.zip",
+          "size": 8404,
+          "sha256": "25d9dd3dfd174810ba2787454b51cf3d19351ee232fb7464c03eea75119c3716",
           "entry": "run.sh",
           "notes": [
-            "Spoofs ANDROID_ID, serial, MAC, device fingerprint",
-            "Hooks Unity SystemInfo.deviceUniqueIdentifier",
-            "Blocks ban/kick IL2CPP methods",
-            "Spoofs PlayFab device IDs",
-            "Java-level Build, Settings, TelephonyManager hooks",
-            "NM Bypass v4 included",
-            "Usage: run.sh <package_name>",
-            "Requires GT pack for frida-inject"
+            "IL2CPP class scanner"
           ]
         }
       ]
