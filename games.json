@@ -111,14 +111,14 @@
       "id": "gilla",
       "name": "Gilla",
       "package": "com.playgilla.gilla",
-      "description": "Frida IL2CPP anti-cheat bypass + class scanner (requires Gorilla Tag pack for injector)",
+      "description": "NM Mod v2 - AC bypass + root hide + Frida hide + IL2CPP scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 34422,
+          "size": 34928,
           "entry": "run.sh",
-          "notes": ["Root bypass + AC blocking + IL2CPP class scanner", "Dumps all classes to /sdcard/Download/gilla_classes.txt", "Requires Gorilla Tag pack installed first (shared Frida injector)"]
+          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking (GameGuard, lck, silverback, VoicePatrol)", "AC method invoke blocking", "Safe string filter (won't break game strings)", "IL2CPP class scanner with categorized dump", "Requires GT pack for shared Frida injector"]
         }
       ]
     },
@@ -126,14 +126,14 @@
       "id": "monkrot",
       "name": "MonkRot",
       "package": "com.shiftworksvr.monkrot",
-      "description": "Frida IL2CPP anti-cheat bypass + class scanner (requires Gorilla Tag pack for injector)",
+      "description": "NM Mod v2 - AC bypass + root hide + Frida hide + IL2CPP scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 34435,
+          "size": 34942,
           "entry": "run.sh",
-          "notes": ["Root bypass + AC blocking + IL2CPP class scanner", "Dumps all classes to /sdcard/Download/monkrot_classes.txt", "Requires Gorilla Tag pack installed first (shared Frida injector)"]
+          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking (GameGuard, lck, silverback, VoicePatrol)", "AC method invoke blocking", "Safe string filter (won't break game strings)", "IL2CPP class scanner with categorized dump", "Requires GT pack for shared Frida injector"]
         }
       ]
     },
@@ -141,14 +141,14 @@
       "id": "argos",
       "name": "ARGOS",
       "package": "com.villanstudios.ARGOS",
-      "description": "Frida IL2CPP anti-cheat bypass + class scanner (requires Gorilla Tag pack for injector)",
+      "description": "NM Mod v2 - AC bypass + root hide + Frida hide + IL2CPP scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-          "size": 34425,
+          "size": 34931,
           "entry": "run.sh",
-          "notes": ["Root bypass + AC blocking + IL2CPP class scanner", "Dumps all classes to /sdcard/Download/argos_classes.txt", "Requires Gorilla Tag pack installed first (shared Frida injector)"]
+          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking (GameGuard, lck, silverback, VoicePatrol)", "AC method invoke blocking", "Safe string filter (won't break game strings)", "IL2CPP class scanner with categorized dump", "Requires GT pack for shared Frida injector"]
         }
       ]
     },
@@ -156,14 +156,14 @@
       "id": "reel",
       "name": "Reel",
       "package": "com.mostsanestudios.reel",
-      "description": "Frida IL2CPP class scanner + root bypass (VRFish, Photon Fusion, no AC)",
+      "description": "NM Mod v2 - Root + Frida hide + IL2CPP scanner (VRFish, Photon Fusion, no AC)",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-          "size": 33534,
+          "size": 35009,
           "entry": "run.sh",
-          "notes": ["Root bypass + IL2CPP class scanner", "VRFish/wondersea engine, Photon Fusion networking", "No anti-cheat detected", "Dumps all classes to /sdcard/Download/reel_classes.txt"]
+          "notes": ["v2: Root + Frida + TracerPid bypass", "Safe string filter", "IL2CPP class scanner with fishing-game categories", "VRFish/wondersea engine, Photon Fusion networking", "No anti-cheat detected", "Requires GT pack for shared Frida injector"]
         }
       ]
     },
@@ -171,8 +171,16 @@
       "id": "vail-vr",
       "name": "Vail VR",
       "package": "com.aexlab.vail",
-      "description": "Awaiting mod pack",
-      "versions": []
+      "description": "NM Mod v1 - AC bypass + root hide + Frida hide + IL2CPP/UE scanner (5v5 shooter)",
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
+          "size": 34889,
+          "entry": "run.sh",
+          "notes": ["Root + Frida + TracerPid bypass", "AC library blocking (GameGuard, EAC, BattlEye, lck, silverback)", "AC method invoke blocking", "Auto-detects IL2CPP or Unreal engine", "IL2CPP class scanner with categorized dump", "Requires GT pack for shared Frida injector"]
+        }
+      ]
     }
   ]
 }
