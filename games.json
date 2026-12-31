@@ -242,6 +242,27 @@
           "sha256": "67ab76e1376089e0cfa254c83678c3e899210ee60160b7f499822c3f6fd7c5ef"
         }
       ]
+    },
+    {
+      "id": "lethal-ape",
+      "name": "Lethal Ape",
+      "package": "com.SigmaCatStudios.LethalApe",
+      "description": "NM Mod v2 - AC bypass (lck + VoicePatrol) + root hide + IL2CPP scanner",
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-nm-1.0.0.zip",
+          "entry": "run.sh",
+          "sha256": "1d0e994f6d419172de1c93f91a8b4736556753a1963e5cbfa50a2a565ac85d8e",
+          "size": 34771,
+          "notes": [
+            "Frida-based mod (won't crash on game updates)",
+            "AC bypass: lck + VoicePatrol blocked",
+            "Root + Frida + TracerPid hide",
+            "IL2CPP class scanner dumps to /sdcard/Download/la_classes.txt"
+          ]
+        }
+      ]
     }
   ]
 }
