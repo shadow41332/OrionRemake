@@ -1,0 +1,68 @@
+{
+  "games": [
+    {
+      "id": "orion-drift",
+      "name": "Orion Drift",
+      "package": "com.AnotherAxiom.A2",
+      "cover": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/covers/orion-drift.png",
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/orion-drift-nm-1.0.0.zip",
+          "files": [
+            {"name": "run.sh"},
+            {"name": "frida_inject"},
+            {"name": "od_combined.js"},
+            {"name": "paks/A2-Android_ASTC_EveryEnding_P.pak"},
+            {"name": "paks/A2-Android_ASTC_EveryEnding_P.ucas"},
+            {"name": "paks/A2-Android_ASTC_EveryEnding_P.utoc"},
+            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.pak"},
+            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.ucas"},
+            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.utoc"}
+          ],
+          "restore": true
+        }
+      ]
+    },
+    {
+      "id": "gilla",
+      "name": "Gilla",
+      "package": "com.playgilla.gilla",
+      "versions": []
+    },
+    {
+      "id": "monkrot",
+      "name": "MonkRot",
+      "package": "com.shiftworksvr.monkrot",
+      "versions": []
+    },
+    {
+      "id": "scary-baboon",
+      "name": "Scary Baboon",
+      "package": "com.BabTeam.Baboon",
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-nm-1.0.0.zip",
+          "files": [
+            {"name": "run.sh"},
+            {"name": "global-metadata.dat"}
+          ],
+          "restore": true
+        }
+      ]
+    },
+    {
+      "id": "reel",
+      "name": "Reel",
+      "package": "com.mostsanestudios.reel",
+      "versions": []
+    },
+    {
+      "id": "vail-vr",
+      "name": "Vail VR",
+      "package": "com.aexlab.vail",
+      "versions": []
+    }
+  ]
+}
