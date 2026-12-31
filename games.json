@@ -192,6 +192,27 @@
           ]
         }
       ]
+    },
+    {
+      "id": "ug",
+      "name": "UG",
+      "package": "com.ContinuumXR.UG",
+      "description": "UG Unbanner - HWID spoof + ban bypass + server fix + mods",
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ug-nm-1.0.0.zip",
+          "size": 12339,
+          "sha256": "0dd3018e9358048d531edf024bbadaa6bdc627d6d83aad5ff55ad966ce110dc1",
+          "entry": "run.sh",
+          "notes": [
+            "HWID spoof + ban bypass",
+            "Server connection fix",
+            "Root hide + AC bypass",
+            "IL2CPP ban method scanner"
+          ]
+        }
+      ]
     }
   ]
 }
