@@ -4,7 +4,7 @@
     {
       "id": "gorilla-tag",
       "name": "Gorilla Tag",
-      "package": "com.anotheraxiom.gorillatag",
+      "package": "com.AnotherAxiom.GorillaTag",
       "description": "Seralyth Menu - full mod menu with Frida IL2CPP",
       "versions": [
         {
