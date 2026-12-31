@@ -1,7 +1,8 @@
 #!/bin/bash
 # ================================================
-#  OD Launcher with Root Hiding
-#  For use AFTER patch_obb.sh (pak mods in OBB)
+#  OD Launcher v4 - Root Hide + Signing Bypass
+#  Patches OBB (run patch_obb.py first), hides root,
+#  bypasses pak signature check, launches game.
 # ================================================
 set -euo pipefail
 
@@ -20,9 +21,10 @@ find_file() {
 FRIDA=$(find_file "frida-inject" 2>/dev/null || echo "")
 ROOT_HIDE=$(find_file "root_hide.js" 2>/dev/null || echo "")
 APPSAFETY=$(find_file "appsafety.js" 2>/dev/null || echo "")
+SIGNING_BYPASS=$(find_file "od_signing_bypass.js" 2>/dev/null || echo "")
 
 echo "================================================"
-echo "  OD Launcher (root hide + patched OBB)"
+echo "  OD Launcher v4 (root + signing bypass)"
 echo "================================================"
 
 if ! adb devices 2>/dev/null | grep -q "device$"; then
@@ -44,6 +46,7 @@ fi
 echo "[+] frida-inject found"
 echo "[+] root_hide.js found"
 [ -n "$APPSAFETY" ] && echo "[+] appsafety.js found"
+[ -n "$SIGNING_BYPASS" ] && echo "[+] od_signing_bypass.js found"
 
 # Phase 1: Root hardening
 echo ""
@@ -90,6 +93,21 @@ else
     echo "[!] Game may not have started, check headset"
 fi
 
+# Phase 4: Signing bypass (patches pak signature verification)
+if [ -n "$SIGNING_BYPASS" ]; then
+    echo ""
+    echo "=== Signing Bypass ==="
+    adb push "$SIGNING_BYPASS" /data/local/tmp/od_signing_bypass.js 2>/dev/null
+    GAME_PID=$(adb shell "su -c 'pidof $PACKAGE'" 2>/dev/null | tr -d '\r')
+    if [ -n "$GAME_PID" ]; then
+        echo "[*] Injecting signing bypass into OD (PID $GAME_PID)..."
+        timeout 20 adb shell "su -c '/data/local/tmp/frida-inject -p $GAME_PID -s /data/local/tmp/od_signing_bypass.js -R v8 -e'" 2>/dev/null || true
+        echo "[+] Signing bypass injected"
+    else
+        echo "[!] Game not running, cannot inject signing bypass"
+    fi
+fi
+
 # Detach frida after hooks are loaded
 (
     sleep 15
@@ -99,11 +117,13 @@ fi
 
 echo ""
 echo "================================================"
-echo "  OD launched"
+echo "  OD launched with mods"
 echo "================================================"
 echo ""
-echo "  Pak mods load from inside the patched OBB."
-echo "  Every Ending: LEFT thumbstick click"
+echo "  1. Root hiding active"
+echo "  2. Signing bypass patches RegisterSigningKeyCallback"
+echo "  3. Pak mods load from inside the patched OBB"
+echo ""
 echo "  Frida disconnects in ~15s (hooks stay in memory)."
 echo ""
 
