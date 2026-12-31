@@ -16,25 +16,20 @@ CD_SIG       = b"PK\x01\x02"
 LH_SIG       = b"PK\x03\x04"
 PAD_NAME     = "A2/Content/pad.bin"
 
-# entries safe to drop (spectator web UI, camera docs, replays)
-# stage 1: spectator web UI (~22 entries, frees ~3.5MB)
-# stage 2: also camera documentation (~94 entries)
-# stage 3: also replays and all cameras
+# exact paths from OBB v1.0.85682 (verified via unzip -l)
+# stage 1: spectator UI (~2MB: team webp images, rapidoc.js, HTML, API docs)
 DROP_STAGE1 = [
-    "Spectator", "spectator", "SpectatorUI", "spectator_ui",
-    "WebUI", "webui", "web_ui", "WebView", "webview",
-    "A2/Plugins/Web", "A2/Content/Web",
+    "A2/Content/UI/Spectator/",
 ]
+# stage 2: + camera scripts (~200KB: luau behaviors, configs, types)
 DROP_STAGE2 = DROP_STAGE1 + [
-    "CamDoc", "camdoc", "Camera/Doc", "camera_doc",
-    "CameraDoc", "cameradoc",
+    "A2/Content/Scripts/Cameras/",
 ]
+# stage 3: + replays (~1.5MB: 30+ quest/dev .a2replay files)
 DROP_STAGE3 = DROP_STAGE2 + [
-    "Replay", "replay", "Camera/", "Cameras/",
-    "A2/Content/Replay", "A2/Content/Camera",
-    "A2/Content/Movies/",
+    "A2/Content/Replays/",
 ]
-DROP_PATTERNS = DROP_STAGE1  # start conservative
+DROP_PATTERNS = DROP_STAGE1
 
 def find_eocd(f):
     """Find EOCD record by scanning backward."""
@@ -226,6 +221,9 @@ def patch_obb(obb_path, pak_dir, out_path=None):
     # need enough space for mods + their local headers + pad header
     need = mod_total + len(mod_files) * 200 + 200
 
+    # always drop existing pad.bin (we create our own)
+    always_drop_names = {PAD_NAME.lower()}
+
     # try progressive drop stages
     drop = []
     keep = []
@@ -234,6 +232,9 @@ def patch_obb(obb_path, pak_dir, out_path=None):
         keep = []
         for e in entries_sorted:
             name_lower = e["name"].lower()
+            if name_lower in always_drop_names:
+                drop.append(e)
+                continue
             matched = any(pat.lower() in name_lower for pat in patterns)
             if matched:
                 drop.append(e)

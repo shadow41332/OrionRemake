@@ -52,21 +52,35 @@ done
 echo ""
 echo "=== Checks ==="
 
-if ! adb devices 2>/dev/null | grep -q "device$"; then
-    echo "[!] No Quest connected"
-    exit 1
-fi
+# use adb shell builtins instead of piping through grep (Chromebook low-memory segfault fix)
+ADB_DEVS=$(adb devices 2>/dev/null || true)
+case "$ADB_DEVS" in
+    *"device"*) ;;
+    *)
+        echo "[!] No Quest connected"
+        exit 1
+        ;;
+esac
 echo "[+] Quest connected"
 
-if ! adb shell "su -c 'id'" 2>/dev/null | grep -q "uid=0"; then
-    echo "[!] Root not available"
-    exit 1
-fi
+ROOT_ID=$(adb shell "su -c 'id'" 2>/dev/null || true)
+case "$ROOT_ID" in
+    *"uid=0"*) ;;
+    *)
+        echo "[!] Root not available"
+        exit 1
+        ;;
+esac
 echo "[+] Root OK"
 
-# Version check
-INSTALLED_VC=$(adb shell "dumpsys package $PACKAGE" 2>/dev/null | grep -m1 "versionCode=" | sed 's/.*versionCode=\([0-9]*\).*/\1/' | tr -d '\r')
-INSTALLED_VN=$(adb shell "dumpsys package $PACKAGE" 2>/dev/null | grep -m1 "versionName=" | sed 's/.*versionName=\([^ ]*\).*/\1/' | tr -d '\r')
+# Version check (avoid grep/sed pipes for low-memory systems)
+PKG_INFO=$(adb shell "dumpsys package $PACKAGE" 2>/dev/null || true)
+INSTALLED_VC=$(echo "$PKG_INFO" | while IFS= read -r line; do case "$line" in *versionCode=*) echo "$line" | tr -d '\r'; break ;; esac; done)
+INSTALLED_VC=${INSTALLED_VC#*versionCode=}
+INSTALLED_VC=${INSTALLED_VC%% *}
+INSTALLED_VN=$(echo "$PKG_INFO" | while IFS= read -r line; do case "$line" in *versionName=*) echo "$line" | tr -d '\r'; break ;; esac; done)
+INSTALLED_VN=${INSTALLED_VN#*versionName=}
+INSTALLED_VN=${INSTALLED_VN%% *}
 echo "[+] Installed: versionName=$INSTALLED_VN versionCode=$INSTALLED_VC"
 
 if [ "$INSTALLED_VC" != "$VERSION_CODE" ]; then
