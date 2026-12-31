@@ -68,7 +68,7 @@ if [ -n "$APPSAFETY" ]; then
     SAFETY_PID=$(adb shell "su -c 'pidof com.oculus.appsafety'" 2>/dev/null | tr -d '\r')
     if [ -n "$SAFETY_PID" ]; then
         echo "[*] Injecting into App Safety (PID $SAFETY_PID)..."
-        timeout 5 adb shell "su -c '/data/local/tmp/frida-inject -p $SAFETY_PID -s /data/local/tmp/appsafety.js --no-pause'" 2>/dev/null || true
+        timeout 5 adb shell "su -c '/data/local/tmp/frida-inject -p $SAFETY_PID -s /data/local/tmp/appsafety.js -R v8 -e'" 2>/dev/null || true
         echo "[+] App Safety hooks done"
     else
         echo "[*] App Safety not running, skipping"
@@ -79,7 +79,7 @@ fi
 echo ""
 echo "=== Launching OD ==="
 echo "[*] Spawning with root_hide.js..."
-adb shell "su -c '/data/local/tmp/frida-inject -f $PACKAGE -s /data/local/tmp/root_hide.js --no-pause'" &
+adb shell "su -c '/data/local/tmp/frida-inject -f $PACKAGE -s /data/local/tmp/root_hide.js -R v8'" &
 SPAWN_PID=$!
 sleep 8
 
