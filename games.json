@@ -11,7 +11,7 @@
           "version": "1.0.3",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gorilla-tag-1.0.3.zip",
           "size": 25449236,
-          "sha256": "f0fc41e35defa46df6029dc28bdf91fc92f9efbd4ad10f3af2afbaab0e38ce85",
+          "sha256": "81bccb67bb931637f30672e5aaa170922d08646d6db3b328a88c88d0525e5b98",
           "entry": "run.sh",
           "notes": [
             "Seralyth Menu Port"
@@ -28,12 +28,12 @@
         {
           "version": "nm-2.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-nm-2.0.0.zip",
-          "size": 17906,
-          "sha256": "ac483ca33b883cc7f56d7f6c602d1633e92f609ca5d1e539b3bab3055963b9ba",
+          "size": 18082,
+          "sha256": "fc27ae712e61157e1d0edb802542713f207f75ae315db94e726199986c860327",
           "entry": "run.sh",
           "notes": [
             "JKL Menu Port",
-            "IL2CPP class scanner"
+            "Diagnostic logging"
           ]
         }
       ]
@@ -47,12 +47,13 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/orion-drift-nm-1.0.0.zip",
-          "size": 24085753,
-          "sha256": "81a66059ad5cdc2cd32dcbf1c5745285bccd219d6490d6b99c3b7fbf061b6d95",
+          "size": 24086011,
+          "sha256": "2c6321a06e9320f79383e5985411c2d587a20576d29c33319e7549ede35bcfc5",
           "entry": "run.sh",
           "notes": [
             "Signing bypass",
-            "Root hide"
+            "Root hide",
+            "Diagnostic logging"
           ]
         }
       ]
@@ -61,18 +62,19 @@
       "id": "animal-rivals",
       "name": "Animal Rivals",
       "package": "com.dogelabs.deadeye",
-      "description": "NM mod - gameplay mods + IL2CPP scanner",
+      "description": "NM mod v3 - raw IL2CPP scanner + opportunistic mods",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-nm-1.0.0.zip",
-          "size": 9494,
-          "sha256": "b4d0b08a922a4430630ef5ce519ebccc5587d3b3d597ade11adf12dbcd4d6780",
+          "size": 10696,
+          "sha256": "1887fc1d3df321f38ce053c710f9835cde959ca0cd699f39f41eed755db69639",
           "entry": "run.sh",
           "notes": [
-            "Movement mods",
-            "Cosmetics",
-            "Anti-kick"
+            "Class scanner + mods",
+            "Anti-kick hooks",
+            "Cosmetic unlock",
+            "Diagnostic logging"
           ]
         }
       ]
@@ -81,16 +83,17 @@
       "id": "gilla",
       "name": "Gilla",
       "package": "com.playgilla.gilla",
-      "description": "NM mod - IL2CPP class scanner",
+      "description": "NM mod - IL2CPP class scanner + root bypass",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 8492,
-          "sha256": "0d92bf14a71863dad780c063e94cedac9fa63d3d598029116ea3e310dafc2b46",
+          "size": 8645,
+          "sha256": "1a137d2bad1a6dd7ec0c0698ab0236d42a238843a3d927bc5eca08597d75d766",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner"
+            "IL2CPP class scanner",
+            "Diagnostic logging"
           ]
         }
       ]
@@ -99,16 +102,17 @@
       "id": "monkrot",
       "name": "MonkRot",
       "package": "com.shiftworksvr.monkrot",
-      "description": "NM mod - IL2CPP class scanner",
+      "description": "NM mod - IL2CPP class scanner + root bypass",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 8514,
-          "sha256": "11c73c9a48af180111f6898c381129635c493ca14632ab23cd840cd42c9df7d6",
+          "size": 8666,
+          "sha256": "0a57c2e905363bc3576f9cdef26ca19de01c65c3ae8729c62d1dd012964ee136",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner"
+            "IL2CPP class scanner",
+            "Diagnostic logging"
           ]
         }
       ]
@@ -117,16 +121,17 @@
       "id": "argos",
       "name": "ARGOS",
       "package": "com.villanstudios.ARGOS",
-      "description": "NM mod - IL2CPP class scanner",
+      "description": "NM mod - IL2CPP class scanner + root bypass",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-          "size": 8497,
-          "sha256": "e22caf23c4d5ce7003ad1fb20e3306224bc3e361ab33c45bf7a5cae5f6d1a1fe",
+          "size": 8650,
+          "sha256": "96f48bd1e09d2926c401080be06e5dde7b194af2b2aa90ee2af96c295107b888",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner"
+            "IL2CPP class scanner",
+            "Diagnostic logging"
           ]
         }
       ]
@@ -135,16 +140,17 @@
       "id": "reel",
       "name": "Reel",
       "package": "com.mostsanestudios.reel",
-      "description": "NM mod - IL2CPP class scanner",
+      "description": "NM mod - IL2CPP class scanner + root bypass",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-          "size": 8493,
-          "sha256": "23c2d299cb8412eb216616566435a4d42407b374b9866b828e476c8ae98aebae",
+          "size": 8646,
+          "sha256": "141437e726866b804b40af34ee2124924dcd35c4cdf6167d1f78b3d5ee8c3bea",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner"
+            "IL2CPP class scanner",
+            "Diagnostic logging"
           ]
         }
       ]
@@ -153,16 +159,17 @@
       "id": "vail-vr",
       "name": "Vail VR",
       "package": "com.aexlab.vail",
-      "description": "NM mod - IL2CPP class scanner",
+      "description": "NM mod - IL2CPP class scanner + root bypass",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
-          "size": 8495,
-          "sha256": "dc49ea991d9bfe39a01582f22e0b077e1e126bf839974d1fd9226bc7b65fb6a9",
+          "size": 8648,
+          "sha256": "7039176b152fde0fc402c698dabed840c0bcc5de322f594bd2f0281c932281e5",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner"
+            "IL2CPP class scanner",
+            "Diagnostic logging"
           ]
         }
       ]
@@ -171,16 +178,17 @@
       "id": "lethal-ape",
       "name": "Lethal Ape",
       "package": "com.SigmaCatStudios.LethalApe",
-      "description": "NM mod - IL2CPP class scanner",
+      "description": "NM mod - IL2CPP class scanner + root bypass",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-nm-1.0.0.zip",
-          "size": 8404,
-          "sha256": "25d9dd3dfd174810ba2787454b51cf3d19351ee232fb7464c03eea75119c3716",
+          "size": 8557,
+          "sha256": "d8edf914f544c13416f733390a4aacc3eef96b064bb089391a3736a7f37cb1e5",
           "entry": "run.sh",
           "notes": [
-            "IL2CPP class scanner"
+            "IL2CPP class scanner",
+            "Diagnostic logging"
           ]
         }
       ]
