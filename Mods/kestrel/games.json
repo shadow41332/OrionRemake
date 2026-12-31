@@ -111,14 +111,14 @@
       "id": "gilla",
       "name": "Gilla",
       "package": "com.playgilla.gilla",
-      "description": "Launcher (Scotland2 patched via QAVS)",
+      "description": "Frida IL2CPP anti-cheat bypass + class scanner (requires Gorilla Tag pack for injector)",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 467,
+          "size": 34422,
           "entry": "run.sh",
-          "notes": ["Basic launcher - Scotland2 already applied"]
+          "notes": ["Root bypass + AC blocking + IL2CPP class scanner", "Dumps all classes to /sdcard/Download/gilla_classes.txt", "Requires Gorilla Tag pack installed first (shared Frida injector)"]
         }
       ]
     },
@@ -126,14 +126,14 @@
       "id": "monkrot",
       "name": "MonkRot",
       "package": "com.shiftworksvr.monkrot",
-      "description": "Launcher (Scotland2 patched via QAVS)",
+      "description": "Frida IL2CPP anti-cheat bypass + class scanner (requires Gorilla Tag pack for injector)",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 476,
+          "size": 34435,
           "entry": "run.sh",
-          "notes": ["Basic launcher - Scotland2 already applied"]
+          "notes": ["Root bypass + AC blocking + IL2CPP class scanner", "Dumps all classes to /sdcard/Download/monkrot_classes.txt", "Requires Gorilla Tag pack installed first (shared Frida injector)"]
         }
       ]
     },
@@ -141,8 +141,16 @@
       "id": "argos",
       "name": "ARGOS",
       "package": "com.villanstudios.ARGOS",
-      "description": "Launcher (Scotland2 patched via QAVS)",
-      "versions": []
+      "description": "Frida IL2CPP anti-cheat bypass + class scanner (requires Gorilla Tag pack for injector)",
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
+          "size": 34425,
+          "entry": "run.sh",
+          "notes": ["Root bypass + AC blocking + IL2CPP class scanner", "Dumps all classes to /sdcard/Download/argos_classes.txt", "Requires Gorilla Tag pack installed first (shared Frida injector)"]
+        }
+      ]
     },
     {
       "id": "reel",
