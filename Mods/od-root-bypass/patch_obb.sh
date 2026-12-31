@@ -11,7 +11,7 @@ OBB_NAME="main.101077954.com.AnotherAxiom.A2.obb"
 OBB_REMOTE="$OBB_DIR/$OBB_NAME"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORK_DIR="$HOME/obb_patch_work"
-PAK_DIR="$SCRIPT_DIR/everyending"
+PAK_DIR="${1:-$SCRIPT_DIR/paks}"
 
 echo "================================================"
 echo "  OD OBB Patcher (Chromebook-side)"
