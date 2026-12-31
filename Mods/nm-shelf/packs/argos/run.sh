@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# NM Mod Pack: ARGOS (Unity IL2CPP + Scotland2)
+# NM Mod Pack: ARGOS (Unity IL2CPP, encrypted metadata, TomahawkCore)
 # Package: com.villanstudios.ARGOS
 GAME_PKG="com.villanstudios.ARGOS"
 GAME_NAME="ARGOS"
