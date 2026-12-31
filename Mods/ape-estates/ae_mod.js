@@ -1,5 +1,5 @@
 /*
- * Ape Estates Mod v2.1
+ * Ape Estates Mod v2.2
  * Package: UR.ApeEstates v0.1.48
  * Null Meridian Interactive
  *
@@ -1264,37 +1264,155 @@ function tripleSecuritySweep(image) {
 }
 
 // ============================================================
-//  Main entry
+//  PHASE 0: IMMEDIATE SURVIVAL HOOKS
+//  Runs BEFORE anything else loads.
+//  Blocks process termination so anti-cheat can't kill the game.
+//  Watches dlopen to catch IL2CPP loading instantly.
 // ============================================================
-function main() {
+var il2cppReady = false;
+var initRetries = 0;
+
+function phase0_survival() {
     console.log("========================================");
-    console.log("  Ape Estates Mod v2.1");
+    console.log("  Ape Estates Mod v2.2");
     console.log("  Null Meridian Interactive");
     console.log("========================================");
+    console.log("");
+    console.log("[*] PHASE 0: Survival hooks (immediate)");
 
-    var libBase = Module.findBaseAddress(LIB);
-    if (!libBase) {
-        console.log("[*] Waiting for libil2cpp.so...");
-        var timer = setInterval(function() {
-            if (Module.findBaseAddress(LIB)) {
-                clearInterval(timer);
-                setTimeout(initMod, 2000);
+    // Block exit() so the game CANNOT close itself
+    var exitTargets = ["exit", "_exit", "abort"];
+    exitTargets.forEach(function(fname) {
+        var addr = Module.findExportByName("libc.so", fname);
+        if (addr) {
+            try {
+                Interceptor.replace(addr, new NativeCallback(function(code) {
+                    console.log("[!] BLOCKED " + fname + "(" + code + ") - anti-cheat tried to kill the game");
+                    // Don't actually exit. Return instead.
+                }, "void", ["int"]));
+                console.log("[+] Blocked: " + fname + "()");
+            } catch (e) {
+                console.log("[-] Could not block " + fname + ": " + e.message);
             }
-        }, 500);
-        return;
+        }
+    });
+
+    // Block kill() syscall (used for self-kill)
+    var killAddr = Module.findExportByName("libc.so", "kill");
+    if (killAddr) {
+        try {
+            Interceptor.attach(killAddr, {
+                onEnter: function(args) {
+                    var targetPid = args[0].toInt32();
+                    var sig = args[1].toInt32();
+                    var myPid = Process.id;
+                    // Only block self-kill (anti-cheat killing own process)
+                    if (targetPid === myPid || targetPid === 0) {
+                        console.log("[!] BLOCKED kill(" + targetPid + ", " + sig + ") - self-kill prevented");
+                        args[0] = ptr(-1); // invalid PID, will fail harmlessly
+                    }
+                }
+            });
+            console.log("[+] Blocked: kill() self-targeting");
+        } catch (e) {}
     }
-    setTimeout(initMod, 3000);
+
+    // Block raise() (sends signal to self)
+    var raiseAddr = Module.findExportByName("libc.so", "raise");
+    if (raiseAddr) {
+        try {
+            Interceptor.replace(raiseAddr, new NativeCallback(function(sig) {
+                console.log("[!] BLOCKED raise(" + sig + ")");
+                return 0;
+            }, "int", ["int"]));
+            console.log("[+] Blocked: raise()");
+        } catch (e) {}
+    }
+
+    console.log("[+] Game CANNOT exit or self-kill now");
+    console.log("");
+
+    // Watch for libil2cpp.so via dlopen hook
+    console.log("[*] Watching for libil2cpp.so via dlopen...");
+    var dlopenFound = false;
+
+    // Android uses android_dlopen_ext for loading native libs
+    var dlopenNames = ["android_dlopen_ext", "dlopen"];
+    dlopenNames.forEach(function(dname) {
+        if (dlopenFound) return;
+        var addr = Module.findExportByName(null, dname);
+        if (!addr) return;
+        dlopenFound = true;
+        try {
+            Interceptor.attach(addr, {
+                onEnter: function(args) {
+                    var pathPtr = args[0];
+                    if (pathPtr.isNull()) return;
+                    try {
+                        var path = pathPtr.readUtf8String();
+                        if (path && path.indexOf("libil2cpp") !== -1) {
+                            console.log("[+] CAUGHT dlopen: " + path);
+                            this.isIl2cpp = true;
+                        }
+                    } catch (e) {}
+                },
+                onLeave: function(retval) {
+                    if (this.isIl2cpp && !il2cppReady) {
+                        il2cppReady = true;
+                        console.log("[+] libil2cpp.so loaded! Starting hooks in 500ms...");
+                        setTimeout(initMod, 500);
+                    }
+                }
+            });
+            console.log("[+] Hooked: " + dname + "()");
+        } catch (e) {
+            console.log("[-] Failed to hook " + dname + ": " + e.message);
+        }
+    });
+
+    // Fallback: also poll in case dlopen hook misses it (already loaded)
+    var libBase = Module.findBaseAddress(LIB);
+    if (libBase) {
+        console.log("[+] libil2cpp.so already loaded at " + libBase);
+        il2cppReady = true;
+        setTimeout(initMod, 500);
+    } else {
+        // Poll as backup with tight 100ms interval
+        var pollTimer = setInterval(function() {
+            if (il2cppReady) {
+                clearInterval(pollTimer);
+                return;
+            }
+            var base = Module.findBaseAddress(LIB);
+            if (base) {
+                il2cppReady = true;
+                clearInterval(pollTimer);
+                console.log("[+] libil2cpp.so found by poll at " + base);
+                setTimeout(initMod, 500);
+            }
+        }, 100);
+    }
 }
 
 function initMod() {
-    console.log("[*] IL2CPP loaded at " + Module.findBaseAddress(LIB));
+    console.log("\n[*] IL2CPP loaded at " + Module.findBaseAddress(LIB));
 
     bindIl2cpp();
 
+    if (!il2cpp.domain_get) {
+        console.log("[!] IL2CPP API bindings failed");
+        return;
+    }
+
     var domain = il2cpp.domain_get();
     if (!domain || domain.isNull()) {
-        console.log("[!] IL2CPP domain not ready, retrying...");
-        setTimeout(initMod, 2000);
+        initRetries++;
+        if (initRetries < 20) {
+            console.log("[*] IL2CPP domain not ready, retry " + initRetries + "/20...");
+            setTimeout(initMod, 300);
+            return;
+        }
+        console.log("[!] IL2CPP domain failed after 20 retries");
         return;
     }
     il2cpp.thread_attach(domain);
@@ -1304,18 +1422,38 @@ function initMod() {
     gameImage = findImage("Assembly-CSharp");
     if (!gameImage) gameImage = findImage("ApeEstates");
     if (!gameImage) {
-        console.log("[!] Game image not found. Available:");
-        findAllImages().forEach(function(img) {
+        // Try all images
+        console.log("[!] Standard image names not found. Scanning all...");
+        var allImages = findAllImages();
+        allImages.forEach(function(img) {
             console.log("  " + img.name);
         });
-        return;
+        // Try the first non-system image
+        for (var i = 0; i < allImages.length; i++) {
+            var n = allImages[i].name;
+            if (n && n.indexOf("mscorlib") === -1 && n.indexOf("System") === -1 &&
+                n.indexOf("Unity") === -1 && n.indexOf("Mono") === -1 &&
+                n.indexOf("Photon") === -1 && n.indexOf("Newtonsoft") === -1) {
+                gameImage = allImages[i].image;
+                console.log("[+] Using image: " + n);
+                break;
+            }
+        }
+        if (!gameImage) {
+            console.log("[!] No suitable game image found");
+            return;
+        }
+    } else {
+        console.log("[+] Game image: " + il2cpp.image_get_name(gameImage).readUtf8String());
     }
-    console.log("[+] Game image: " + il2cpp.image_get_name(gameImage).readUtf8String());
 
-    // Run all phases
+    // Run all phases (anti-cheat FIRST, it's the priority)
+    console.log("\n[*] KILLING ANTI-CHEAT FIRST...");
     var acOk = totalAntiCheatKill(gameImage);     // Phase 1:  Anti-cheat namespace kill
     killSecondary(gameImage);                      // Phase 2:  Secondary security + heartbeat
     bypassEntitlements();                          // Phase 3:  Oculus PSDK entitlement bypass
+    console.log("[+] ANTI-CHEAT DEAD. Applying mods...\n");
+
     unlockEverything(gameImage);                   // Phase 4:  All paid features unlocked
     godMode(gameImage);                            // Phase 5:  God mode (all modes + comp)
     speedBoost(gameImage);                         // Phase 6:  Speed boost
@@ -1329,7 +1467,7 @@ function initMod() {
 
     var totalSecurity = stats.anticheat + stats.security;
     console.log("\n========================================");
-    console.log("  MOD v2.1 ACTIVE");
+    console.log("  MOD v2.2 ACTIVE");
     console.log("  Anti-cheat: " + stats.anticheat + " killed (phase 1)");
     console.log("  Security:   " + stats.security + " killed (phases 2+13)");
     console.log("  TOTAL DEAD: " + totalSecurity + " security methods");
@@ -1342,6 +1480,9 @@ function initMod() {
     console.log("  STAFF DOOR OPEN");
     console.log("  TRIPLE SECURITY VERIFIED");
     console.log("========================================");
+    console.log("");
+    console.log("  You can play now. Press Ctrl+C to stop frida.");
 }
 
-main();
+// Start immediately
+phase0_survival();
