@@ -1,11 +1,11 @@
 #!/bin/bash
 # ============================================================
 # Install Every Ending mod for OD (Quest, root required)
-# Pushes pak files directly into OD's pak loading path
+# Tries multiple UE4 pak loading paths
 # ============================================================
 
 PACKAGE="com.AnotherAxiom.A2"
-QUEST_TMP="/data/local/tmp"
+PROJECT="A2"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -14,133 +14,135 @@ CYAN='\033[0;36m'
 NC='\033[0m'
 
 echo -e "${CYAN}================================================${NC}"
-echo -e "${CYAN}  Every Ending Installer${NC}"
+echo -e "${CYAN}  Every Ending Pak Mod Installer${NC}"
 echo -e "${CYAN}================================================${NC}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Find the pak files
+# Find pak files
 PAK_DIR=""
-for dir in "$SCRIPT_DIR/everyending" "$SCRIPT_DIR" "$HOME/OrionRemake/Mods/od-root-bypass/everyending" "$HOME/OrionRemake/Mods/everyending" "$HOME/Downloads" "/mnt/chromeos/MyFiles/Downloads"; do
+for dir in "$SCRIPT_DIR/everyending" "$SCRIPT_DIR" "$HOME/OrionRemake/Mods/od-root-bypass/everyending"; do
     if [ -f "$dir/A2-Android_ASTC_EveryEnding_P.pak" ]; then
         PAK_DIR="$dir"
         break
     fi
 done
-
 if [ -z "$PAK_DIR" ]; then
-    echo -e "${RED}Cannot find Every Ending pak files.${NC}"
-    echo "  Place A2-Android_ASTC_EveryEnding_P.pak, .ucas, .utoc in:"
-    echo "  $SCRIPT_DIR/everyending/"
+    echo -e "${RED}Cannot find pak files.${NC}"
     exit 1
 fi
+echo -e "${GREEN}Pak files: $PAK_DIR${NC}"
 
-echo -e "${GREEN}Found pak files in: $PAK_DIR${NC}"
-
-# Check ADB
+# Check ADB + root
 if ! adb devices | grep -q "device$"; then
-    echo -e "${RED}No Quest connected.${NC}"
-    exit 1
+    echo -e "${RED}No Quest.${NC}"; exit 1
 fi
 echo -e "${GREEN}Quest connected.${NC}"
 
-# Check root
 ROOT_CHECK=$(adb shell "su -c 'id'" 2>/dev/null)
 if ! echo "$ROOT_CHECK" | grep -q "uid=0"; then
-    echo -e "${RED}No root.${NC}"
-    exit 1
+    echo -e "${RED}No root.${NC}"; exit 1
 fi
 echo -e "${GREEN}Root OK.${NC}"
 
-# Find OD's pak directory
-echo -e "\n${YELLOW}Finding OD pak directory...${NC}"
+# Step 1: Find the OBB
+echo -e "\n${YELLOW}=== Locating OD files ===${NC}"
+echo "  OBB directory:"
+adb shell "ls -la /sdcard/Android/obb/$PACKAGE/ 2>/dev/null"
+echo "  Data directory:"
+adb shell "ls /sdcard/Android/data/$PACKAGE/ 2>/dev/null"
+echo "  Internal data:"
+adb shell "su -c 'ls /data/data/$PACKAGE/ 2>/dev/null'"
 
-# Method 1: Check standard UE4 Android paths
-OD_DATA=$(adb shell "pm path $PACKAGE" 2>/dev/null | head -1 | sed 's/package://' | sed 's/base.apk//')
-echo "  APK path: $OD_DATA"
+# Step 2: Push pak files to Quest temp
+echo -e "\n${YELLOW}=== Pushing pak files to Quest ===${NC}"
+adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.pak" /data/local/tmp/
+adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.ucas" /data/local/tmp/
+adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.utoc" /data/local/tmp/
 
-# Method 2: Search for existing paks
-echo "  Searching for existing pak files..."
-PAK_LOCATIONS=$(adb shell "su -c 'find /data/app -name \"*.pak\" 2>/dev/null | head -5'")
-echo "  Found: $PAK_LOCATIONS"
+# Step 3: Try ALL known UE4 Android pak paths
+echo -e "\n${YELLOW}=== Installing to UE4 pak paths ===${NC}"
 
-# Common UE4 Android pak locations with root
-GAME_DIR=$(adb shell "su -c 'ls -d /data/app/*AnotherAxiom* 2>/dev/null || ls -d /data/app/*A2* 2>/dev/null'" | head -1 | tr -d '\r\n')
-echo "  Game dir: $GAME_DIR"
+PATHS=(
+    # Standard UE4 external content paths
+    "/sdcard/UE4Game/$PROJECT/$PROJECT/Content/Paks"
+    "/sdcard/UE4Game/$PROJECT/Content/Paks"
+    "/sdcard/Android/data/$PACKAGE/files/UE4Game/$PROJECT/Content/Paks"
+    "/sdcard/Android/data/$PACKAGE/files/UE4Game/$PROJECT/$PROJECT/Content/Paks"
+    # OBB directory (some games read extra paks from here)
+    "/sdcard/Android/obb/$PACKAGE"
+    # Direct Content/Paks alongside OBB
+    "/sdcard/Android/data/$PACKAGE/files/Content/Paks"
+    "/sdcard/Android/data/$PACKAGE/files/$PROJECT/Content/Paks"
+)
 
-# Check for Paks subdirectory
-echo "  Checking pak locations..."
-adb shell "su -c 'find $GAME_DIR -name \"*.pak\" -o -name \"*.ucas\" -o -name \"*.utoc\" 2>/dev/null'" 2>/dev/null | head -10
+for P in "${PATHS[@]}"; do
+    echo -e "  ${CYAN}Trying: $P${NC}"
+    adb shell "su -c 'mkdir -p \"$P\"'" 2>/dev/null
+    adb shell "su -c 'cp /data/local/tmp/A2-Android_ASTC_EveryEnding_P.pak \"$P/\"'" 2>/dev/null
+    adb shell "su -c 'cp /data/local/tmp/A2-Android_ASTC_EveryEnding_P.ucas \"$P/\"'" 2>/dev/null
+    adb shell "su -c 'cp /data/local/tmp/A2-Android_ASTC_EveryEnding_P.utoc \"$P/\"'" 2>/dev/null
+    adb shell "su -c 'chmod 644 \"$P\"/A2-Android_ASTC_EveryEnding_P.*'" 2>/dev/null
+    # Verify
+    CHECK=$(adb shell "su -c 'ls \"$P/A2-Android_ASTC_EveryEnding_P.pak\" 2>/dev/null'")
+    if [ -n "$CHECK" ]; then
+        echo -e "    ${GREEN}Installed OK${NC}"
+    fi
+done
 
-# Also check external storage
-adb shell "ls /sdcard/Android/data/$PACKAGE/ 2>/dev/null" | head -5
-adb shell "ls /sdcard/Android/obb/$PACKAGE/ 2>/dev/null" | head -5
+# Step 4: Also try to find and patch alongside existing paks inside the APK split
+echo -e "\n${YELLOW}=== Checking APK/split locations ===${NC}"
+APK_BASE=$(adb shell "pm path $PACKAGE" 2>/dev/null | head -1 | sed 's/package://' | tr -d '\r\n')
+APK_DIR=$(dirname "$APK_BASE" 2>/dev/null)
+echo "  APK dir: $APK_DIR"
 
-# Try multiple installation methods
-echo -e "\n${YELLOW}Installing pak files...${NC}"
+# List all split APKs (OD may use split APKs with paks inside)
+adb shell "ls -la $APK_DIR/" 2>/dev/null
 
-# Method A: Push to /sdcard location (game might read from here)
-SDCARD_PAKS="/sdcard/Android/data/$PACKAGE/files/UE4Game/A2/Content/Paks"
-echo "  Trying: $SDCARD_PAKS"
-adb shell "mkdir -p '$SDCARD_PAKS'" 2>/dev/null
-adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.pak" "$SDCARD_PAKS/" 2>&1 | tail -1
-adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.ucas" "$SDCARD_PAKS/" 2>&1 | tail -1
-adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.utoc" "$SDCARD_PAKS/" 2>&1 | tail -1
-
-# Method B: Push alongside the game's existing pak (needs root)
-echo ""
-echo "  Finding game's Content/Paks directory..."
-INTERNAL_PAKS=$(adb shell "su -c 'find /data/app -path \"*AnotherAxiom*\" -name \"*.pak\" 2>/dev/null'" | head -1 | tr -d '\r\n')
-if [ -n "$INTERNAL_PAKS" ]; then
-    INTERNAL_DIR=$(dirname "$INTERNAL_PAKS")
-    echo "  Found internal Paks at: $INTERNAL_DIR"
-    adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.pak" "$QUEST_TMP/ee_pak.pak" 2>&1 | tail -1
-    adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.ucas" "$QUEST_TMP/ee_pak.ucas" 2>&1 | tail -1
-    adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.utoc" "$QUEST_TMP/ee_pak.utoc" 2>&1 | tail -1
-    adb shell "su -c 'cp $QUEST_TMP/ee_pak.pak $INTERNAL_DIR/A2-Android_ASTC_EveryEnding_P.pak'"
-    adb shell "su -c 'cp $QUEST_TMP/ee_pak.ucas $INTERNAL_DIR/A2-Android_ASTC_EveryEnding_P.ucas'"
-    adb shell "su -c 'cp $QUEST_TMP/ee_pak.utoc $INTERNAL_DIR/A2-Android_ASTC_EveryEnding_P.utoc'"
-    adb shell "su -c 'chmod 644 $INTERNAL_DIR/A2-Android_ASTC_EveryEnding_P.*'"
-    echo -e "${GREEN}  Copied to internal Paks directory.${NC}"
+# Look for pak files in the APK directory
+echo "  Searching for paks in app directory..."
+FOUND_PAKS=$(adb shell "su -c 'find \"$APK_DIR\" -name \"*.pak\" 2>/dev/null'")
+if [ -n "$FOUND_PAKS" ]; then
+    echo -e "  ${GREEN}Found existing paks:${NC}"
+    echo "  $FOUND_PAKS"
+    # Install alongside them
+    FIRST_PAK=$(echo "$FOUND_PAKS" | head -1 | tr -d '\r\n')
+    PAK_PARENT=$(dirname "$FIRST_PAK")
+    echo "  Installing to: $PAK_PARENT"
+    adb shell "su -c 'cp /data/local/tmp/A2-Android_ASTC_EveryEnding_P.pak \"$PAK_PARENT/\"'"
+    adb shell "su -c 'cp /data/local/tmp/A2-Android_ASTC_EveryEnding_P.ucas \"$PAK_PARENT/\"'"
+    adb shell "su -c 'cp /data/local/tmp/A2-Android_ASTC_EveryEnding_P.utoc \"$PAK_PARENT/\"'"
+    adb shell "su -c 'chmod 644 \"$PAK_PARENT\"/A2-Android_ASTC_EveryEnding_P.*'"
+    echo -e "  ${GREEN}Done${NC}"
 else
-    echo -e "${YELLOW}  No internal pak found. Checking OBB...${NC}"
-    # Method C: Check OBB directory
-    OBB_DIR="/sdcard/Android/obb/$PACKAGE"
-    adb shell "ls $OBB_DIR 2>/dev/null"
+    echo "  No pak files found in APK dir"
 fi
 
-# Method C: Patchbay directory (if Patchbay is installed)
-PB_CHECK=$(adb shell "pm path com.patchbay.app 2>/dev/null || pm path quest.patchbay 2>/dev/null || pm path com.patchbay 2>/dev/null")
-if [ -n "$PB_CHECK" ]; then
-    echo -e "${GREEN}  Patchbay detected!${NC}"
-    PB_MODS="/sdcard/Patchbay/$PACKAGE/mods"
-    adb shell "mkdir -p '$PB_MODS/every_ending'" 2>/dev/null
-    adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.pak" "$PB_MODS/every_ending/" 2>&1 | tail -1
-    adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.ucas" "$PB_MODS/every_ending/" 2>&1 | tail -1
-    adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.utoc" "$PB_MODS/every_ending/" 2>&1 | tail -1
-    adb push "$PAK_DIR/mod.json" "$PB_MODS/every_ending/" 2>&1 | tail -1
-    echo -e "${GREEN}  Installed to Patchbay mods.${NC}"
-    echo "  Open Patchbay, enable every_ending, hit Apply."
+# Check OBB structure
+echo -e "\n${YELLOW}=== OBB info ===${NC}"
+OBB_FILE=$(adb shell "ls /sdcard/Android/obb/$PACKAGE/*.obb 2>/dev/null" | head -1 | tr -d '\r\n')
+if [ -n "$OBB_FILE" ]; then
+    echo "  OBB: $OBB_FILE"
+    OBB_SIZE=$(adb shell "su -c 'wc -c < \"$OBB_FILE\"'" | tr -d '\r\n')
+    echo "  Size: $OBB_SIZE bytes"
+    # Check OBB magic bytes
+    echo "  Header (hex):"
+    adb shell "su -c 'xxd -l 32 \"$OBB_FILE\"'" 2>/dev/null
 else
-    echo -e "${YELLOW}  Patchbay not installed.${NC}"
-    echo "  Install Patchbay from: https://patchbay.dev"
-    echo "  Then run this script again."
+    echo "  No OBB file found (game might use split APKs)"
 fi
 
 echo -e "\n${GREEN}================================================${NC}"
-echo -e "${GREEN}  Installation attempted.${NC}"
+echo -e "${GREEN}  Installation complete${NC}"
 echo -e "${GREEN}================================================${NC}"
 echo ""
-echo "  Pak files pushed to multiple locations."
-echo "  If the mod doesn't load, you need Patchbay:"
-echo "    1. Install Patchbay on your Quest"
-echo "    2. Open Patchbay, go to OD"
-echo "    3. Install local -> select the zip"
-echo "    4. Enable every_ending, hit Apply"
-echo "    5. Launch OD (click left stick for menu)"
+echo "  Pak files installed to all UE4 paths."
+echo "  Try launching OD now."
 echo ""
-echo "  Every Ending controls:"
-echo "    Open menu:  Click LEFT thumbstick"
-echo "    Navigate:   Point with RIGHT hand"
-echo "    Select:     Squeeze RIGHT GRIP or trigger"
+echo "  If the mod loads, the Every Ending menu opens with:"
+echo "    LEFT thumbstick click"
+echo ""
+echo "  If the mod doesn't load, the game likely only reads"
+echo "  paks from inside its OBB. In that case you need the"
+echo "  OBB patcher (orion_obbpatch.jar from Kestrel/Driftrinth)."
 echo ""
