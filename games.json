@@ -156,8 +156,16 @@
       "id": "reel",
       "name": "Reel",
       "package": "com.mostsanestudios.reel",
-      "description": "Awaiting mod pack",
-      "versions": []
+      "description": "Frida IL2CPP class scanner + root bypass (VRFish, Photon Fusion, no AC)",
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
+          "size": 33534,
+          "entry": "run.sh",
+          "notes": ["Root bypass + IL2CPP class scanner", "VRFish/wondersea engine, Photon Fusion networking", "No anti-cheat detected", "Dumps all classes to /sdcard/Download/reel_classes.txt"]
+        }
+      ]
     },
     {
       "id": "vail-vr",
