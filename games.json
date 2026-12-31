@@ -10,8 +10,8 @@
         {
           "version": "1.0.3",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gorilla-tag-1.0.3.zip",
-          "size": 25291874,
-          "sha256": "db0766c15d331e7c52aae2b81a05e5c3110a0aaf949dfd390d01b9d973b438e3",
+          "size": 25447764,
+          "sha256": "a2b0eada6a0d8521604fa736f2b9d7bef5f9ce81dc7972a9c96eb57c8b5e0bd3",
           "entry": "run.sh",
           "notes": ["Seralyth Menu Port", "WORKING", "Fixed Menu Not Opening", "Fixed Tag Mods"]
         }
@@ -21,7 +21,7 @@
       "id": "scary-baboon",
       "name": "Scary Baboon",
       "package": "com.BabTeam.Baboon",
-      "description": "NM Mod v2.0 - Frida IL2CPP runtime mods (replaces crashing JKL native menu)",
+      "description": "NM Mod v2.0 - Frida IL2CPP runtime mods (JKL Menu features, no crash)",
       "versions": [
         {
           "version": "nm-2.0.0",
@@ -30,16 +30,14 @@
           "sha256": "05c994371219b7bc864c195d7ca8fa1e85e566850862781b60d22326e1f1b8fd",
           "entry": "sb-nm/run.sh",
           "notes": [
-            "v2.0: Complete Frida rewrite (no more crashes on game updates)",
+            "v2.0: Frida rewrite (no crashes on game updates)",
             "IL2CPP runtime name resolution (version-independent)",
-            "Movement: fly, speed boost, super jump, noclip, low grav, TP gun, scaler, ghost, platforms",
+            "Movement: fly, speed, jump, noclip, low grav, TP gun, scaler, ghost, platforms",
             "Spawner: 200+ prefabs (Lighting, monsters, weapons, items)",
-            "Players: smite all, kick all, fling, bring, destroy others, monster toggle",
-            "Cosmetics: equip/unequip any cosmetic by ID, staff cosmetics",
-            "Anti-kick: blocks self-kick attempts",
-            "Voice changer: High, Low, WalkieTalkie, Default",
-            "Root hide: resetprop + mount --bind + Frida TracerPid bypass",
-            "Requires GT pack for shared frida-inject binary"
+            "Players: smite, kick, fling, bring, destroy, monster toggle",
+            "Cosmetics: equip/unequip any by ID, staff cosmetics",
+            "Anti-kick, voice changer, root hide",
+            "Requires GT pack for shared frida-inject"
           ]
         }
       ]
@@ -53,20 +51,9 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/orion-drift-nm-1.0.0.zip",
-          "size": 24082900,
-          "sha256": "40ac10322ea45a83f2092340fb75b2ff789b03bfea55c229e40ec14e9752eba4",
+          "size": 24086435,
+          "sha256": "a62aa28e4c111d08b9909c3ea77b8b877a6971be15bb6216b807772134c2c8cb",
           "entry": "run.sh",
-          "files": [
-            {"name": "run.sh"},
-            {"name": "frida_inject"},
-            {"name": "od_combined.js"},
-            {"name": "paks/A2-Android_ASTC_EveryEnding_P.pak"},
-            {"name": "paks/A2-Android_ASTC_EveryEnding_P.ucas"},
-            {"name": "paks/A2-Android_ASTC_EveryEnding_P.utoc"},
-            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.pak"},
-            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.ucas"},
-            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.utoc"}
-          ],
           "restore": true
         }
       ]
@@ -80,10 +67,10 @@
         {
           "version": "1.0.5",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-company-1.0.5.zip",
-          "size": 68707316,
-          "sha256": "794af1bb01ad78f51cbac2d03053d58e2bca455ec6b53b2cc2cd879c4d0720d9",
+          "size": 68389445,
+          "sha256": "6212d068b776123e4d2394306858b32c37ac4b225667fe0462ce575ff71db336",
           "entry": "BuniModRootMenu/run.sh",
-          "notes": ["BuniMod root pack", "v1.0.5: new BuniMod menu update", "Native .so (may crash if game updated)"]
+          "notes": ["BuniMod root pack", "Native .so (may crash if game updated)"]
         }
       ]
     },
@@ -91,15 +78,15 @@
       "id": "animal-rivals",
       "name": "Animal Rivals",
       "package": "com.dogelabs.deadeye",
-      "description": "Stripes AR Menu - developer mod menu",
+      "description": "NM Mod - Frida AC bypass + root hide + scanner",
       "versions": [
         {
-          "version": "1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-1.0.0.zip",
-          "size": 2353278,
-          "sha256": "96acc612717bd234559ad2b1d18e9e343458661423c46c969a7f392173f48470",
-          "entry": "StripesARMenu/run.sh",
-          "notes": ["Stripes AR developer menu", "Native .so (may crash if game updated)"]
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-nm-1.0.0.zip",
+          "size": 8769,
+          "sha256": "0726ab9444af8eeca7e0841bb83bc41b3a50f48bf62f6e8efb02f294ac03167f",
+          "entry": "run.sh",
+          "notes": ["Frida replacement (no native crash)", "AC bypass + root hide + scanner", "Requires GT pack for shared frida-inject"]
         }
       ]
     },
@@ -107,7 +94,7 @@
       "id": "ogfmh",
       "name": "OGFMH",
       "package": "auto-detect",
-      "description": "NM Mod v1.0 - Staff cosmetics + movement mods + class scanner",
+      "description": "NM Mod v1.0 - Staff cosmetics + movement + scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
@@ -117,12 +104,11 @@
           "entry": "ogfmh-nm/run.sh",
           "notes": [
             "Auto-detects IL2CPP or Mono engine",
-            "Staff cosmetics + equip any cosmetic",
-            "Speed boost, movement mods",
+            "Staff cosmetics + movement mods",
             "Full class scanner/dumper",
-            "Root hide: resetprop + mount --bind + TracerPid bypass",
-            "Package name auto-detected on device (edit run.sh if needed)",
-            "Requires GT pack for shared frida-inject binary"
+            "Root hide + TracerPid bypass",
+            "Package auto-detected on device",
+            "Requires GT pack for shared frida-inject"
           ]
         }
       ]
@@ -131,15 +117,15 @@
       "id": "gilla",
       "name": "Gilla",
       "package": "com.playgilla.gilla",
-      "description": "NM Mod v2 - AC bypass + root hide + Frida hide + IL2CPP scanner",
+      "description": "NM Mod v2 - AC bypass + root hide + IL2CPP scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 34928,
-          "sha256": "923463ad407d22511dc2af5fd59e89ef6cab24d1b8848ce515f229e379b603f7",
+          "size": 8492,
+          "sha256": "e31cdce2b3a22dba8041e1a381a254fb390c350a5d72d6677fb9e19dcf854415",
           "entry": "run.sh",
-          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking", "IL2CPP class scanner", "Requires GT pack for shared Frida injector"]
+          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for shared frida-inject"]
         }
       ]
     },
@@ -147,15 +133,15 @@
       "id": "monkrot",
       "name": "MonkRot",
       "package": "com.shiftworksvr.monkrot",
-      "description": "NM Mod v2 - AC bypass + root hide + Frida hide + IL2CPP scanner",
+      "description": "NM Mod v2 - AC bypass + root hide + IL2CPP scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 34942,
-          "sha256": "258bc28b629540489a921fa81a876b728183988e124e87b10c12fdaeaf3e9479",
+          "size": 8512,
+          "sha256": "e5a5d57a90dfe7f65abf66e8d8fa3142975da67498060cc9864b690e38becac7",
           "entry": "run.sh",
-          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking", "IL2CPP class scanner", "Requires GT pack for shared Frida injector"]
+          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for shared frida-inject"]
         }
       ]
     },
@@ -163,15 +149,15 @@
       "id": "argos",
       "name": "ARGOS",
       "package": "com.villanstudios.ARGOS",
-      "description": "NM Mod v2 - AC bypass + root hide + Frida hide + IL2CPP scanner",
+      "description": "NM Mod v2 - AC bypass + root hide + IL2CPP scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-          "size": 34931,
-          "sha256": "b0ba805b68c55bc4a980d485569c208f126661975c3fe4e91ccffc4a32d8e506",
+          "size": 8495,
+          "sha256": "9d7bc8756a4805ccd2c52041374ca5a961b895cb1c30c7dfb3655eb70c623e08",
           "entry": "run.sh",
-          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking", "IL2CPP class scanner", "Requires GT pack for shared Frida injector"]
+          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for shared frida-inject"]
         }
       ]
     },
@@ -179,15 +165,15 @@
       "id": "reel",
       "name": "Reel",
       "package": "com.mostsanestudios.reel",
-      "description": "NM Mod v2 - Root + Frida hide + IL2CPP scanner (VRFish, Photon Fusion)",
+      "description": "NM Mod v2 - Root hide + IL2CPP scanner (VRFish, Photon Fusion)",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-          "size": 35009,
-          "sha256": "12ba563ba0762f6a3767ede2f8ff2c3d871b4bc959a7a1be10c21c80fc1e9d1d",
+          "size": 8577,
+          "sha256": "cab8b52c37d02a0bfb66200dab9c0e12aeb43af79958f1be40ce27ec3df9705f",
           "entry": "run.sh",
-          "notes": ["v2: Root + Frida + TracerPid bypass", "IL2CPP class scanner", "No AC detected", "Requires GT pack for shared Frida injector"]
+          "notes": ["Root hide + scanner", "No AC detected", "Requires GT pack for shared frida-inject"]
         }
       ]
     },
@@ -195,15 +181,15 @@
       "id": "vail-vr",
       "name": "Vail VR",
       "package": "com.aexlab.vail",
-      "description": "NM Mod v1 - AC bypass + root hide + IL2CPP/UE scanner (5v5 shooter)",
+      "description": "NM Mod v1 - AC bypass + root hide + IL2CPP/UE scanner",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
-          "size": 34889,
-          "sha256": "bb24b4ba36d726f50f8adaa1e90f2c7bcea551cacb9e216fe639a19653f909d8",
+          "size": 8494,
+          "sha256": "5ea6ed1d3505f2199ecbc0df450fae3a97e3d98d7c2dbc36eb334589eed7e563",
           "entry": "run.sh",
-          "notes": ["Root + Frida + TracerPid bypass", "AC library blocking", "IL2CPP/UE auto-detect", "Requires GT pack for shared Frida injector"]
+          "notes": ["AC bypass + root hide", "IL2CPP/UE auto-detect", "Requires GT pack for shared frida-inject"]
         }
       ]
     }
