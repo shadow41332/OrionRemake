@@ -84,29 +84,6 @@
       ]
     },
     {
-      "id": "ogfmh",
-      "name": "OGFMH",
-      "package": "auto-detect",
-      "description": "NM Mod v1.0 - Staff cosmetics + movement + scanner",
-      "versions": [
-        {
-          "version": "nm-1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ogfmh-nm-1.0.0.zip",
-          "size": 7462,
-          "sha256": "bbbc709fa2c732429c41512a01e1d8a1ff741ee448f949e27b7e82a26fc2a27b",
-          "entry": "ogfmh-nm/run.sh",
-          "notes": [
-            "Auto-detects IL2CPP or Mono engine",
-            "Staff cosmetics + movement mods",
-            "Full class scanner/dumper",
-            "Root hide + TracerPid bypass",
-            "Package auto-detected on device",
-            "Requires GT pack for shared frida-inject"
-          ]
-        }
-      ]
-    },
-    {
       "id": "gilla",
       "name": "Gilla",
       "package": "com.playgilla.gilla",
