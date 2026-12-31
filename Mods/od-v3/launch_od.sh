@@ -115,24 +115,19 @@ else
     echo "[+] frida-inject on Quest"
 fi
 
-# Check root_hide.js
+# Check combined script (root hide + signing bypass in one)
+COMBINED="$SCRIPT_DIR/od_combined.js"
+if [ ! -f "$COMBINED" ]; then
+    echo "[!] od_combined.js not found"
+    exit 1
+fi
+echo "[+] od_combined.js found"
+
+# Also find root_hide.js for App Safety bypass
 ROOT_HIDE="$SCRIPT_DIR/../od-root-bypass/assets/root_hide.js"
 if [ ! -f "$ROOT_HIDE" ]; then
     ROOT_HIDE="$SCRIPT_DIR/../od-root-bypass/root_hide.js"
 fi
-if [ ! -f "$ROOT_HIDE" ]; then
-    echo "[!] root_hide.js not found"
-    exit 1
-fi
-echo "[+] root_hide.js found"
-
-# Check signing bypass script
-SIGN_BYPASS="$SCRIPT_DIR/od_sign_bypass.js"
-if [ ! -f "$SIGN_BYPASS" ]; then
-    echo "[!] od_sign_bypass.js not found"
-    exit 1
-fi
-echo "[+] od_sign_bypass.js found"
 
 # ---- Restore mode ----
 if [ "$MODE" = "restore" ]; then
@@ -270,15 +265,16 @@ adb shell "su -c 'am force-stop $PACKAGE'" 2>/dev/null || true
 adb shell "su -c 'pkill -f frida'" 2>/dev/null || true
 sleep 0.5
 
-# Push scripts
-adb push "$ROOT_HIDE" /data/local/tmp/root_hide.js 2>/dev/null
-adb push "$SIGN_BYPASS" /data/local/tmp/od_sign_bypass.js 2>/dev/null
+# Push combined script
+adb push "$COMBINED" /data/local/tmp/od_combined.js 2>/dev/null
 
 echo ""
 echo "=== Phase 2: App Safety bypass ==="
 APPSAFETY="$SCRIPT_DIR/../od-root-bypass/assets/appsafety.js"
-if [ ! -f "$APPSAFETY" ]; then
-    APPSAFETY="$ROOT_HIDE"  # root_hide works for App Safety too
+if [ ! -f "$APPSAFETY" ] && [ -f "$ROOT_HIDE" ]; then
+    APPSAFETY="$ROOT_HIDE"
+elif [ ! -f "$APPSAFETY" ]; then
+    APPSAFETY="$COMBINED"
 fi
 
 SAFETY_PID=$(adb shell "su -c 'pidof com.oculus.appsafety'" 2>/dev/null | tr -d '\r')
@@ -302,11 +298,16 @@ else
 fi
 
 echo ""
-echo "=== Phase 3: Spawn game with root hiding ==="
-echo "[*] Spawning OD with root_hide.js..."
-adb shell "su -c '$FRIDA_REMOTE -f $PACKAGE -s /data/local/tmp/root_hide.js -R v8'" &
+echo "=== Phase 3: Spawn game with root hide + signing bypass ==="
+echo "[*] Spawning OD with od_combined.js (root hide + signing bypass)..."
+echo "[*] This single script handles both root hiding and pak signing."
+adb shell "su -c '$FRIDA_REMOTE -f $PACKAGE -s /data/local/tmp/od_combined.js -R v8'" &
 SPAWN_PID=$!
-sleep 8
+
+# wait for game to start and signing bypass to apply
+# combined script prints "[+] UNLOCK_OK" when signing is patched
+echo "[*] Waiting for game + signing bypass..."
+sleep 15
 
 GAME_PID=$(adb shell "su -c 'pidof $PACKAGE'" 2>/dev/null | tr -d '\r')
 if [ -z "$GAME_PID" ]; then
@@ -316,32 +317,9 @@ if [ -z "$GAME_PID" ]; then
 fi
 echo "[+] OD running (PID $GAME_PID)"
 
-echo ""
-echo "=== Phase 4: Signing bypass ==="
-echo "[*] Injecting signing bypass into game (PID $GAME_PID)..."
-adb shell "su -c '$FRIDA_REMOTE -p $GAME_PID -s /data/local/tmp/od_sign_bypass.js -R v8 -e'" &
-SIGN_PID=$!
-
-# wait for UNLOCK_OK or timeout
-SIGN_OK=0
-for i in $(seq 1 30); do
-    sleep 1
-    if ! kill -0 $SIGN_PID 2>/dev/null; then
-        SIGN_OK=1
-        break
-    fi
-done
-
-if [ "$SIGN_OK" = "0" ]; then
-    echo "[!] Signing bypass timed out"
-    kill $SIGN_PID 2>/dev/null || true
-else
-    echo "[+] Signing bypass complete"
-fi
-
-# Detach frida from game after a bit
+# Detach frida after patches are in memory
 (
-    sleep 20
+    sleep 30
     kill $SPAWN_PID 2>/dev/null || true
     adb shell "su -c 'pkill -f frida-inject'" 2>/dev/null || true
 ) &
