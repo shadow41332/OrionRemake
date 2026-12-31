@@ -95,10 +95,10 @@ def entry_cost(name, data_size):
     return 30 + name_bytes + data_size + 46 + name_bytes
 
 
-def plan(entries, target_size, patch_files):
+def plan(entries, target_size, patch_files, comment=b""):
     patch_cost = sum(entry_cost(PAK_PREFIX + f[0], f[1]) for f in patch_files)
     pad_overhead = 30 + len(PAD_NAME.encode("utf-8")) + 46 + len(PAD_NAME.encode("utf-8"))
-    base_total = sum(entry_cost(e["name"], e["csize"]) for e in entries) + 22
+    base_total = sum(entry_cost(e["name"], e["csize"]) for e in entries) + 22 + len(comment)
     slack = target_size - (base_total + patch_cost + pad_overhead)
     dropped = []
     for label, prefix in DROP_STAGES:
@@ -179,7 +179,7 @@ def main():
         sys.exit(1)
 
     # plan
-    ok, slack, dropped = plan(entries, target_size, [(f, sz) for f, sz, _ in pak_files])
+    ok, slack, dropped = plan(entries, target_size, [(f, sz) for f, sz, _ in pak_files], comment)
     if not ok:
         print(f"  [!] Patches are {(-slack) / 1048576:.1f} MB too large")
         sys.exit(1)
