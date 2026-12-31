@@ -10,10 +10,15 @@
         {
           "version": "1.0.3",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gorilla-tag-1.0.3.zip",
-          "size": 25447764,
-          "sha256": "a2b0eada6a0d8521604fa736f2b9d7bef5f9ce81dc7972a9c96eb57c8b5e0bd3",
+          "size": 25447699,
+          "sha256": "a4ecc74230669225afd4a14a63c74fb21d314d5a1ceed3a35650fa4b5c15c3bd",
           "entry": "run.sh",
-          "notes": ["Seralyth Menu Port", "WORKING", "Fixed Menu Not Opening", "Fixed Tag Mods"]
+          "notes": [
+            "Seralyth Menu Port",
+            "WORKING",
+            "Fixed Menu Not Opening",
+            "Fixed Tag Mods"
+          ]
         }
       ]
     },
@@ -70,7 +75,10 @@
           "size": 68389445,
           "sha256": "6212d068b776123e4d2394306858b32c37ac4b225667fe0462ce575ff71db336",
           "entry": "BuniModRootMenu/run.sh",
-          "notes": ["BuniMod root pack", "Native .so (may crash if game updated)"]
+          "notes": [
+            "BuniMod root pack",
+            "Native .so (may crash if game updated)"
+          ]
         }
       ]
     },
@@ -86,7 +94,11 @@
           "size": 8769,
           "sha256": "0726ab9444af8eeca7e0841bb83bc41b3a50f48bf62f6e8efb02f294ac03167f",
           "entry": "run.sh",
-          "notes": ["Frida replacement (no native crash)", "AC bypass + root hide + scanner", "Requires GT pack for shared frida-inject"]
+          "notes": [
+            "Frida replacement (no native crash)",
+            "AC bypass + root hide + scanner",
+            "Requires GT pack for shared frida-inject"
+          ]
         }
       ]
     },
@@ -125,7 +137,10 @@
           "size": 8492,
           "sha256": "e31cdce2b3a22dba8041e1a381a254fb390c350a5d72d6677fb9e19dcf854415",
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for shared frida-inject"]
+          "notes": [
+            "AC bypass + root hide + scanner",
+            "Requires GT pack for shared frida-inject"
+          ]
         }
       ]
     },
@@ -141,7 +156,10 @@
           "size": 8512,
           "sha256": "e5a5d57a90dfe7f65abf66e8d8fa3142975da67498060cc9864b690e38becac7",
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for shared frida-inject"]
+          "notes": [
+            "AC bypass + root hide + scanner",
+            "Requires GT pack for shared frida-inject"
+          ]
         }
       ]
     },
@@ -157,7 +175,10 @@
           "size": 8495,
           "sha256": "9d7bc8756a4805ccd2c52041374ca5a961b895cb1c30c7dfb3655eb70c623e08",
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide + scanner", "Requires GT pack for shared frida-inject"]
+          "notes": [
+            "AC bypass + root hide + scanner",
+            "Requires GT pack for shared frida-inject"
+          ]
         }
       ]
     },
@@ -173,7 +194,11 @@
           "size": 8577,
           "sha256": "cab8b52c37d02a0bfb66200dab9c0e12aeb43af79958f1be40ce27ec3df9705f",
           "entry": "run.sh",
-          "notes": ["Root hide + scanner", "No AC detected", "Requires GT pack for shared frida-inject"]
+          "notes": [
+            "Root hide + scanner",
+            "No AC detected",
+            "Requires GT pack for shared frida-inject"
+          ]
         }
       ]
     },
@@ -189,7 +214,11 @@
           "size": 8494,
           "sha256": "5ea6ed1d3505f2199ecbc0df450fae3a97e3d98d7c2dbc36eb334589eed7e563",
           "entry": "run.sh",
-          "notes": ["AC bypass + root hide", "IL2CPP/UE auto-detect", "Requires GT pack for shared frida-inject"]
+          "notes": [
+            "AC bypass + root hide",
+            "IL2CPP/UE auto-detect",
+            "Requires GT pack for shared frida-inject"
+          ]
         }
       ]
     }
