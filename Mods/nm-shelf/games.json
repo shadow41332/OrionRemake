@@ -1,0 +1,130 @@
+{
+  "version": "1.2.0",
+  "catalog": [
+    {
+      "id": "gorilla-tag",
+      "name": "Gorilla Tag",
+      "package": "com.AnotherAxiom.GorillaTag",
+      "engine": "unity-il2cpp",
+      "mod_type": "frida",
+      "mod_menu": "Seralyth Menu",
+      "status": "ready",
+      "has_anticheat": false,
+      "notes": "Frida + IL2CPP bridge injection. Seralyth mod menu."
+    },
+    {
+      "id": "scary-baboon",
+      "name": "Scary Baboon",
+      "package": "com.BabTeam.Baboon",
+      "engine": "unity-il2cpp",
+      "mod_type": "native",
+      "mod_menu": "JKL Mod Menu",
+      "status": "ready",
+      "has_anticheat": true,
+      "anticheat": ["CodeStage", "Silverback", "CodeIntegrity", "ObbIntegrity", "PunIntegrity", "DeviceIntegrity"],
+      "notes": "Heavy anti-cheat. Native ptrace injector bypasses all."
+    },
+    {
+      "id": "animal-company",
+      "name": "Animal Company",
+      "package": "com.NoodleGames.AniCo",
+      "engine": "unity-il2cpp",
+      "mod_type": "native",
+      "mod_menu": "BuniMod",
+      "status": "ready",
+      "has_anticheat": false,
+      "notes": "Native injector. BuniMod menu."
+    },
+    {
+      "id": "animal-rivals",
+      "name": "Animal Rivals",
+      "package": "com.dogelabs.deadeye",
+      "engine": "unity-il2cpp",
+      "mod_type": "native",
+      "mod_menu": "Stripes AR Menu",
+      "status": "ready",
+      "has_anticheat": true,
+      "anticheat": ["ExitGamePunisher", "FlipCameraPunisher", "ReduceFpsPunisher", "AntiCheatMonitor", "AntiCheatManager", "AntiCheatRuntimeGuards", "AntiCheatValueDetector", "PrimitiveCheatingDetector", "DeviceTimeCheatingDetector", "GameTimeCheatingDetector", "AndroidDeviceCheatingDetector", "AndroidPackageTamperingDetector"],
+      "notes": "62 anti-cheat patches. 38+ mods across 7 categories."
+    },
+    {
+      "id": "lethal-ape",
+      "name": "Lethal Ape",
+      "package": "com.LethalApe.LethalApe",
+      "engine": "unity-il2cpp",
+      "mod_type": "native",
+      "mod_menu": "S1lent's Menu",
+      "status": "ready",
+      "has_anticheat": false,
+      "notes": "Native injector. S1lent's mod menu."
+    },
+    {
+      "id": "argos",
+      "name": "ARGOS",
+      "package": "com.villanstudios.ARGOS",
+      "engine": "unity-il2cpp",
+      "mod_type": "frida",
+      "mod_menu": "NM Staff Unlock",
+      "status": "new",
+      "has_anticheat": true,
+      "anticheat": ["ArgosFrameSpy", "ArgosPerfWatch", "ArgosIdentityProof", "ArgosStanding", "ArgosTelemetry", "ArgosVersion"],
+      "notes": "Scotland2 patched. Staff console unlock gives god mode, instant build, teleport, weather control."
+    },
+    {
+      "id": "reel",
+      "name": "Reel",
+      "package": "com.mostsanestudios.reel",
+      "engine": "unity-il2cpp",
+      "mod_type": "frida",
+      "mod_menu": "NM Unlock All",
+      "status": "new",
+      "has_anticheat": false,
+      "notes": "Minimal anti-cheat. Cosmetic/boat/rod/pet unlocks."
+    },
+    {
+      "id": "gilla",
+      "name": "Gilla",
+      "package": "com.AnotherAxiom.Gilla",
+      "engine": "unity-il2cpp",
+      "mod_type": "frida",
+      "mod_menu": "NM Unlock All",
+      "status": "new",
+      "has_anticheat": false,
+      "notes": "Scotland2 patched. Frida cosmetic unlocks."
+    },
+    {
+      "id": "monkrot",
+      "name": "MonkRot",
+      "package": "com.MonkRot.MonkRot",
+      "engine": "unity-il2cpp",
+      "mod_type": "frida",
+      "mod_menu": "NM Unlock All",
+      "status": "new",
+      "has_anticheat": false,
+      "notes": "Scotland2 patched. Frida cosmetic unlocks."
+    },
+    {
+      "id": "orion-drift",
+      "name": "Orion Drift",
+      "package": "com.AnotherAxiom.A2",
+      "engine": "ue5",
+      "mod_type": "signing-bypass",
+      "mod_menu": "none",
+      "status": "partial",
+      "has_anticheat": false,
+      "notes": "UE5. Signing bypass works. Need compatible pak mods for v1.0.85682."
+    },
+    {
+      "id": "ape-estates",
+      "name": "Ape Estates",
+      "package": "UR.ApeEstates",
+      "engine": "unity-il2cpp",
+      "mod_type": "frida",
+      "mod_menu": "NM v2.5",
+      "status": "untested",
+      "has_anticheat": true,
+      "anticheat": ["Scotland2 integrity", "Various validators"],
+      "notes": "v2.5 pushed. NOT TESTED."
+    }
+  ]
+}

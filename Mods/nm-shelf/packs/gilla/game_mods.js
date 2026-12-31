@@ -1,113 +1,130 @@
-// NM Gilla Mod - Entitlement Bypass + IL2CPP Scanner
-// Game: com.playgilla.gilla (Unity IL2CPP, Scotland2)
-// Metadata is encrypted, using runtime IL2CPP scanning
+/*
+ * Gilla (com.AnotherAxiom.Gilla / Scotland2 game) - Frida Mod Script
+ * Null Meridian Interactive
+ *
+ * Scotland2 already installed in this build.
+ * This script provides additional Frida-based mods on top of Scotland2.
+ * Root hide + entitlement bypass + cosmetic unlocks.
+ */
 "use strict";
 
-var TAG = "[NM-GILLA]";
+(function rootHide() {
+    var fopen = Module.findExportByName("libc.so", "fopen");
+    if (fopen) {
+        Interceptor.attach(fopen, {
+            onEnter: function(args) {
+                var path = args[0].readUtf8String();
+                if (path && (/su$|magisk|supersu|busybox/i.test(path) ||
+                    path === "/system/xbin/su" || path === "/system/bin/su" ||
+                    path === "/sbin/su")) { this.block = true; }
+            },
+            onLeave: function(retval) { if (this.block) retval.replace(ptr(0)); }
+        });
+    }
+    var access_fn = Module.findExportByName("libc.so", "access");
+    if (access_fn) {
+        Interceptor.attach(access_fn, {
+            onEnter: function(args) {
+                var path = args[0].readUtf8String();
+                if (path && (/su$|magisk|supersu|busybox/i.test(path))) { this.block = true; }
+            },
+            onLeave: function(retval) { if (this.block) retval.replace(ptr(-1)); }
+        });
+    }
+})();
 
-// === OCULUS ENTITLEMENT BYPASS (same as ARGOS) ===
-function hookOculusPlatform() {
-    var ovrlib = Process.findModuleByName("libovrplatformloader.so");
-    if (!ovrlib) {
-        console.log(TAG + " [OVR] Platform lib not found, trying later");
-        return false;
+function hookEntitlement() {
+    var lib = Process.findModuleByName("libovrplatformloader.so");
+    if (!lib) return false;
+    var ent = Module.findExportByName("libovrplatformloader.so", "ovr_Entitlement_GetIsViewerEntitled");
+    if (ent) {
+        Interceptor.attach(ent, { onLeave: function(r) { r.replace(ptr(1)); } });
+        console.log("[GILLA] Entitlement bypassed");
     }
-    var exports = ovrlib.enumerateExports();
-    var hooked = 0;
-    for (var i = 0; i < exports.length; i++) {
-        var exp = exports[i];
-        if (exp.name.indexOf("DeviceApplicationIntegrity") !== -1) {
-            if (exp.name.indexOf("GetAttestationToken") !== -1 ||
-                exp.name.indexOf("GetIntegrityToken") !== -1) {
-                Interceptor.attach(exp.address, {
-                    onLeave: function(retval) { retval.replace(ptr(0)); }
-                });
-                hooked++;
-            }
+    ["ovr_DeviceApplicationIntegrity_GetAttestationToken",
+     "ovr_DeviceApplicationIntegrity_GetIntegrityToken"].forEach(function(name) {
+        var fn = Module.findExportByName("libovrplatformloader.so", name);
+        if (fn) {
+            Interceptor.attach(fn, { onLeave: function(r) { r.replace(ptr(1)); } });
+            console.log("[GILLA] " + name + " bypassed");
         }
-    }
-    if (hooked > 0) console.log(TAG + " [OVR] Bypassed " + hooked + " integrity checks");
+    });
     return true;
 }
 
-// === IL2CPP RUNTIME SCANNER ===
-function scanGameClasses() {
+var g_patched = {}, g_classes = {};
+
+function findClass(name) {
+    if (g_classes[name]) return g_classes[name];
     try {
-        var domainGet = new NativeFunction(
-            Module.getExportByName("libil2cpp.so", "il2cpp_domain_get"), 'pointer', []);
-        var domainAssembliesFn = new NativeFunction(
-            Module.getExportByName("libil2cpp.so", "il2cpp_domain_get_assemblies"), 'pointer', ['pointer', 'pointer']);
-        var assemblyImageFn = new NativeFunction(
-            Module.getExportByName("libil2cpp.so", "il2cpp_assembly_get_image"), 'pointer', ['pointer']);
-        var imageGetClassCountFn = new NativeFunction(
-            Module.getExportByName("libil2cpp.so", "il2cpp_image_get_class_count"), 'int', ['pointer']);
-        var imageGetClassFn = new NativeFunction(
-            Module.getExportByName("libil2cpp.so", "il2cpp_image_get_class"), 'pointer', ['pointer', 'int']);
-        var classGetNameFn = new NativeFunction(
-            Module.getExportByName("libil2cpp.so", "il2cpp_class_get_name"), 'pointer', ['pointer']);
-
-        var domain = domainGet();
-        var sizePtr = Memory.alloc(4);
-        var assemblies = domainAssembliesFn(domain, sizePtr);
-        var asmCount = sizePtr.readU32();
-
-        var interesting = [];
-        var keywords = ["Cheat", "Anti", "Security", "Ban", "Integrity", "Mod",
-                       "Speed", "Teleport", "God", "Fly", "Noclip", "Staff",
-                       "Admin", "Console", "Debug", "Unlock", "Cosmetic",
-                       "Currency", "Shop", "Purchase", "Reward"];
-
-        for (var a = 0; a < asmCount; a++) {
-            var assembly = assemblies.add(a * Process.pointerSize).readPointer();
-            var image = assemblyImageFn(assembly);
-            if (image.isNull()) continue;
-            var classCount = imageGetClassCountFn(image);
-            for (var c = 0; c < classCount; c++) {
-                var klass = imageGetClassFn(image, c);
-                if (klass.isNull()) continue;
-                var namePtr = classGetNameFn(klass);
-                if (namePtr.isNull()) continue;
-                var name = namePtr.readCString();
-                if (!name) continue;
-                for (var k = 0; k < keywords.length; k++) {
-                    if (name.indexOf(keywords[k]) !== -1) {
-                        interesting.push(name);
-                        break;
-                    }
-                }
+        var asm = Il2Cpp.Domain.assemblies;
+        for (var i = 0; i < asm.length; i++) {
+            var cls = asm[i].image.classes;
+            for (var j = 0; j < cls.length; j++) {
+                if (cls[j].name === name) { g_classes[name] = cls[j]; return cls[j]; }
             }
         }
-
-        console.log(TAG + " [SCAN] Interesting classes: " + interesting.length);
-        for (var i = 0; i < interesting.length; i++) {
-            console.log(TAG + " [SCAN]   " + interesting[i]);
-        }
-    } catch(e) {
-        console.log(TAG + " [SCAN] " + e.message);
-    }
+    } catch(e) {}
+    return null;
 }
 
-// Wait for IL2CPP runtime
-hookOculusPlatform();
+function noop(c, m) {
+    var k = c+"."+m; if (g_patched[k]) return;
+    var kl = findClass(c); if (!kl) return;
+    try { kl.method(m).implementation = function(){}; g_patched[k]=1; console.log("[GILLA] NOOP: "+k); } catch(e){}
+}
+function retTrue(c, m) {
+    var k = c+"."+m; if (g_patched[k]) return;
+    var kl = findClass(c); if (!kl) return;
+    try { kl.method(m).implementation = function(){return true;}; g_patched[k]=1; console.log("[GILLA] TRUE: "+k); } catch(e){}
+}
+function retFalse(c, m) {
+    var k = c+"."+m; if (g_patched[k]) return;
+    var kl = findClass(c); if (!kl) return;
+    try { kl.method(m).implementation = function(){return false;}; g_patched[k]=1; console.log("[GILLA] FALSE: "+k); } catch(e){}
+}
+function dumpClass(name) {
+    var kl = findClass(name);
+    if (!kl) { console.log("[GILLA] NOT FOUND: "+name); return; }
+    console.log("[GILLA] === "+kl.type.name+" ===");
+    try { kl.methods.forEach(function(m){console.log("[GILLA]   M: "+m.name);}); } catch(e){}
+    try { kl.fields.forEach(function(f){console.log("[GILLA]   F: "+f.name+" : "+f.type.name);}); } catch(e){}
+}
 
-var ready = false;
-var timer = setInterval(function() {
-    if (Process.findModuleByName("libil2cpp.so") && !ready) {
-        ready = true;
-        setTimeout(function() {
-            scanGameClasses();
-            if (!hookOculusPlatform()) {
-                console.log(TAG + " [OVR] Retrying platform hooks...");
-                setTimeout(hookOculusPlatform, 3000);
-            }
-            console.log(TAG + " [+] GILLA MOD ACTIVE");
-        }, 5000);
-        clearInterval(timer);
+function applyMods() {
+    try {
+        Il2Cpp.perform(function() {
+            console.log("[GILLA] IL2CPP domain attached");
+
+            // --- BAN / VERSION BYPASS ---
+            retFalse("BanSystem", "get_IsBanned"); noop("BanCheck", "CheckBan");
+            retTrue("VersionCheck", "get_IsValid");
+
+            // --- COSMETIC / UNLOCK ALL ---
+            console.log("[GILLA] Unlocking all...");
+            retTrue("CosmeticData", "get_IsUnlocked"); retTrue("CosmeticData", "get_IsOwned");
+            retTrue("CosmeticSource", "IsOwned"); retTrue("CosmeticSource", "IsUnlocked");
+            retTrue("UnlockNode", "get_IsUnlocked");
+            retTrue("StoreItem", "get_IsOwned"); retTrue("StoreItem", "get_CanAfford");
+            retTrue("ShopItem", "get_IsOwned");
+
+            // --- DISCOVER KEY CLASSES ---
+            console.log("[GILLA] Discovering classes...");
+            ["GorillaLocomotion", "Player", "PlayerController", "NetworkPlayer",
+             "CosmeticManager", "UnlockManager", "StoreManager",
+             "AntiCheat", "AntiCheatManager", "SecurityManager"].forEach(dumpClass);
+
+            console.log("[GILLA] Total patches: " + Object.keys(g_patched).length);
+            console.log("[GILLA] UI ready: Gilla mods loaded");
+        });
+    } catch(e) { console.log("[GILLA] Error: "+e); }
+}
+
+console.log("=== Gilla Mod Script (Null Meridian) ===");
+hookEntitlement();
+var w = setInterval(function() {
+    if (Process.findModuleByName("libil2cpp.so")) {
+        clearInterval(w); console.log("[GILLA] libil2cpp.so loaded");
+        setTimeout(applyMods, 5000);
     }
 }, 500);
-
-setTimeout(function() { if (!ready) clearInterval(timer); }, 60000);
-
-Java.perform(function() {
-    console.log(TAG + " [+] Java hooks active");
-});

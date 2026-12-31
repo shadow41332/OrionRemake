@@ -1,156 +1,160 @@
-// ARGOS (com.villanstudios.ARGOS) v1.3 Evo - Mod Script
-// Anti-cheat: TomahawkCore (hook detection), encrypted IL2CPP metadata
-// Backend: LCK Core (Rust cosmetics), Firebase analytics
-// Key: Delayed injection, avoid THCore inline hook detection
-'use strict';
+/*
+ * ARGOS (com.villanstudios.ARGOS) - Frida Mod Script
+ * Null Meridian Interactive
+ *
+ * Bypasses: Entitlement, DeviceIntegrity, ArgosFrameSpy, StaffConsoleAccess
+ * Unlocks: StaffGodMode, StaffInstantBuild, Teleport, StaffWheel, WeatherCommand
+ *
+ * Uses frida-il2cpp-bridge for runtime IL2CPP class enumeration
+ * (works even with encrypted global-metadata.dat)
+ */
+"use strict";
 
-const TAG = '[NM-ARGOS]';
-const PKG = 'com.villanstudios.ARGOS';
-
-function log(msg) { console.log(TAG + ' ' + msg); }
-
-// THCore has inline hook detection ("Exception in hook - prevented crash")
-// and caller range validation (InitializeTHCoreRange).
-// Strategy: do NOT use Interceptor.attach on THCore functions.
-
-function handleTomahawk() {
-    log('TomahawkCore awareness...');
-    var thcore = Process.findModuleByName('libTomahawkCore.so');
-    if (thcore) {
-        log('THCore at ' + thcore.base + ' (' + thcore.size + ' bytes)');
-        log('NOT hooking THCore internals (hook detection active)');
-    } else {
-        log('THCore not yet loaded');
+(function rootHide() {
+    var fopen = Module.findExportByName("libc.so", "fopen");
+    if (fopen) {
+        Interceptor.attach(fopen, {
+            onEnter: function(args) {
+                var path = args[0].readUtf8String();
+                if (path && (/su$|magisk|supersu|busybox/i.test(path) ||
+                    path === "/system/xbin/su" || path === "/system/bin/su" ||
+                    path === "/sbin/su")) { this.block = true; }
+            },
+            onLeave: function(retval) { if (this.block) retval.replace(ptr(0)); }
+        });
     }
-}
-
-function bypassEntitlement() {
-    log('Entitlement bypass...');
-    Java.perform(function() {
-        try {
-            var bridge = Java.use('com.oculus.platform.internal.OVRBridge');
-            if (bridge.nativeIsEntitled) {
-                bridge.nativeIsEntitled.implementation = function() {
-                    log('Entitlement: OK');
-                    return true;
-                };
-            }
-        } catch(e) {}
-    });
-    log('Entitlement bypass applied');
-}
-
-function monitorCosmetics() {
-    var lck = Process.findModuleByName('liblck_core.so');
-    if (!lck) return;
-    log('LCK Core at ' + lck.base);
-    var exports = lck.enumerateExports();
-    var cosm = exports.filter(function(e) {
-        return e.name.includes('cosmetic') || e.name.includes('look_set') ||
-               e.name.includes('presence') || e.name.includes('session');
-    });
-    log('Found ' + cosm.length + ' LCK functions');
-    for (var i = 0; i < Math.min(cosm.length, 5); i++) {
-        log('  ' + cosm[i].name);
+    var access_fn = Module.findExportByName("libc.so", "access");
+    if (access_fn) {
+        Interceptor.attach(access_fn, {
+            onEnter: function(args) {
+                var path = args[0].readUtf8String();
+                if (path && (/su$|magisk|supersu|busybox/i.test(path))) { this.block = true; }
+            },
+            onLeave: function(retval) { if (this.block) retval.replace(ptr(-1)); }
+        });
     }
-}
+})();
 
-function suppressAnalytics() {
-    var firebase = Process.findModuleByName('libFirebaseCppAnalytics.so');
-    if (firebase) {
-        var exports = firebase.enumerateExports();
-        var logEvent = exports.find(function(e) { return e.name.includes('LogEvent'); });
-        if (logEvent) {
-            Interceptor.attach(logEvent.address, {
-                onEnter: function() {},
-                onLeave: function(retval) {}
-            });
-            log('Firebase analytics suppressed');
+function hookEntitlement() {
+    var lib = Process.findModuleByName("libovrplatformloader.so");
+    if (!lib) return false;
+    var ent = Module.findExportByName("libovrplatformloader.so", "ovr_Entitlement_GetIsViewerEntitled");
+    if (ent) {
+        Interceptor.attach(ent, { onLeave: function(r) { r.replace(ptr(1)); } });
+        console.log("[ARGOS] Entitlement bypassed");
+    }
+    ["ovr_DeviceApplicationIntegrity_GetAttestationToken",
+     "ovr_DeviceApplicationIntegrity_GetIntegrityToken"].forEach(function(name) {
+        var fn = Module.findExportByName("libovrplatformloader.so", name);
+        if (fn) {
+            Interceptor.attach(fn, { onLeave: function(r) { r.replace(ptr(1)); } });
+            console.log("[ARGOS] " + name + " bypassed");
         }
-    }
+    });
+    return true;
 }
 
-function scanStaffConsole() {
-    log('Scanning IL2CPP for staff console classes...');
+var g_patched = {}, g_classes = {};
+
+function findClass(name) {
+    if (g_classes[name]) return g_classes[name];
     try {
-        var fn = {
-            dg: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_domain_get'), 'pointer', []),
-            da: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_domain_get_assemblies'), 'pointer', ['pointer', 'pointer']),
-            ai: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_assembly_get_image'), 'pointer', ['pointer']),
-            ic: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_image_get_class_count'), 'int', ['pointer']),
-            ig: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_image_get_class'), 'pointer', ['pointer', 'int']),
-            cn: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_class_get_name'), 'pointer', ['pointer']),
-            ns: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_class_get_namespace'), 'pointer', ['pointer']),
-            cm: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_class_get_methods'), 'pointer', ['pointer', 'pointer']),
-            mn: new NativeFunction(Module.getExportByName('libil2cpp.so', 'il2cpp_method_get_name'), 'pointer', ['pointer']),
-        };
-        var d = fn.dg(); var sb = Memory.alloc(4);
-        var asms = fn.da(d, sb); var n = sb.readU32();
-        var kw = ['Staff', 'Console', 'God', 'Teleport', 'Ghost', 'Debug',
-                  'Cheat', 'Admin', 'Argos', 'Weather', 'Bot', 'Spawn'];
-        var hits = [];
-        for (var a = 0; a < n; a++) {
-            var asm = asms.add(a * Process.pointerSize).readPointer();
-            var img = fn.ai(asm); if (img.isNull()) continue;
-            var cc = fn.ic(img);
-            for (var c = 0; c < cc; c++) {
-                var k = fn.ig(img, c); if (k.isNull()) continue;
-                var np = fn.cn(k); if (np.isNull()) continue;
-                var nm = np.readCString(); if (!nm) continue;
-                for (var w = 0; w < kw.length; w++) {
-                    if (nm.indexOf(kw[w]) !== -1) {
-                        var nsP = fn.ns(k);
-                        var nsStr = nsP.isNull() ? '' : nsP.readCString();
-                        var full = (nsStr ? nsStr + '.' : '') + nm;
-                        hits.push({name: full, klass: k});
-                        break;
-                    }
-                }
+        var asm = Il2Cpp.Domain.assemblies;
+        for (var i = 0; i < asm.length; i++) {
+            var cls = asm[i].image.classes;
+            for (var j = 0; j < cls.length; j++) {
+                if (cls[j].name === name) { g_classes[name] = cls[j]; return cls[j]; }
             }
         }
-        log('Found ' + hits.length + ' staff/admin classes:');
-        for (var i = 0; i < hits.length; i++) {
-            log('  [' + i + '] ' + hits[i].name);
-            var iterBuf = Memory.alloc(Process.pointerSize);
-            iterBuf.writePointer(ptr(0));
-            var method;
-            var methods = [];
-            while (!(method = fn.cm(hits[i].klass, iterBuf)).isNull()) {
-                var mname = fn.mn(method);
-                if (!mname.isNull()) methods.push(mname.readCString());
-            }
-            if (methods.length > 0 && methods.length <= 20) {
-                log('      Methods: ' + methods.join(', '));
-            } else if (methods.length > 20) {
-                log('      ' + methods.length + ' methods (first 10): ' + methods.slice(0,10).join(', '));
-            }
-        }
-        return hits;
-    } catch(e) {
-        log('IL2CPP scan error: ' + e.message);
-        return [];
-    }
+    } catch(e) {}
+    return null;
 }
 
-log('=== ARGOS Mod v1.1 ===');
-log('NOTE: Encrypted metadata, using IL2CPP runtime scanning for staff console.');
+function noop(c, m) {
+    var k = c+"."+m; if (g_patched[k]) return;
+    var kl = findClass(c); if (!kl) return;
+    try { kl.method(m).implementation = function(){}; g_patched[k]=1; console.log("[ARGOS] NOOP: "+k); } catch(e){}
+}
+function retTrue(c, m) {
+    var k = c+"."+m; if (g_patched[k]) return;
+    var kl = findClass(c); if (!kl) return;
+    try { kl.method(m).implementation = function(){return true;}; g_patched[k]=1; console.log("[ARGOS] TRUE: "+k); } catch(e){}
+}
+function retFalse(c, m) {
+    var k = c+"."+m; if (g_patched[k]) return;
+    var kl = findClass(c); if (!kl) return;
+    try { kl.method(m).implementation = function(){return false;}; g_patched[k]=1; console.log("[ARGOS] FALSE: "+k); } catch(e){}
+}
+function retInt(c, m, v) {
+    var k = c+"."+m; if (g_patched[k]) return;
+    var kl = findClass(c); if (!kl) return;
+    try { kl.method(m).implementation = function(){return v;}; g_patched[k]=1; console.log("[ARGOS] INT("+v+"): "+k); } catch(e){}
+}
+function dumpClass(name) {
+    var kl = findClass(name);
+    if (!kl) { console.log("[ARGOS] NOT FOUND: "+name); return; }
+    console.log("[ARGOS] === "+kl.type.name+" ===");
+    try { kl.methods.forEach(function(m){console.log("[ARGOS]   M: "+m.name+" ("+m.parameterCount+"p)");}); } catch(e){}
+    try { kl.fields.forEach(function(f){console.log("[ARGOS]   F: "+f.name+" : "+f.type.name);}); } catch(e){}
+}
 
-handleTomahawk();
-bypassEntitlement();
+function applyMods() {
+    try {
+        Il2Cpp.perform(function() {
+            console.log("[ARGOS] IL2CPP domain attached");
 
-var il2cppReady = false;
-var timer = setInterval(function() {
-    if (!il2cppReady && Process.findModuleByName('libil2cpp.so')) {
-        il2cppReady = true;
-        clearInterval(timer);
-        setTimeout(function() {
-            monitorCosmetics();
-            suppressAnalytics();
-            scanStaffConsole();
-            log('=== All scans complete ===');
-        }, 8000);
+            // --- ANTI-CHEAT BYPASS ---
+            noop("ArgosFrameSpy", "Bootstrap"); noop("ArgosFrameSpy", "OnFrame");
+            noop("ArgosFrameSpy", "Update"); noop("ArgosFrameSpy", "FixedUpdate");
+            noop("ArgosPerfWatch", "Bootstrap"); noop("ArgosPerfWatch", "Update");
+            retTrue("ArgosIdentityProof", "get_IsVerified"); retTrue("ArgosIdentityProof", "Verify");
+            noop("ArgosIdentityProof", "ResetStatics");
+            retTrue("ArgosStanding", "get_IsGoodStanding"); retTrue("ArgosStanding", "get_HasGoodStanding");
+            noop("ArgosStanding", "OnViolation"); noop("ArgosStanding", "ReportViolation");
+            noop("ArgosTelemetry", "Report"); noop("ArgosTelemetry", "Send"); noop("ArgosTelemetry", "Track");
+            noop("ArgosLogGate", "Apply");
+            retTrue("ArgosVersion", "get_IsValid"); noop("ArgosVersion", "StampNetworkVersion");
+
+            // --- STAFF CONSOLE UNLOCK ---
+            console.log("[ARGOS] Unlocking Staff Console...");
+            retTrue("StaffConsoleAccess", "get_HasAccess"); retTrue("StaffConsoleAccess", "get_IsStaff");
+            retTrue("StaffConsoleAccess", "get_IsAdmin"); retTrue("StaffConsoleAccess", "get_IsDeveloper");
+            retTrue("StaffConsoleAccess", "get_IsModerator"); retTrue("StaffConsoleAccess", "CheckAccess");
+            retTrue("StaffConsoleAccess", "Validate"); retTrue("StaffConsoleAccess", "get_Enabled");
+            retTrue("StaffGodMode", "get_IsAvailable"); retTrue("StaffGodMode", "get_CanActivate");
+            retTrue("StaffInstantBuild", "get_IsAvailable"); retTrue("StaffInstantBuild", "get_CanActivate");
+            retTrue("StaffRoom", "get_CanEnter"); retTrue("StaffRoom", "get_IsAvailable");
+            retTrue("StaffWheel", "get_IsAvailable"); retTrue("StaffWheel", "get_IsEnabled");
+            retTrue("StaffVisuals", "get_IsAvailable");
+            retTrue("StaffGhostHeldItems", "get_IsAvailable");
+            retTrue("StaffDestination", "get_IsAvailable"); retTrue("StaffDestination", "get_CanTeleport");
+            noop("DevConsoleOff", "Off"); noop("DevConsoleOff", "Disable");
+
+            // --- GAMEPLAY MODS ---
+            console.log("[ARGOS] Applying gameplay mods...");
+            retInt("BuildPieceCap", "get_MaxPieces", 99999); retTrue("BuildPieceCap", "get_CanBuild");
+            retTrue("Wardrobe", "IsOwned"); retTrue("Wardrobe", "IsUnlocked");
+            retTrue("Wardrobe", "get_IsOwned"); retTrue("Wardrobe", "get_IsUnlocked");
+            retTrue("ArgosPurchases", "HasPurchased"); retTrue("ArgosPurchases", "IsPurchased");
+            retTrue("SkillPerks", "HasPerk"); retTrue("SkillPerks", "IsPerkUnlocked");
+            retTrue("TeleportMeToPlace", "get_CanExecute");
+            retTrue("WeatherCommand", "get_CanExecute");
+            retTrue("BotCommand", "get_CanExecute");
+
+            // --- DUMP KEY CLASSES ---
+            dumpClass("StaffConsoleAccess"); dumpClass("StaffGodMode"); dumpClass("StaffWheel");
+
+            console.log("[ARGOS] Total patches: " + Object.keys(g_patched).length);
+            console.log("[ARGOS] UI ready: ARGOS mods loaded");
+        });
+    } catch(e) { console.log("[ARGOS] Error: "+e); }
+}
+
+console.log("=== ARGOS Mod Script (Null Meridian) ===");
+hookEntitlement();
+var w = setInterval(function() {
+    if (Process.findModuleByName("libil2cpp.so")) {
+        clearInterval(w); console.log("[ARGOS] libil2cpp.so loaded");
+        setTimeout(applyMods, 5000);
     }
 }, 500);
-setTimeout(function() { clearInterval(timer); }, 60000);
-
-log('=== Base mods applied, waiting for IL2CPP... ===');
