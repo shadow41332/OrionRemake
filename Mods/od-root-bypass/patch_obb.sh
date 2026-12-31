@@ -1,227 +1,213 @@
 #!/bin/bash
-# ============================================================
-# OBB Patcher for OD - Adds pak mods into the OBB ZIP
-# The OBB is a standard ZIP, so we can add entries directly
-# ============================================================
+# ================================================
+#  OD OBB Patcher - runs on Chromebook
+#  Pulls OBB, injects pak mods via Python, pushes back
+# ================================================
+set -euo pipefail
 
 PACKAGE="com.AnotherAxiom.A2"
 OBB_DIR="/sdcard/Android/obb/$PACKAGE"
 OBB_NAME="main.101077954.com.AnotherAxiom.A2.obb"
-OBB_PATH="$OBB_DIR/$OBB_NAME"
-WORK="/data/local/tmp/obb_patch"
-
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-CYAN='\033[0;36m'
-NC='\033[0m'
-
-echo -e "${CYAN}================================================${NC}"
-echo -e "${CYAN}  OD OBB Patcher${NC}"
-echo -e "${CYAN}================================================${NC}"
-
+OBB_REMOTE="$OBB_DIR/$OBB_NAME"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+WORK_DIR="$HOME/obb_patch_work"
 PAK_DIR="$SCRIPT_DIR/everyending"
-if [ ! -f "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.pak" ]; then
-    echo -e "${RED}No pak files found in $PAK_DIR${NC}"
+
+echo "================================================"
+echo "  OD OBB Patcher (Chromebook-side)"
+echo "================================================"
+
+# Check adb
+if ! adb devices 2>/dev/null | grep -q "device$"; then
+    echo "[!] No Quest connected"
     exit 1
 fi
+echo "[+] Quest connected"
 
-if ! adb devices | grep -q "device$"; then
-    echo -e "${RED}No Quest.${NC}"; exit 1
+# Check root
+if ! adb shell "su -c 'id'" 2>/dev/null | grep -q "uid=0"; then
+    echo "[!] Root not available"
+    exit 1
 fi
-echo -e "${GREEN}Quest connected.${NC}"
+echo "[+] Root OK"
 
-ROOT_CHECK=$(adb shell "su -c 'id'" 2>/dev/null)
-if ! echo "$ROOT_CHECK" | grep -q "uid=0"; then
-    echo -e "${RED}No root.${NC}"; exit 1
+# Check python3
+if ! command -v python3 &>/dev/null; then
+    echo "[!] python3 not found on Chromebook"
+    exit 1
 fi
-echo -e "${GREEN}Root OK.${NC}"
+echo "[+] python3 OK"
 
-# Check OBB exists
-echo -e "\n${YELLOW}=== Checking OBB ===${NC}"
-OBB_SIZE=$(adb shell "su -c 'wc -c < \"$OBB_PATH\"'" 2>/dev/null | tr -d '\r\n ')
-echo "  OBB: $OBB_PATH"
-echo "  Size: $OBB_SIZE bytes"
+# Check pak files
+if [ ! -d "$PAK_DIR" ]; then
+    echo "[!] No everyending/ directory at $PAK_DIR"
+    exit 1
+fi
+PAK_COUNT=$(find "$PAK_DIR" -maxdepth 1 \( -name "*.pak" -o -name "*.ucas" -o -name "*.utoc" \) | wc -l)
+if [ "$PAK_COUNT" -eq 0 ]; then
+    echo "[!] No .pak/.ucas/.utoc files in $PAK_DIR"
+    exit 1
+fi
+echo "[+] $PAK_COUNT pak files to inject:"
+find "$PAK_DIR" -maxdepth 1 \( -name "*.pak" -o -name "*.ucas" -o -name "*.utoc" \) -exec basename {} \; | sort | while read f; do
+    SIZE=$(stat -c %s "$PAK_DIR/$f" 2>/dev/null || echo "?")
+    echo "    $f ($SIZE bytes)"
+done
 
+# Check OBB on Quest
+OBB_SIZE=$(adb shell "su -c 'wc -c < \"$OBB_REMOTE\"'" 2>/dev/null | tr -d '\r\n ')
 if [ -z "$OBB_SIZE" ] || [ "$OBB_SIZE" = "0" ]; then
-    echo -e "${RED}OBB not found!${NC}"
+    echo "[!] OBB not found at $OBB_REMOTE"
     exit 1
 fi
+echo "[+] OBB on Quest: $OBB_SIZE bytes ($(echo "scale=2; $OBB_SIZE / 1073741824" | bc) GB)"
 
-# Step 1: Push pak files to Quest
-echo -e "\n${YELLOW}=== Step 1: Pushing pak files ===${NC}"
-adb shell "su -c 'mkdir -p $WORK'"
-adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.pak" "$WORK/"
-adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.ucas" "$WORK/"
-adb push "$PAK_DIR/A2-Android_ASTC_EveryEnding_P.utoc" "$WORK/"
+# Work directory
+mkdir -p "$WORK_DIR"
 
-# Step 2: Backup OBB
-echo -e "\n${YELLOW}=== Step 2: Backing up OBB ===${NC}"
-BACKUP="$OBB_DIR/${OBB_NAME}.backup"
-HAS_BACKUP=$(adb shell "su -c 'test -f \"$BACKUP\" && echo yes'" | tr -d '\r\n')
-if [ "$HAS_BACKUP" = "yes" ]; then
-    echo -e "  ${GREEN}Backup already exists, skipping${NC}"
-else
-    echo "  Backing up OBB (2.78 GB, this takes a minute)..."
-    adb shell "su -c 'cp \"$OBB_PATH\" \"$BACKUP\"'"
-    echo -e "  ${GREEN}Backup saved${NC}"
+# Check for existing backup/OBB
+HAVE_ORIGINAL=0
+if [ -f "$WORK_DIR/$OBB_NAME.original" ]; then
+    ORIG_SIZE=$(stat -c %s "$WORK_DIR/$OBB_NAME.original" 2>/dev/null || echo 0)
+    echo "[+] Original backup: $ORIG_SIZE bytes"
+    HAVE_ORIGINAL=1
 fi
 
-# Step 3: List current OBB contents (first few entries)
-echo -e "\n${YELLOW}=== Step 3: OBB contents (first entries) ===${NC}"
-# Use Python on Quest to list zip entries since unzip may not exist
-adb shell "su -c 'cd $WORK && cat > list_obb.py << \"PYEOF\"
-import zipfile, sys
-try:
-    z = zipfile.ZipFile(sys.argv[1], \"r\")
-    for i, e in enumerate(z.namelist()):
-        if i < 20: print(e, z.getinfo(e).file_size)
-    print(\"... total entries:\", len(z.namelist()))
-    z.close()
-except Exception as ex:
-    print(\"ERROR:\", ex)
-PYEOF
-'" 2>/dev/null
-
-# Try python3 first, then python
-PYOUT=$(adb shell "su -c 'python3 $WORK/list_obb.py \"$OBB_PATH\" 2>/dev/null || python $WORK/list_obb.py \"$OBB_PATH\" 2>/dev/null'")
-if [ -n "$PYOUT" ]; then
-    echo "$PYOUT"
-else
-    echo "  No python on Quest, using zip command..."
-    adb shell "su -c 'unzip -l \"$OBB_PATH\" 2>/dev/null | head -25'"
-fi
-
-# Step 4: Patch the OBB by appending pak files into the ZIP
-echo -e "\n${YELLOW}=== Step 4: Patching OBB ===${NC}"
-echo "  Adding pak mod files into the OBB ZIP..."
-
-# Use the zip command on Quest to add files to the existing ZIP
-# The -j flag stores just the filename without the path
-# The -0 flag stores without compression (paks are already compressed)
-adb shell "su -c 'which zip'" 2>/dev/null
-HAS_ZIP=$(adb shell "su -c 'which zip 2>/dev/null'" | tr -d '\r\n')
-
-if [ -n "$HAS_ZIP" ]; then
-    echo "  Using zip command on Quest..."
-    # Add the pak files into a subdirectory matching the game's pak structure
-    # First find the existing pak path inside the OBB
-    PAK_PREFIX=$(echo "$PYOUT" | grep "\.pak" | head -1 | awk '{print $1}' | sed 's|/[^/]*$||')
-    if [ -z "$PAK_PREFIX" ]; then
-        PAK_PREFIX="Engine/Content/Paks"
+HAVE_OBB=0
+if [ -f "$WORK_DIR/$OBB_NAME" ]; then
+    LOCAL_SIZE=$(stat -c %s "$WORK_DIR/$OBB_NAME" 2>/dev/null || echo 0)
+    if [ "$LOCAL_SIZE" = "$OBB_SIZE" ]; then
+        echo "[+] OBB already pulled (size matches Quest)"
+        HAVE_OBB=1
+    else
+        echo "[*] Local OBB size differs, will re-pull"
     fi
-    echo "  Pak prefix in OBB: $PAK_PREFIX"
+fi
 
-    # Create directory structure and add
-    adb shell "su -c 'cd $WORK && mkdir -p \"$PAK_PREFIX\" && cp A2-Android_ASTC_EveryEnding_P.* \"$PAK_PREFIX/\"'"
-    adb shell "su -c 'cd $WORK && zip -r -0 \"$OBB_PATH\" \"$PAK_PREFIX/A2-Android_ASTC_EveryEnding_P.pak\" \"$PAK_PREFIX/A2-Android_ASTC_EveryEnding_P.ucas\" \"$PAK_PREFIX/A2-Android_ASTC_EveryEnding_P.utoc\"'"
-    echo -e "  ${GREEN}Patched with zip${NC}"
-else
-    echo "  No zip command on Quest. Using Python to patch..."
-    # Write a Python script to add entries to the ZIP
-    adb shell "su -c 'cat > $WORK/patch_obb.py << \"PYEOF\"
-import zipfile, sys, os
+# Pull OBB
+if [ "$HAVE_OBB" = "0" ]; then
+    echo ""
+    echo "=== Pulling OBB from Quest ==="
+    echo "    ~2.8 GB over USB, expect 3-8 minutes..."
+    adb pull "$OBB_REMOTE" "$WORK_DIR/$OBB_NAME"
+    echo "[+] Pull complete"
+fi
 
-obb = sys.argv[1]
-work = sys.argv[2]
+# Save original backup
+if [ "$HAVE_ORIGINAL" = "0" ]; then
+    cp "$WORK_DIR/$OBB_NAME" "$WORK_DIR/$OBB_NAME.original"
+    echo "[+] Original backup saved"
+fi
 
-# Find the pak directory prefix inside the OBB
-z = zipfile.ZipFile(obb, \"r\")
-names = z.namelist()
-pak_prefix = \"\"
-for n in names:
-    if n.endswith(\".pak\"):
-        pak_prefix = os.path.dirname(n)
-        break
-if not pak_prefix:
-    # Default UE4 structure
-    pak_prefix = next((os.path.dirname(n) for n in names if \"/Content/Paks/\" in n), \"\")
-z.close()
+# Patch with Python
+echo ""
+echo "=== Patching OBB ==="
+export WORK_DIR PAK_DIR OBB_NAME
+python3 -I << 'PYEOF'
+import zipfile, os, sys
 
-print(\"Existing pak prefix:\", pak_prefix if pak_prefix else \"(root)\")
-print(\"Total entries before:\", len(names))
+work = os.environ["WORK_DIR"]
+pak_dir = os.environ["PAK_DIR"]
+obb_name = os.environ["OBB_NAME"]
+obb_path = os.path.join(work, obb_name)
 
-# Add the mod paks into the OBB ZIP
-z = zipfile.ZipFile(obb, \"a\", compression=zipfile.ZIP_STORED)
+# Collect pak files
+paks = sorted([f for f in os.listdir(pak_dir)
+               if f.endswith(('.pak', '.ucas', '.utoc'))])
+print(f"  OBB: {obb_path}")
+print(f"  Injecting {len(paks)} files")
 
-files = [
-    \"A2-Android_ASTC_EveryEnding_P.pak\",
-    \"A2-Android_ASTC_EveryEnding_P.ucas\",
-    \"A2-Android_ASTC_EveryEnding_P.utoc\",
-]
+# Open OBB and check structure
+with zipfile.ZipFile(obb_path, 'r') as z:
+    names = z.namelist()
+    print(f"  Entries before: {len(names)}")
+    # Find where pak files should go
+    # OBB uses A2/Content/... paths
+    # Look for existing pak files or Content/Paks path
+    pak_prefix = ""
+    for n in names:
+        if "/Content/Paks/" in n:
+            pak_prefix = n[:n.index("/Content/Paks/") + len("/Content/Paks/")]
+            break
+    if not pak_prefix:
+        # Check for any .pak files
+        for n in names:
+            if n.endswith(".pak"):
+                pak_prefix = os.path.dirname(n) + "/"
+                break
+    if not pak_prefix:
+        # Default UE5 structure based on OBB entries
+        # Entries start with A2/Content/...
+        for n in names:
+            if n.startswith("A2/Content/"):
+                pak_prefix = "A2/Content/Paks/"
+                break
+    if not pak_prefix:
+        pak_prefix = "A2/Content/Paks/"
+    print(f"  Pak prefix: {pak_prefix}")
 
-for f in files:
-    src = os.path.join(work, f)
-    if not os.path.exists(src):
-        print(\"SKIP (missing):\", f)
-        continue
-    # Add at the same level as existing paks
-    if pak_prefix:
-        arcname = pak_prefix + \"/\" + f
-    else:
-        arcname = f
-    # Remove existing entry if present
-    if arcname in names:
-        print(\"Already in OBB:\", arcname)
-        continue
-    z.write(src, arcname, compress_type=zipfile.ZIP_STORED)
-    print(\"Added:\", arcname, os.path.getsize(src), \"bytes\")
-
-z.close()
+# Append pak files
+with zipfile.ZipFile(obb_path, 'a', compression=zipfile.ZIP_STORED) as z:
+    existing = set(z.namelist())
+    added = 0
+    for f in paks:
+        src = os.path.join(pak_dir, f)
+        arcname = pak_prefix + f
+        if arcname in existing:
+            print(f"  [skip] {arcname} (already there)")
+            continue
+        fsize = os.path.getsize(src)
+        z.write(src, arcname)
+        print(f"  [add]  {arcname} ({fsize:,} bytes)")
+        added += 1
+    print(f"\n  Added {added} file(s)")
 
 # Verify
-z2 = zipfile.ZipFile(obb, \"r\")
-print(\"Total entries after:\", len(z2.namelist()))
-for n in z2.namelist():
-    if \"EveryEnding\" in n:
-        print(\"FOUND:\", n, z2.getinfo(n).file_size)
-z2.close()
-print(\"DONE\")
+with zipfile.ZipFile(obb_path, 'r') as z:
+    names = z.namelist()
+    print(f"  Entries after: {len(names)}")
+    found = [n for n in names if "EveryEnding" in n or "Cosmetics" in n or "Paks/" in n]
+    for n in found:
+        info = z.getinfo(n)
+        print(f"  FOUND: {n} ({info.file_size:,} bytes)")
+
+new_size = os.path.getsize(obb_path)
+print(f"\n  Patched size: {new_size:,} bytes")
+print("  OK")
 PYEOF
-'"
 
-    RESULT=$(adb shell "su -c 'python3 $WORK/patch_obb.py \"$OBB_PATH\" \"$WORK\" 2>&1 || python $WORK/patch_obb.py \"$OBB_PATH\" \"$WORK\" 2>&1'")
-    echo "$RESULT"
-
-    if echo "$RESULT" | grep -q "DONE"; then
-        echo -e "  ${GREEN}OBB patched successfully!${NC}"
-    else
-        echo -e "  ${RED}Python patch failed. Trying manual append...${NC}"
-        # Last resort: use dd/cat to append (won't work for ZIP but worth trying)
-        echo "  Manual ZIP patching not available without zip or python."
-        echo "  Install python3 on Quest: pkg install python"
-        exit 1
-    fi
+if [ $? -ne 0 ]; then
+    echo "[!] Patch failed, restoring original..."
+    cp "$WORK_DIR/$OBB_NAME.original" "$WORK_DIR/$OBB_NAME"
+    exit 1
 fi
 
-# Step 5: Verify new OBB size
-echo -e "\n${YELLOW}=== Step 5: Verify ===${NC}"
-NEW_SIZE=$(adb shell "su -c 'wc -c < \"$OBB_PATH\"'" | tr -d '\r\n ')
-echo "  Original: $OBB_SIZE bytes"
-echo "  Patched:  $NEW_SIZE bytes"
-
-if [ "$NEW_SIZE" -gt "$OBB_SIZE" ] 2>/dev/null; then
-    DIFF=$((NEW_SIZE - OBB_SIZE))
-    echo -e "  ${GREEN}OBB grew by $DIFF bytes (mod files added)${NC}"
-else
-    echo -e "  ${YELLOW}Size unchanged, patch may not have worked${NC}"
-fi
-
-# Step 6: Force stop and relaunch
-echo -e "\n${YELLOW}=== Step 6: Restart OD ===${NC}"
-adb shell "am force-stop $PACKAGE" 2>/dev/null
-echo "  OD stopped. Launch it now."
-
-echo -e "\n${GREEN}================================================${NC}"
-echo -e "${GREEN}  OBB Patch Complete${NC}"
-echo -e "${GREEN}================================================${NC}"
+# Push patched OBB back
 echo ""
-echo "  Launch OD and click LEFT thumbstick for menu."
-echo ""
-echo "  To restore original OBB:"
-echo "    adb shell \"su -c 'cp \\\"$BACKUP\\\" \\\"$OBB_PATH\\\"'\""
-echo ""
+echo "=== Pushing patched OBB to Quest ==="
+echo "    ~2.8 GB over USB, expect 3-8 minutes..."
+adb shell "su -c 'am force-stop $PACKAGE'" 2>/dev/null || true
+adb push "$WORK_DIR/$OBB_NAME" "$OBB_REMOTE"
 
-# Cleanup
-adb shell "su -c 'rm -rf $WORK'" 2>/dev/null
+# Fix ownership/permissions
+adb shell "su -c 'chmod 660 \"$OBB_REMOTE\"'" 2>/dev/null || true
+
+echo "[+] Push complete"
+
+# Verify
+QUEST_SIZE=$(adb shell "su -c 'wc -c < \"$OBB_REMOTE\"'" 2>/dev/null | tr -d '\r\n ')
+LOCAL_SIZE=$(stat -c %s "$WORK_DIR/$OBB_NAME")
+echo "  Quest: $QUEST_SIZE bytes"
+echo "  Local: $LOCAL_SIZE bytes"
+
+echo ""
+echo "================================================"
+echo "  OBB patched and pushed"
+echo "================================================"
+echo ""
+echo "  Launch OD now."
+echo "  Every Ending menu: LEFT thumbstick click"
+echo ""
+echo "  To restore original:"
+echo "    adb push $WORK_DIR/$OBB_NAME.original $OBB_REMOTE"
+echo ""
