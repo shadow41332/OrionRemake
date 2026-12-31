@@ -1,5 +1,5 @@
 #!/bin/bash
-# Ape Estates Mod Launcher
+# Ape Estates Mod v2.0 Launcher
 # Runs on Chromebook, injects Frida into the game on Quest
 #
 # Usage: ./launch_ae.sh
@@ -7,7 +7,7 @@
 # Prerequisites:
 #   - Quest connected via adb
 #   - frida-inject on Quest at /data/local/tmp/frida-inject
-#   - ae_mod.js pushed to Quest
+#   - ae_mod.js pushed to Quest (auto-pushed by this script)
 
 set -e
 
@@ -20,7 +20,7 @@ MOD_SCRIPT="$QUEST_DIR/ae_mod.js"
 ROOT_HIDE="$QUEST_DIR/root_hide.js"
 
 echo "========================================"
-echo "  Ape Estates Mod Launcher"
+echo "  Ape Estates Mod v2.0 Launcher"
 echo "  Null Meridian Interactive"
 echo "========================================"
 
@@ -74,8 +74,8 @@ FRIDA_PID=$!
 echo "[*] Frida injecting (PID: $FRIDA_PID)..."
 echo "[*] Waiting for game to initialize..."
 
-# Let it run for 20 seconds then detach
-sleep 20
+# Let it run for 30 seconds (v2 has more phases)
+sleep 30
 
 echo ""
 echo "[*] Detaching frida (mods should be active)..."
@@ -101,12 +101,23 @@ fi
 
 echo ""
 echo "========================================"
-echo "  Ape Estates Mod ACTIVE"
+echo "  Ape Estates Mod v2.1 ACTIVE"
 echo "========================================"
 echo ""
 echo "  Check the Quest, game should be running"
-echo "  with anti-cheat bypassed and mods active."
+echo "  with ALL anti-cheat killed + mods active."
+echo ""
+echo "  Features:"
+echo "    - All anti-cheat DEAD (triple verified)"
+echo "    - Oculus entitlement bypassed"
+echo "    - All paid features unlocked"
+echo "    - God mode (all modes + competitive)"
+echo "    - Speed boost"
+echo "    - Long arms + size unlocked"
+echo "    - Tag immunity"
+echo "    - Competitive invincibility"
+echo "    - STAFF DOOR (admin menu + badges)"
+echo "    - Heartbeat/reporting killed"
 echo ""
 echo "  If you see the scare screen or detection,"
-echo "  the mod needs adjustment. Send the frida"
-echo "  output back."
+echo "  copy ALL the terminal output above and send it back."
