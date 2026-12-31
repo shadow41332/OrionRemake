@@ -172,7 +172,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 36168,
+          "size": 36174,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -182,7 +182,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "817536f16f7d1fede3fc06b8dee0ce0a6b24b9ae3058f672f5b003d4d7e3697b"
+          "sha256": "3789bb0203ed4a89e100db028a8e62f3bb8d209cfd79d71b4f1d0c7def1cbe92"
         }
       ]
     },
@@ -195,7 +195,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-          "size": 36158,
+          "size": 36163,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -205,7 +205,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "c76f0564b1cd0d00344b2bc9e42dec7ac0574f7011c3468abaafea71d3f66568"
+          "sha256": "cc210b5dfacb476e4cf5b58320b4d210a016e7b55d650fbd9a71f3af0b6744c3"
         }
       ]
     },
@@ -218,7 +218,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-          "size": 36234,
+          "size": 36242,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -228,7 +228,7 @@
             "No anti-cheat detected",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "4f41d992be9515fa6169425bc96a1c5b3b25bc9a4109e8ba1b75db5c1f1e4982"
+          "sha256": "822258ef5e1ab9b7ff27bcc18e9d4fd4240075488b4d37b8ca278b0eafb741b7"
         }
       ]
     },
