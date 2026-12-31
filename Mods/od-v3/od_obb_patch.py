@@ -16,18 +16,25 @@ CD_SIG       = b"PK\x01\x02"
 LH_SIG       = b"PK\x03\x04"
 PAD_NAME     = "A2/Content/pad.bin"
 
-# entries safe to drop (spectator web UI, camera docs)
-DROP_PATTERNS = [
-    "A2/Plugins/Web",        # spectator web UI plugin
-    "A2/Content/Web",        # spectator web content
-    "A2/Content/Spectator",  # spectator overlays
-    "A2/Content/Movies/",    # intro/loading movies (large)
-    "A2/Content/Camera",     # camera documentation
-    "A2/Content/Replay",     # replay files
-    "spectator",
-    "SpectatorUI",
-    "CamDoc",
+# entries safe to drop (spectator web UI, camera docs, replays)
+# stage 1: spectator web UI (~22 entries, frees ~3.5MB)
+# stage 2: also camera documentation (~94 entries)
+# stage 3: also replays and all cameras
+DROP_STAGE1 = [
+    "Spectator", "spectator", "SpectatorUI", "spectator_ui",
+    "WebUI", "webui", "web_ui", "WebView", "webview",
+    "A2/Plugins/Web", "A2/Content/Web",
 ]
+DROP_STAGE2 = DROP_STAGE1 + [
+    "CamDoc", "camdoc", "Camera/Doc", "camera_doc",
+    "CameraDoc", "cameradoc",
+]
+DROP_STAGE3 = DROP_STAGE2 + [
+    "Replay", "replay", "Camera/", "Cameras/",
+    "A2/Content/Replay", "A2/Content/Camera",
+    "A2/Content/Movies/",
+]
+DROP_PATTERNS = DROP_STAGE1  # start conservative
 
 def find_eocd(f):
     """Find EOCD record by scanning backward."""
@@ -102,9 +109,8 @@ def read_local_header(f, offset):
     f.seek(offset)
     sig = f.read(4)
     assert sig == LH_SIG, f"Bad LH sig at {offset}: {sig.hex()}"
-    fields = struct.unpack("<HHHHIIIHH", f.read(26))
-    ver_need, flags, comp, mtime, mdate, crc32, comp_size, uncomp_size, fn_len, extra_len = \
-        fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6], fields[7], fields[8], fields[9]
+    fields = struct.unpack("<HHHHHIIIHH", f.read(26))
+    ver_need, flags, comp, mtime, mdate, crc32, comp_size, uncomp_size, fn_len, extra_len = fields
     # total header size
     hdr_size = 30 + fn_len + extra_len
     data_offset = offset + hdr_size
@@ -217,31 +223,46 @@ def patch_obb(obb_path, pak_dir, out_path=None):
     # sort entries by position
     entries_sorted = sorted(entries, key=lambda e: e["lh_offset"])
 
-    # identify drops
-    keep = []
+    # need enough space for mods + their local headers + pad header
+    need = mod_total + len(mod_files) * 200 + 200
+
+    # try progressive drop stages
     drop = []
-    for e in entries_sorted:
-        if should_drop(e["name"]):
-            drop.append(e)
-        else:
-            keep.append(e)
+    keep = []
+    for stage_name, patterns in [("stage1", DROP_STAGE1), ("stage2", DROP_STAGE2), ("stage3", DROP_STAGE3)]:
+        drop = []
+        keep = []
+        for e in entries_sorted:
+            name_lower = e["name"].lower()
+            matched = any(pat.lower() in name_lower for pat in patterns)
+            if matched:
+                drop.append(e)
+            else:
+                keep.append(e)
+
+        if drop:
+            with open(obb_path, "rb") as f2:
+                freed = sum(entry_total_size(f2, e) for e in drop)
+            if freed >= need:
+                print(f"[+] {stage_name}: {len(drop)} entries, {freed:,} bytes freed (need {need:,})")
+                break
+            else:
+                print(f"[*] {stage_name}: {len(drop)} entries, {freed:,} bytes (need more)")
 
     if not drop:
-        # try broader patterns if nothing matched
-        print("[*] No entries matched drop patterns. Trying size-based drop...")
-        # drop the largest non-pak entries that aren't in Content/Paks
+        # fallback: drop largest non-essential entries
+        print("[*] No pattern matches. Trying size-based drop...")
         candidates = [e for e in entries_sorted
                       if "/Content/Paks/" not in e["name"]
                       and not e["name"].endswith((".pak", ".ucas", ".utoc", ".sig"))]
         candidates.sort(key=lambda e: e["comp_size"], reverse=True)
         freed = 0
-        # need enough space for mods + their local headers + pad header
-        need = mod_total + len(mod_files) * 200 + 200  # rough overhead
         for c in candidates:
             if freed >= need:
                 break
             drop.append(c)
-            freed += c["comp_size"] + 30 + len(c["name"].encode("utf-8"))
+            with open(obb_path, "rb") as f2:
+                freed += entry_total_size(f2, c)
         keep = [e for e in entries_sorted if e not in drop]
 
     if not drop:
