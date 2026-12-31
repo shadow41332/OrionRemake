@@ -1,0 +1,6 @@
+# Large native binaries (downloaded at install time)
+**/libs/*_injector
+**/libs/seralyth_injector
+**/libs/lib*.so
+# Source imgui libs are fine (they're source code)
+!**/src/**

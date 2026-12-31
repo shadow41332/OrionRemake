@@ -9,8 +9,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PACKS="$SCRIPT_DIR/packs"
 FRIDA_INJECT="/data/local/tmp/frida-inject"
 
-# App's internal staging dir (com.nullmeridian.modshelf)
-STAGE_BASE="/data/data/com.nullmeridian.modshelf/files/.stage"
+# App's internal staging dir (com.gut.loader)
+STAGE_BASE="/data/data/com.gut.loader/files/.stage"
 
 log() { echo "$TAG $1"; }
 err() { echo "$TAG ERROR: $1" >&2; }

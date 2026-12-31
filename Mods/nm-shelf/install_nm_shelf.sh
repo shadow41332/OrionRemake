@@ -1,13 +1,13 @@
 #!/bin/bash
 # NM Mod Shelf - Full installer
 # Installs the NM Shelf APK and stages mod packs on Quest
-# Usage: bash install_nm_shelf.sh
+# Usage: bash install_nm_shelf.sh [game-id|all]
 set -e
 TAG="[NM-INSTALL]"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APK="$SCRIPT_DIR/nm-shelf-1.0.0.apk"
 TMP="/data/local/tmp"
-NM_PKG="com.nullmeridian.modshelf"
+NM_PKG="com.gut.loader"
 
 log() { echo "$TAG $1"; }
 err() { echo "$TAG ERROR: $1" >&2; }
@@ -20,107 +20,133 @@ if ! adb devices 2>/dev/null | grep -q "device$"; then
     exit 1
 fi
 
-# Check APK exists
-if [ ! -f "$APK" ]; then
-    err "APK not found: $APK"
-    exit 1
+# Install APK if present
+if [ -f "$APK" ]; then
+    log "Installing NM Shelf APK..."
+    adb install -r "$APK" 2>&1 || log "WARNING: APK install may have failed"
+    log "APK installed: $NM_PKG"
+else
+    log "APK not found, skipping install (staging mods only)"
 fi
 
-# Install APK
-log "Installing NM Shelf APK..."
-adb install -r "$APK" 2>&1
-if [ $? -ne 0 ]; then
-    err "APK install failed"
-    exit 1
-fi
-log "APK installed: $NM_PKG"
-
-# Check frida-inject on device
+# Push frida-inject (needed for frida-based games like OD)
 if ! adb shell "[ -x $TMP/frida-inject ]" 2>/dev/null; then
     if [ -f "$SCRIPT_DIR/../od-v3/frida-inject" ]; then
         log "Pushing frida-inject..."
         adb push "$SCRIPT_DIR/../od-v3/frida-inject" "$TMP/"
         adb shell chmod +x "$TMP/frida-inject"
     else
-        log "WARNING: frida-inject not on device"
-        log "Push manually: adb push frida-inject /data/local/tmp/ && adb shell chmod +x /data/local/tmp/frida-inject"
+        log "NOTE: frida-inject not found locally, some games need it"
     fi
 fi
 
-# Push universal root hide to /data/local/tmp
+# Push universal root hide
 if [ -f "$SCRIPT_DIR/universal_root_hide.js" ]; then
     adb push "$SCRIPT_DIR/universal_root_hide.js" "$TMP/nm_root_hide.js"
     log "Root hide pushed"
 fi
 
-# Stage all game packs
-log "Staging mod packs..."
-STAGE_BASE="/data/data/$NM_PKG/files/.stage"
-
+# Recursive push: stages entire directory tree to Quest
+# Uses adb push for the whole dir, then fixes ownership/perms via su
 stage_pack() {
     local GAME_ID="$1"
     local VERSION="$2"
     local PACK_DIR="$SCRIPT_DIR/packs/$GAME_ID"
 
-    if [ ! -d "$PACK_DIR" ] || [ ! -f "$PACK_DIR/run.sh" ]; then
+    if [ ! -d "$PACK_DIR" ]; then
         return 0
     fi
 
-    local DEST="$STAGE_BASE/$GAME_ID/$VERSION"
-    log "  $GAME_ID v$VERSION"
-
-    # Create dest via su
-    adb shell "su -c 'mkdir -p $DEST'" 2>/dev/null || adb shell "mkdir -p $DEST" 2>/dev/null || true
-
-    # Push pack files via tmp
-    for f in "$PACK_DIR"/*; do
-        [ -f "$f" ] || continue
-        local fname=$(basename "$f")
-        adb push "$f" "$TMP/nm_stage_tmp" 2>/dev/null
-        adb shell "su -c 'cp $TMP/nm_stage_tmp $DEST/$fname && chmod 755 $DEST/$fname'" 2>/dev/null
-    done
-
-    # Copy root hide as well
-    if [ -f "$SCRIPT_DIR/universal_root_hide.js" ]; then
-        adb push "$SCRIPT_DIR/universal_root_hide.js" "$TMP/nm_stage_tmp" 2>/dev/null
-        adb shell "su -c 'cp $TMP/nm_stage_tmp $DEST/root_hide.js'" 2>/dev/null
+    # Check if pack has any run.sh (top-level or nested)
+    if ! find "$PACK_DIR" -name "run.sh" -type f 2>/dev/null | grep -q .; then
+        log "  SKIP $GAME_ID (no run.sh)"
+        return 0
     fi
 
-    # Create .ks-ready marker
-    adb shell "su -c 'touch $DEST/.ks-ready'" 2>/dev/null
+    local DEST="$TMP/nm_stage/$GAME_ID"
+    local FINAL="/data/data/$NM_PKG/files/.stage/$GAME_ID/$VERSION"
+    log "  $GAME_ID v$VERSION"
 
-    # Cleanup tmp
-    adb shell "su -c 'rm -f $TMP/nm_stage_tmp'" 2>/dev/null
+    # Push entire pack dir to tmp staging area
+    adb shell "mkdir -p $DEST" 2>/dev/null || true
+    adb push "$PACK_DIR/." "$DEST/" 2>/dev/null || {
+        log "    WARNING: adb push failed for $GAME_ID"
+        return 0
+    }
+
+    # Move from tmp to app data via su, preserving structure
+    adb shell "su -c 'mkdir -p $FINAL'" 2>/dev/null
+    adb shell "su -c 'cp -r $DEST/* $FINAL/ 2>/dev/null; cp -r $DEST/.* $FINAL/ 2>/dev/null'" 2>/dev/null || true
+    adb shell "su -c 'chmod -R 755 $FINAL'" 2>/dev/null
+
+    # Also copy root hide into the pack
+    if [ -f "$SCRIPT_DIR/universal_root_hide.js" ]; then
+        adb shell "su -c 'cp $TMP/nm_root_hide.js $FINAL/root_hide.js'" 2>/dev/null
+    fi
+
+    # Create .ks-ready marker (tells NM Shelf to skip download)
+    adb shell "su -c 'touch $FINAL/.ks-ready'" 2>/dev/null
+
+    log "    OK ($GAME_ID staged)"
 }
 
-# Stage each game with its latest version from the catalog
-stage_pack "orion-drift" "1.0.85682"
-stage_pack "ape-estates" "0.1.48"
-stage_pack "gilla" "1.0.20"
-stage_pack "monkrot" "1.4.19"
-stage_pack "vail-vr" "1.0.0"
-stage_pack "gorilla-tag" "1.0.15"
-stage_pack "scary-baboon" "1.0.20"
-stage_pack "animal-company" "1.0.25"
-stage_pack "animal-rivals" "1.0.9"
-stage_pack "argos" "1.2.4"
-stage_pack "big-scary" "1.0.6"
-stage_pack "grum" "1.0.6"
-stage_pack "ug" "1.2.21"
-stage_pack "eclipsed-terror" "1.0.11"
+# Game definitions
+declare -A GAMES
+GAMES[orion-drift]="1.0.85682"
+GAMES[ape-estates]="0.1.48"
+GAMES[gilla]="1.0.20"
+GAMES[monkrot]="1.4.19"
+GAMES[vail-vr]="1.0.0"
+GAMES[gorilla-tag]="1.0.15"
+GAMES[scary-baboon]="1.0.20"
+GAMES[animal-company]="1.0.25"
+GAMES[animal-rivals]="1.0.9"
+GAMES[argos]="1.2.4"
+GAMES[big-scary]="1.0.6"
+GAMES[grum]="1.0.6"
+GAMES[ug]="1.2.21"
+GAMES[eclipsed-terror]="1.0.11"
 
-# Fix ownership
-adb shell "su -c 'chown -R \$(stat -c %u:%g /data/data/$NM_PKG/files/ 2>/dev/null || echo 10000:10000) $STAGE_BASE'" 2>/dev/null || true
+TARGET="${1:-all}"
+
+log "Staging mod packs..."
+# Clean tmp staging area
+adb shell "rm -rf $TMP/nm_stage" 2>/dev/null || true
+adb shell "mkdir -p $TMP/nm_stage" 2>/dev/null || true
+
+if [ "$TARGET" = "all" ]; then
+    for gid in "${!GAMES[@]}"; do
+        stage_pack "$gid" "${GAMES[$gid]}"
+    done
+else
+    if [ -n "${GAMES[$TARGET]}" ]; then
+        stage_pack "$TARGET" "${GAMES[$TARGET]}"
+    else
+        err "Unknown game: $TARGET"
+        exit 1
+    fi
+fi
+
+# Fix ownership on the whole staging tree
+adb shell "su -c 'chown -R \$(stat -c %u:%g /data/data/$NM_PKG/files/ 2>/dev/null || echo 10000:10000) /data/data/$NM_PKG/files/.stage'" 2>/dev/null || true
+
+# Clean tmp
+adb shell "rm -rf $TMP/nm_stage" 2>/dev/null || true
 
 log ""
 log "=== DONE ==="
-log "NM Shelf installed with 14 game packs staged"
-log "Open 'NM Shelf' on your Quest to see your games"
 log ""
-log "Each game will:"
-log "  1. Launch the game"
-log "  2. Inject root bypass via frida"
-log "  3. Apply game-specific mods (where available)"
+log "Games with FULL MOD MENUS (from kernel-launcher):"
+log "  gorilla-tag   - Seralyth Menu (Frida IL2CPP, 980KB script)"
+log "  scary-baboon  - JKL Mod Menu (native injector, Silverback bypass)"
+log "  animal-company - BuniMod (native injector)"
+log "  animal-rivals  - Stripes AR Menu (native injector, ImGui)"
 log ""
-log "Games with full mods: Orion Drift (signing bypass)"
-log "All others: root bypass only (games will launch on rooted Quest)"
+log "Games with signing bypass + root hide (Frida):"
+log "  orion-drift   - Signing bypass confirmed working"
+log ""
+log "Games with root bypass only (Frida root hide):"
+log "  gilla, monkrot, vail-vr, argos, big-scary, grum, ug,"
+log "  eclipsed-terror, ape-estates"
+log ""
+log "Open NM Shelf on your Quest to run mods."

@@ -1,51 +1,10 @@
 #!/system/bin/sh
-# NM Mod Pack: Gorilla Tag
-GAME_PKG="com.anotheraxiom.gorillatag"
-GAME_NAME="Gorilla Tag"
-TAG="[NM-gorilla-tag]"
-TMP="/data/local/tmp"
-FRIDA="$TMP/frida-inject"
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-
-log() { echo "$TAG $1"; }
-
-if [ "$1" = "--restore" ]; then
-    log "Restoring stock"
-    am force-stop "$GAME_PKG" 2>/dev/null || true
-    exit 0
-fi
-
-log "=== $GAME_NAME ==="
-
-if [ ! -x "$FRIDA" ]; then
-    log "ERROR: frida-inject missing"
-    exit 1
-fi
-
-cp "$SCRIPT_DIR/root_hide.js" "$TMP/nm_root_hide.js" 2>/dev/null || true
-[ -f "$SCRIPT_DIR/game_mods.js" ] && cp "$SCRIPT_DIR/game_mods.js" "$TMP/nm_${GAME_PKG}.js"
-
-am force-stop "$GAME_PKG" 2>/dev/null || true
-sleep 0.5
-log "Starting..."
-monkey -p "$GAME_PKG" -c android.intent.category.LAUNCHER 1 2>/dev/null || true
-
-for i in $(seq 1 30); do
-    PID=$(pidof "$GAME_PKG" 2>/dev/null || true)
-    [ -n "$PID" ] && break
-    sleep 0.5
+# Pack entry point: starts the pack's own run.sh in the folder next to this file.
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
+for d in "$DIR/SeralythRootMenu" "$DIR/seralyth-menu-quest-android" "$DIR"/*/; do
+    if [ -f "$d/run.sh" ]; then
+        exec sh "$d/run.sh" "$@"
+    fi
 done
-
-if [ -z "$PID" ]; then
-    log "ERROR: process not found"
-    exit 1
-fi
-log "PID: $PID"
-
-SCRIPTS="-s $TMP/nm_root_hide.js"
-[ -f "$TMP/nm_${GAME_PKG}.js" ] && SCRIPTS="$SCRIPTS -s $TMP/nm_${GAME_PKG}.js"
-
-log "Injecting..."
-$FRIDA -p "$PID" $SCRIPTS --eternalize &
-sleep 3
-log "armed"
+printf '%s\n' "[!] ERROR: no pack folder with run.sh found next to $0"
+exit 1

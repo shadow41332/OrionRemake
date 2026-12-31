@@ -1,0 +1,12 @@
+{
+  "name": "seralyth-root-menu-src",
+  "version": "5.0.1",
+  "private": true,
+  "description": "Seralyth Menu 5.0.1 ported-only Quest root menu sources (run ../build.sh to bundle into ../libs/libseralyth.js)",
+  "scripts": {
+    "build": "bash ../build.sh"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
