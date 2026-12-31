@@ -1,0 +1,76 @@
+// Animal Company - Root Hide + Entitlement
+// Companion to BuniMod (uses its own injector)
+'use strict';
+
+var TAG = '[NM-AC]';
+function log(msg) { console.log(TAG + ' ' + msg); }
+
+function hideRoot() {
+    log('Root hide...');
+    var access = Module.findExportByName('libc.so', 'access');
+    if (access) {
+        Interceptor.attach(access, {
+            onEnter: function(args) {
+                var p = args[0].readUtf8String();
+                if (p && (p.indexOf('/su') !== -1 || p.indexOf('magisk') !== -1 ||
+                    p.indexOf('supersu') !== -1 || p.indexOf('busybox') !== -1)) {
+                    this.hide = true;
+                }
+            },
+            onLeave: function(retval) {
+                if (this.hide) retval.replace(-1);
+            }
+        });
+    }
+
+    var fopen = Module.findExportByName('libc.so', 'fopen');
+    if (fopen) {
+        Interceptor.attach(fopen, {
+            onEnter: function(args) {
+                var p = args[0].readUtf8String();
+                if (p && (p.indexOf('/su') !== -1 || p.indexOf('magisk') !== -1 ||
+                    p.indexOf('/proc/self/mounts') !== -1)) {
+                    this.hide = true;
+                }
+            },
+            onLeave: function(retval) {
+                if (this.hide) retval.replace(ptr(0));
+            }
+        });
+    }
+
+    Java.perform(function() {
+        try {
+            var Build = Java.use('android.os.Build');
+            Build.TAGS.value = 'release-keys';
+            Build.TYPE.value = 'user';
+        } catch(e) {}
+        try {
+            var pm = Java.use('android.app.ApplicationPackageManager');
+            pm.getInstallerPackageName.implementation = function(pkg) {
+                return 'com.android.vending';
+            };
+        } catch(e) {}
+    });
+    log('Root hide applied');
+}
+
+function bypassEntitlement() {
+    Java.perform(function() {
+        try {
+            var bridge = Java.use('com.oculus.platform.internal.OVRBridge');
+            if (bridge.nativeIsEntitled) {
+                bridge.nativeIsEntitled.implementation = function() {
+                    log('Entitlement: OK');
+                    return true;
+                };
+            }
+        } catch(e) {}
+    });
+    log('Entitlement bypass applied');
+}
+
+log('=== Animal Company Root Hide + Entitlement v1.0 ===');
+hideRoot();
+bypassEntitlement();
+log('=== Applied (BuniMod handles game mods) ===');

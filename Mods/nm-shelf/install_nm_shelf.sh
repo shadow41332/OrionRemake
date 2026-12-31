@@ -76,7 +76,9 @@ stage_pack() {
 
     # Move from tmp to app data via su, preserving structure
     adb shell "su -c 'mkdir -p $FINAL'" 2>/dev/null
-    adb shell "su -c 'cp -r $DEST/* $FINAL/ 2>/dev/null; cp -r $DEST/.* $FINAL/ 2>/dev/null'" 2>/dev/null || true
+    # Use tar to preserve directory structure (cp -r with .* can copy .. on some shells)
+    adb shell "su -c 'cd $DEST && tar cf - . | (cd $FINAL && tar xf -)'" 2>/dev/null || \
+        adb shell "su -c 'cp -r $DEST/* $FINAL/'" 2>/dev/null || true
     adb shell "su -c 'chmod -R 755 $FINAL'" 2>/dev/null
 
     # Also copy root hide into the pack
@@ -106,6 +108,8 @@ GAMES[big-scary]="1.0.6"
 GAMES[grum]="1.0.6"
 GAMES[ug]="1.2.21"
 GAMES[eclipsed-terror]="1.0.11"
+GAMES[lethal-ape]="1.0.0"
+GAMES[reel]="0.1.52"
 
 TARGET="${1:-all}"
 
@@ -128,7 +132,10 @@ else
 fi
 
 # Fix ownership on the whole staging tree
-adb shell "su -c 'chown -R \$(stat -c %u:%g /data/data/$NM_PKG/files/ 2>/dev/null || echo 10000:10000) /data/data/$NM_PKG/files/.stage'" 2>/dev/null || true
+# Use ls -n to get uid:gid (more portable than stat -c on Android)
+adb shell "su -c 'OWNER=\$(ls -ldn /data/data/$NM_PKG/files/ 2>/dev/null | awk \"{print \\\$3\\\":\\\"\\\$4}\"); \
+    [ -z \"\$OWNER\" ] && OWNER=\"10000:10000\"; \
+    chown -R \$OWNER /data/data/$NM_PKG/files/.stage'" 2>/dev/null || true
 
 # Clean tmp
 adb shell "rm -rf $TMP/nm_stage" 2>/dev/null || true
@@ -136,17 +143,21 @@ adb shell "rm -rf $TMP/nm_stage" 2>/dev/null || true
 log ""
 log "=== DONE ==="
 log ""
-log "Games with FULL MOD MENUS (from kernel-launcher):"
-log "  gorilla-tag   - Seralyth Menu (Frida IL2CPP, 980KB script)"
-log "  scary-baboon  - JKL Mod Menu (native injector, Silverback bypass)"
+log "Games with FULL MOD MENUS (kernel-launcher native injectors):"
+log "  gorilla-tag    - Seralyth Menu (Frida IL2CPP bridge)"
+log "  scary-baboon   - JKL Mod Menu (Silverback AC bypass)"
 log "  animal-company - BuniMod (native injector)"
-log "  animal-rivals  - Stripes AR Menu (native injector, ImGui)"
+log "  animal-rivals  - Stripes AR Menu (ImGui)"
+log "  lethal-ape     - s1lent menu (native injector)"
 log ""
-log "Games with signing bypass + root hide (Frida):"
-log "  orion-drift   - Signing bypass confirmed working"
+log "Games with custom mods + root hide (Frida):"
+log "  orion-drift    - Signing + SSL + auth chain bypass"
+log "  argos          - Staff console unlock + OVR bypass"
+log "  reel           - Entitlement + attestation bypass"
+log "  gilla          - OVR bypass + IL2CPP scanner"
+log "  monkrot        - OVR bypass + IL2CPP scanner"
 log ""
-log "Games with root bypass only (Frida root hide):"
-log "  gilla, monkrot, vail-vr, argos, big-scary, grum, ug,"
-log "  eclipsed-terror, ape-estates"
+log "Games with root bypass only (universal root hide v2.0):"
+log "  big-scary, grum, ug, eclipsed-terror, vail-vr, ape-estates"
 log ""
 log "Open NM Shelf on your Quest to run mods."
