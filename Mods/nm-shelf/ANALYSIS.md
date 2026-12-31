@@ -13,7 +13,7 @@
 | ARGOS | Unity IL2CPP | MEDIUM-HIGH | TomahawkCore (hook detection), encrypted metadata | Root hide + THCore awareness |
 | Gilla | Unity IL2CPP | LOW-MEDIUM | Scotland2 modloader | Root hide + entitlement |
 | MonkRot | Unity IL2CPP | LOW-MEDIUM | Scotland2 modloader | Root hide + entitlement |
-| Orion Drift | UE5.4 | LOW | RSA signing only | Signing bypass (CONFIRMED WORKING) |
+| Orion Drift | UE 5.5.3 | HIGH | 6-step auth chain (signing+SSL+attestation+Mothership) | v3.0 full auth bypass |
 | Ape Estates | Unity IL2CPP | MEDIUM | Custom AC suite | v2.5 mod (needs testing) |
 | Big Scary | Unity IL2CPP | UNKNOWN | Needs APK analysis | Universal root hide + scanner |
 | Eclipsed Terror | Unity IL2CPP | UNKNOWN | Needs APK analysis | Universal root hide + scanner |
