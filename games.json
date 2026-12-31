@@ -10,7 +10,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/orion-drift-nm-1.0.0.zip",
-          "size": 24083853,
+          "size": 24086449,
           "entry": "run.sh",
           "files": [
             {
@@ -42,7 +42,7 @@
             }
           ],
           "restore": true,
-          "sha256": "0de9123dd39388edb19433103a847806f83a4550415f5573b21b5235cbf7c1ba"
+          "sha256": "20c2a50cdb6f9343fbbef23874b6d5032b23b276c5e0267d0c41f99d963ceef6"
         }
       ]
     },
@@ -55,8 +55,8 @@
         {
           "version": "1.0.3",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gorilla-tag-1.0.3.zip",
-          "size": 25445120,
-          "sha256": "88b07c48ea061ed572e7001563da1e2c989125daecc6911256cd9a559519e07c",
+          "size": 25447778,
+          "sha256": "87b1ee0bb5da82fb9f4c69223d550154c498a45d5400374819821038addfbc28",
           "entry": "run.sh",
           "notes": [
             "Seralyth Menu Port",
@@ -75,8 +75,8 @@
         {
           "version": "1.0.5",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-company-1.0.5.zip",
-          "size": 68386634,
-          "sha256": "6960fd6c75db374b25d69ac77a678cbd6484720a057e0bfc086f4a898f308689",
+          "size": 68389459,
+          "sha256": "d66cfa8ec3ad23d5910013b80250bc38426d3c5642d66449b46e753182e1d2bb",
           "entry": "BuniModRootMenu/run.sh",
           "notes": [
             "BuniMod root pack",
@@ -100,8 +100,8 @@
             "AC bypass, root+Frida hide, anti-kick",
             "Class scanner dumps to /sdcard/Download/ar_classes.txt"
           ],
-          "sha256": "63e5f31dcaa96a80d4184f36d041bb5d427c281266ac5951eb96c740acd9e108",
-          "size": 36664
+          "sha256": "0ab08055b6e52b19414b8d7fe8849230d336202f9e6f4fbb2fc4e5b6eb1949d9",
+          "size": 39107
         }
       ]
     },
@@ -123,8 +123,8 @@
             "Class scanner dumps to /sdcard/Download/sb_classes.txt",
             "Toggle mods via /sdcard/Download/sb_toggle.txt"
           ],
-          "sha256": "9e05c577038e1ba13ae63cd34e081e97904fdbc6562cf10c6a483ae050bc448c",
-          "size": 36666
+          "sha256": "01aed4675d0d3062adefea4398e40e09a610b66d3dc86c3b8d0c512a5720f037",
+          "size": 39106
         }
       ]
     },
@@ -137,7 +137,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 36381,
+          "size": 38830,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -147,7 +147,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "35cda443d9355a4f22b615bf0de8151d6e0d061a767d086481bcddc5fcd54965"
+          "sha256": "4fa983145a0511bb34df25e8ee16e379fc6106ef775a041a73805432258993e9"
         }
       ]
     },
@@ -160,7 +160,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 36400,
+          "size": 38850,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -170,7 +170,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "338511e187b46d75e5719d8097e96e62be53af660a72b0fc3e3d80a7ad28909e"
+          "sha256": "a5581fe2c37a3622f57d2934797d9e8ec7310cd07281c938a69648804c42dff2"
         }
       ]
     },
@@ -183,7 +183,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-          "size": 36389,
+          "size": 38833,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -193,7 +193,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "d28920d755d32f2c39de7d14f3d73285c5fb3ef3d1bd2bfba089b709696d5c5b"
+          "sha256": "2418ca82a6f01ef2e119ff5a92a0d66c391d31a9fb83b980d0d8bb6d27978571"
         }
       ]
     },
@@ -206,7 +206,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-          "size": 36468,
+          "size": 38915,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -216,7 +216,7 @@
             "No anti-cheat detected",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "f035aa50496dbd7b6268d58467ee17caaa201bc7272344600b913ba1ea83a882"
+          "sha256": "877e174d021fa13e8d8e6bd366e798b0953124115dcb64beb168015ef9d6fccb"
         }
       ]
     },
@@ -229,7 +229,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
-          "size": 36326,
+          "size": 38832,
           "entry": "run.sh",
           "notes": [
             "Root + Frida + TracerPid bypass",
@@ -239,7 +239,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "67ab76e1376089e0cfa254c83678c3e899210ee60160b7f499822c3f6fd7c5ef"
+          "sha256": "a0f76298f146393a6ae6e46431c1163d350caa176ef7ff3a9c269c6a6e4f6878"
         }
       ]
     },
@@ -253,8 +253,8 @@
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-nm-1.0.0.zip",
           "entry": "run.sh",
-          "sha256": "1d0e994f6d419172de1c93f91a8b4736556753a1963e5cbfa50a2a565ac85d8e",
-          "size": 34771,
+          "sha256": "69902fb9eb21e173711f235049e8e36821c89c7aecae18d5b6d62f3cfa0ca892",
+          "size": 37214,
           "notes": [
             "Frida-based mod (won't crash on game updates)",
             "AC bypass: lck + VoicePatrol blocked",
