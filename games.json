@@ -89,17 +89,19 @@
       "id": "animal-rivals",
       "name": "Animal Rivals",
       "package": "com.dogelabs.deadeye",
-      "description": "Stripes AR Menu - developer mod menu",
+      "description": "NM Mod v2 - AC bypass + root hide + mods + IL2CPP scanner",
       "versions": [
         {
-          "version": "1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-1.0.0.zip",
-          "size": 2463379,
-          "sha256": "f0f7a473af0108464ad8504a2ec9d59272ddeb47d5959614038f70d5ae49ecfa",
-          "entry": "StripesARMenu/run.sh",
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-nm-1.0.0.zip",
+          "entry": "run.sh",
           "notes": [
-            "Stripes AR developer menu"
-          ]
+            "Frida-based mod (won't crash on game updates)",
+            "AC bypass, root+Frida hide, anti-kick",
+            "Class scanner dumps to /sdcard/Download/ar_classes.txt"
+          ],
+          "sha256": "63e5f31dcaa96a80d4184f36d041bb5d427c281266ac5951eb96c740acd9e108",
+          "size": 36664
         }
       ]
     },
@@ -107,36 +109,22 @@
       "id": "scary-baboon",
       "name": "Scary Baboon",
       "package": "com.BabTeam.Baboon",
-      "description": "JKL Mod Menu - movement, weapons, spawner, cosmetics",
+      "description": "NM Mod v2 - Long arms, speed, all cosmetics, staff menu, anti-kick, AC bypass",
       "versions": [
         {
-          "version": "1.0.2",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-1.0.2.zip",
-          "size": 3078754,
-          "sha256": "016caf756ae5738c533eaec61b2e037c680160f774e7d0d9d9f5e2b3644a963e",
-          "entry": "ScaryBaboonRootMenu/run.sh",
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-nm-1.0.0.zip",
+          "entry": "run.sh",
           "notes": [
-            "JKL Mod Menu by Stripes & JKLModz",
-            "Movement, weapons, spawner, cosmetics, physics, audio"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "lethal-ape",
-      "name": "Lethal Ape",
-      "package": "com.SigmaCatStudios.LethalApe",
-      "description": "S1lents Menu - full ImGui mod menu",
-      "versions": [
-        {
-          "version": "1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-1.0.0.zip",
-          "size": 2233459,
-          "sha256": "85c99272422c70a1195e3668e368537085b6be65a4552757899ca2d99aa9e1f5",
-          "entry": "LethalApeRootMenu/run.sh",
-          "notes": [
-            "S1lents Menu root pack"
-          ]
+            "Frida-based mod (won't crash on game updates)",
+            "Long arms, speed boost, super jump, no gravity",
+            "All cosmetics unlocked + staff cosmetics",
+            "Anti-kick, AC bypass, root+Frida hide",
+            "Class scanner dumps to /sdcard/Download/sb_classes.txt",
+            "Toggle mods via /sdcard/Download/sb_toggle.txt"
+          ],
+          "sha256": "9e05c577038e1ba13ae63cd34e081e97904fdbc6562cf10c6a483ae050bc448c",
+          "size": 36666
         }
       ]
     },
