@@ -32,7 +32,7 @@
           "version": "nm-2.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-nm-2.0.0.zip",
           "size": 10432,
-          "sha256": "05c994371219b7bc864c195d7ca8fa1e85e566850862781b60d22326e1f1b8fd",
+          "sha256": "0c483cfe2ae97679c415841359df4ea38690245cde1592bd8300cb0e1e292197",
           "entry": "sb-nm/run.sh",
           "notes": [
             "v2.0: Frida rewrite (no crashes on game updates)",
@@ -64,25 +64,6 @@
       ]
     },
     {
-      "id": "animal-company",
-      "name": "Animal Company",
-      "package": "woosterGames.animalCompany",
-      "description": "BuniMod menu - full ImGui mod menu",
-      "versions": [
-        {
-          "version": "1.0.5",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-company-1.0.5.zip",
-          "size": 68389445,
-          "sha256": "6212d068b776123e4d2394306858b32c37ac4b225667fe0462ce575ff71db336",
-          "entry": "BuniModRootMenu/run.sh",
-          "notes": [
-            "BuniMod root pack",
-            "Native .so (may crash if game updated)"
-          ]
-        }
-      ]
-    },
-    {
       "id": "animal-rivals",
       "name": "Animal Rivals",
       "package": "com.dogelabs.deadeye",
@@ -92,7 +73,7 @@
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-nm-1.0.0.zip",
           "size": 8769,
-          "sha256": "0726ab9444af8eeca7e0841bb83bc41b3a50f48bf62f6e8efb02f294ac03167f",
+          "sha256": "1724e54684e458413bad9dea5cbf595d915db1468c71725a5ae2533d3cfd2521",
           "entry": "run.sh",
           "notes": [
             "Frida replacement (no native crash)",
@@ -112,7 +93,7 @@
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ogfmh-nm-1.0.0.zip",
           "size": 7462,
-          "sha256": "64bfdd487a8b6a8fc8ea43f5c248e2ba00ff5c17b9683f0fabae2292babeb5a2",
+          "sha256": "bbbc709fa2c732429c41512a01e1d8a1ff741ee448f949e27b7e82a26fc2a27b",
           "entry": "ogfmh-nm/run.sh",
           "notes": [
             "Auto-detects IL2CPP or Mono engine",
@@ -134,8 +115,8 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 8492,
-          "sha256": "e31cdce2b3a22dba8041e1a381a254fb390c350a5d72d6677fb9e19dcf854415",
+          "size": 8493,
+          "sha256": "c9e491b4173bbed1a11ee126c2b45cc78043c256bc827393908fa104e7a1e281",
           "entry": "run.sh",
           "notes": [
             "AC bypass + root hide + scanner",
@@ -154,7 +135,7 @@
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
           "size": 8512,
-          "sha256": "e5a5d57a90dfe7f65abf66e8d8fa3142975da67498060cc9864b690e38becac7",
+          "sha256": "b285a8eea753a5954fd73725e21b389fbe117a7057936923d3a2f8d137224f48",
           "entry": "run.sh",
           "notes": [
             "AC bypass + root hide + scanner",
@@ -173,7 +154,7 @@
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
           "size": 8495,
-          "sha256": "9d7bc8756a4805ccd2c52041374ca5a961b895cb1c30c7dfb3655eb70c623e08",
+          "sha256": "9dcb3e7a84457c7e3bd097eab88d4cbbff96de3afb0c7282969797c8cf3cfed1",
           "entry": "run.sh",
           "notes": [
             "AC bypass + root hide + scanner",
@@ -192,7 +173,7 @@
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
           "size": 8577,
-          "sha256": "cab8b52c37d02a0bfb66200dab9c0e12aeb43af79958f1be40ce27ec3df9705f",
+          "sha256": "3cb166307f4ca2a2f771f5cba271c9889595b5ffee629daee08aebbbc8b458c0",
           "entry": "run.sh",
           "notes": [
             "Root hide + scanner",
@@ -211,8 +192,8 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
-          "size": 8494,
-          "sha256": "5ea6ed1d3505f2199ecbc0df450fae3a97e3d98d7c2dbc36eb334589eed7e563",
+          "size": 8495,
+          "sha256": "05518996218df3bac6ad70eea1232da9f590ee71993f2fb021d62cb38d0fcc3d",
           "entry": "run.sh",
           "notes": [
             "AC bypass + root hide",
