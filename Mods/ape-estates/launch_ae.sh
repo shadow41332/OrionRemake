@@ -1,5 +1,5 @@
 #!/bin/bash
-# Ape Estates Mod v2.2 Launcher
+# Ape Estates Mod v2.5 Launcher
 # Runs on Chromebook, injects Frida into the game on Quest
 #
 # Usage: ./launch_ae.sh
@@ -20,7 +20,7 @@ MOD_SCRIPT="$QUEST_DIR/ae_mod.js"
 ROOT_HIDE="$QUEST_DIR/root_hide.js"
 
 echo "========================================"
-echo "  Ape Estates Mod v2.2 Launcher"
+echo "  Ape Estates Mod v2.5 Launcher"
 echo "  Null Meridian Interactive"
 echo "========================================"
 

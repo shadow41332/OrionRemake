@@ -1,5 +1,5 @@
 /*
- * Ape Estates Mod v2.4
+ * Ape Estates Mod v2.5
  * Package: UR.ApeEstates v0.1.48
  * Null Meridian Interactive
  *
@@ -196,7 +196,7 @@ function forceFalse(methodPtr, label) {
     }
 }
 
-// Kill every method on a class
+// Safe kill: only kill ACTION methods, skip getters/lifecycle to avoid null crashes
 function killClass(klass, label) {
     if (!klass || klass.isNull()) return 0;
     var killed = 0;
@@ -208,10 +208,31 @@ function killClass(klass, label) {
         if (seen[key]) return;
         seen[key] = true;
         var lname = md.name.toLowerCase();
-        // Skip .ctor, .cctor, ToString, GetHashCode, Equals (keep basic object methods)
+        // Skip basic object methods
         if (lname === ".ctor" || lname === ".cctor" || lname === "tostring" ||
             lname === "gethashcode" || lname === "equals" || lname === "gettype" ||
             lname === "finalize") return;
+        // Skip Unity lifecycle (engine calls these, null return = crash)
+        if (lname === "awake" || lname === "start" || lname === "onenable" ||
+            lname === "ondisable" || lname === "ondestroy" || lname === "update" ||
+            lname === "lateupdate" || lname === "fixedupdate" || lname === "onvalidate" ||
+            lname === "reset" || lname === "onapplicationpause" || lname === "onapplicationfocus" ||
+            lname === "onapplicationquit") return;
+        // Skip ALL getters (they return objects/values, null = NPE crash)
+        if (lname.indexOf("get_") === 0) {
+            // Exception: force boolean-looking detection getters to false
+            if (lname === "get_kicking" || lname === "get_kickreason" ||
+                lname === "get_scaredue" || lname === "get_detected" ||
+                lname === "get_flagged" || lname === "get_banned" ||
+                lname === "get_cheating" || lname === "get_suspicious" ||
+                lname === "get_attestation" || lname === "get_canverify") {
+                if (forceFalse(md.ptr, label + ":" + md.name)) killed++;
+            }
+            return;
+        }
+        // Skip ALL setters (they store values, not harmful on their own)
+        if (lname.indexOf("set_") === 0) return;
+        // Kill the remaining action methods
         if (nopReplace(md.ptr, label + ":" + md.name)) killed++;
     });
     return killed;
@@ -304,7 +325,8 @@ function killSecondary(image) {
         // Skip non-ApeEstates classes
         if (ns.indexOf("ApeEstates") === -1) continue;
         // Kill anything named suspiciously
-        if (lname.indexOf("cheat") !== -1 || lname.indexOf("ban") !== -1 ||
+        // Match exact anti-cheat class names, not substrings like "banana" or "bank"
+        if (lname.indexOf("cheat") !== -1 || lname === "banexit" ||
             lname.indexOf("kick") !== -1 || lname.indexOf("attest") !== -1 ||
             lname.indexOf("integrity") !== -1 || lname.indexOf("tamper") !== -1 ||
             lname.indexOf("rootdetect") !== -1 || lname.indexOf("fridadetect") !== -1) {
@@ -616,12 +638,12 @@ function godMode(image) {
         methods.forEach(function(md) {
             if (md.ptr.isNull()) return;
             var lname = md.name.toLowerCase();
-            // Block elimination/death/out methods in comp
+            // Block elimination/death methods in comp (careful: "out" matches too much)
             if (lname.indexOf("eliminat") !== -1 || lname.indexOf("die") !== -1 ||
-                lname.indexOf("dead") !== -1 || lname.indexOf("out") !== -1 ||
-                lname.indexOf("lose") !== -1 || lname.indexOf("defeat") !== -1 ||
-                lname.indexOf("caught") !== -1 || lname.indexOf("tagged") !== -1 ||
-                lname.indexOf("damage") !== -1 || lname.indexOf("hit") !== -1) {
+                lname.indexOf("dead") !== -1 || lname === "knockout" ||
+                lname.indexOf("defeat") !== -1 ||
+                lname === "wascaught" || lname === "tagged" ||
+                lname.indexOf("damage") !== -1) {
                 if (nopReplace(md.ptr, "COMP:" + pair[1] + ":" + md.name)) {
                     classHooked++;
                 }
@@ -662,14 +684,13 @@ function speedBoost(image) {
     if (moveBoosts && !moveBoosts.isNull()) {
         var methods = getMethods(moveBoosts);
         var fields = getFields(moveBoosts);
+        var speedLogCount = 0;
         console.log("[*] MoveBoosts methods:");
         methods.forEach(function(md) {
             console.log("    " + md.name + "(" + md.params + ")");
             var lname = md.name.toLowerCase();
-            // Boost any speed/value getters
-            if ((md.name.indexOf("get_") === 0 || lname.indexOf("speed") !== -1 ||
-                 lname.indexOf("boost") !== -1 || lname.indexOf("value") !== -1 ||
-                 lname.indexOf("multi") !== -1 || lname.indexOf("factor") !== -1) &&
+            // Only boost the Speed method specifically (not every getter)
+            if ((lname === "speed" || lname === "lift" || lname === "gravity") &&
                 !md.ptr.isNull()) {
                 try {
                     Interceptor.attach(md.ptr, {
@@ -677,7 +698,10 @@ function speedBoost(image) {
                             var orig = retval.toInt32();
                             if (orig > 0 && orig < 200) {
                                 retval.replace(ptr(orig * 3));
-                                console.log("[*] Speed boosted: " + orig + " -> " + (orig * 3));
+                                speedLogCount++;
+                                if (speedLogCount <= 3) {
+                                    console.log("[*] Speed boosted: " + orig + " -> " + (orig * 3));
+                                }
                             }
                         }
                     });
@@ -1198,14 +1222,13 @@ function tripleSecuritySweep(image) {
     console.log("  PHASE 13: TRIPLE SECURITY SWEEP");
     console.log("========================================");
 
-    var dangerWords = [
-        "cheat", "hack", "tamper", "inject", "frida", "xposed",
-        "magisk", "root", "jailbreak", "detect", "scan", "probe",
-        "attest", "integrity", "verify", "ban", "kick", "block",
-        "report", "flag", "submit", "telemetry", "analytics",
-        "patcher", "modded", "modified", "pirate", "crack",
-        "suspicious", "violation", "offense", "penalty",
-        "scare", "alert", "warn", "punish",
+    // Only match methods that are CLEARLY anti-cheat, not legitimate game methods
+    // Previous version matched "ban" (hit Banana, Band, Banner), "block" (hit Basketballs),
+    // "scan" (hit StaysLit), "root" (hit DiveWorld, CorridorWing), "crack" (hit Gore/StatusLook)
+    var dangerExact = [
+        "cheatscan", "cheatcheck", "startupscan", "scanjson",
+        "kickroutine", "previewscare", "attestagain", "expectscare",
+        "scanmaps", "scanmounts", "scancovers",
     ];
 
     var classCount = il2cpp.image_get_class_count(image);
@@ -1222,18 +1245,41 @@ function tripleSecuritySweep(image) {
         if (!className) continue;
 
         var methods = getMethods(klass);
+        var isAntiCheatNs = (ns.indexOf("AntiCheat") !== -1);
+
         methods.forEach(function(md) {
             if (md.ptr.isNull()) return;
             var lname = md.name.toLowerCase();
             var label = "SWEEP3:" + className + ":" + md.name;
             if (alreadyHooked[label]) return;
 
-            // Check if method name contains any danger word
-            var isDangerous = dangerWords.some(function(w) {
-                return lname.indexOf(w) !== -1;
-            });
+            // Skip getters (they return values, null = crash)
+            if (lname.indexOf("get_") === 0 || lname.indexOf("set_") === 0) return;
+            // Skip Unity lifecycle
+            if (lname === "awake" || lname === "start" || lname === "update" ||
+                lname === "lateupdate" || lname === "fixedupdate" || lname === "onenable" ||
+                lname === "ondisable" || lname === "ondestroy" || lname === ".ctor" ||
+                lname === ".cctor") return;
 
-            if (isDangerous) {
+            var shouldSweep = false;
+
+            // In AntiCheat namespace: kill any remaining action methods
+            if (isAntiCheatNs) {
+                shouldSweep = true;
+            }
+            // Outside AntiCheat: only kill exact known anti-cheat method names
+            else if (dangerExact.indexOf(lname) !== -1) {
+                shouldSweep = true;
+            }
+            // Also kill methods specifically about cheating/hacking in any class
+            else if (lname.indexOf("cheat") !== -1 || lname.indexOf("hack") !== -1 ||
+                     lname.indexOf("tamper") !== -1 || lname.indexOf("frida") !== -1 ||
+                     lname.indexOf("xposed") !== -1 || lname.indexOf("magisk") !== -1 ||
+                     lname.indexOf("jailbreak") !== -1 || lname.indexOf("patcher") !== -1) {
+                shouldSweep = true;
+            }
+
+            if (shouldSweep) {
                 if (nopReplace(md.ptr, label)) {
                     swept++;
                     console.log("  [+] SWEPT: " + ns + "." + className + "." + md.name);
@@ -1282,7 +1328,7 @@ var initRetries = 0;
 
 function phase0_survival() {
     console.log("========================================");
-    console.log("  Ape Estates Mod v2.4");
+    console.log("  Ape Estates Mod v2.5");
     console.log("  Null Meridian Interactive");
     console.log("========================================");
     console.log("");
@@ -1473,29 +1519,21 @@ function initMod() {
             var objectClass = findClass(unityImage, "UnityEngine", "Object");
             var audioSourceClass = findClass(unityImage, "UnityEngine", "AudioSource");
 
-            // Kill all AudioSources to stop scare music immediately
+            // Kill scare audio by blocking AudioSource.Play variants
             if (audioSourceClass && !audioSourceClass.isNull()) {
-                var methods = getMethods(audioSourceClass);
-                methods.forEach(function(m) {
-                    if (m.name === "Stop" && m.paramCount === 0) {
-                        console.log("[+] Found AudioSource.Stop, will mute all");
-                    }
-                    if (m.name === "set_mute") {
+                var asMethods = getMethods(audioSourceClass);
+                asMethods.forEach(function(m) {
+                    if (m.name === "set_mute" && !m.ptr.isNull()) {
                         try {
-                            Interceptor.attach(getMethodPointer(m.method), {
+                            Interceptor.attach(m.ptr, {
                                 onEnter: function(args) {
                                     args[1] = ptr(1); // force mute = true
                                 }
                             });
                         } catch(e) {}
                     }
-                    if (m.name === "Play" || m.name === "PlayOneShot" || m.name === "PlayDelayed") {
-                        try {
-                            nopReplace(getMethodPointer(m.method));
-                            console.log("[+] Killed AudioSource." + m.name);
-                        } catch(e) {}
-                    }
                 });
+                console.log("[+] AudioSource.set_mute forced on");
             }
 
             // Find and destroy scare-related GameObjects
@@ -1530,7 +1568,7 @@ function initMod() {
 
     var totalSecurity = stats.anticheat + stats.security;
     console.log("\n========================================");
-    console.log("  MOD v2.4 ACTIVE");
+    console.log("  MOD v2.5 ACTIVE");
     console.log("  Anti-cheat: " + stats.anticheat + " killed (phase 1)");
     console.log("  Security:   " + stats.security + " killed (phases 2+13)");
     console.log("  TOTAL DEAD: " + totalSecurity + " security methods");
