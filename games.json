@@ -10,7 +10,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/orion-drift-nm-1.0.0.zip",
-          "size": 24086449,
+          "size": 24086435,
           "entry": "run.sh",
           "files": [
             {
@@ -42,21 +42,21 @@
             }
           ],
           "restore": true,
-          "sha256": "20c2a50cdb6f9343fbbef23874b6d5032b23b276c5e0267d0c41f99d963ceef6"
+          "sha256": "a62aa28e4c111d08b9909c3ea77b8b877a6971be15bb6216b807772134c2c8cb"
         }
       ]
     },
     {
       "id": "gorilla-tag",
       "name": "Gorilla Tag",
-      "package": "com.anotheraxiom.gorillatag",
+      "package": "com.AnotherAxiom.GorillaTag",
       "description": "Seralyth Menu - full mod menu with Frida IL2CPP",
       "versions": [
         {
           "version": "1.0.3",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gorilla-tag-1.0.3.zip",
-          "size": 25447778,
-          "sha256": "87b1ee0bb5da82fb9f4c69223d550154c498a45d5400374819821038addfbc28",
+          "size": 25447764,
+          "sha256": "a2b0eada6a0d8521604fa736f2b9d7bef5f9ce81dc7972a9c96eb57c8b5e0bd3",
           "entry": "run.sh",
           "notes": [
             "Seralyth Menu Port",
@@ -75,8 +75,8 @@
         {
           "version": "1.0.5",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-company-1.0.5.zip",
-          "size": 68389459,
-          "sha256": "d66cfa8ec3ad23d5910013b80250bc38426d3c5642d66449b46e753182e1d2bb",
+          "size": 68389445,
+          "sha256": "6212d068b776123e4d2394306858b32c37ac4b225667fe0462ce575ff71db336",
           "entry": "BuniModRootMenu/run.sh",
           "notes": [
             "BuniMod root pack",
@@ -100,8 +100,8 @@
             "AC bypass, root+Frida hide, anti-kick",
             "Class scanner dumps to /sdcard/Download/ar_classes.txt"
           ],
-          "sha256": "0ab08055b6e52b19414b8d7fe8849230d336202f9e6f4fbb2fc4e5b6eb1949d9",
-          "size": 39107
+          "sha256": "0726ab9444af8eeca7e0841bb83bc41b3a50f48bf62f6e8efb02f294ac03167f",
+          "size": 8769
         }
       ]
     },
@@ -123,8 +123,8 @@
             "Class scanner dumps to /sdcard/Download/sb_classes.txt",
             "Toggle mods via /sdcard/Download/sb_toggle.txt"
           ],
-          "sha256": "01aed4675d0d3062adefea4398e40e09a610b66d3dc86c3b8d0c512a5720f037",
-          "size": 39106
+          "sha256": "c965405bd67edf1f4e62b7259a99f5f2d062d75ba877cc819f138c1d082ab612",
+          "size": 8768
         }
       ]
     },
@@ -137,7 +137,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 38830,
+          "size": 8492,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -147,7 +147,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "4fa983145a0511bb34df25e8ee16e379fc6106ef775a041a73805432258993e9"
+          "sha256": "e31cdce2b3a22dba8041e1a381a254fb390c350a5d72d6677fb9e19dcf854415"
         }
       ]
     },
@@ -160,7 +160,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 38850,
+          "size": 8512,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -170,7 +170,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "a5581fe2c37a3622f57d2934797d9e8ec7310cd07281c938a69648804c42dff2"
+          "sha256": "e5a5d57a90dfe7f65abf66e8d8fa3142975da67498060cc9864b690e38becac7"
         }
       ]
     },
@@ -183,7 +183,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-          "size": 38833,
+          "size": 8495,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -193,7 +193,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "2418ca82a6f01ef2e119ff5a92a0d66c391d31a9fb83b980d0d8bb6d27978571"
+          "sha256": "9d7bc8756a4805ccd2c52041374ca5a961b895cb1c30c7dfb3655eb70c623e08"
         }
       ]
     },
@@ -206,7 +206,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-          "size": 38915,
+          "size": 8577,
           "entry": "run.sh",
           "notes": [
             "v2: Root + Frida + TracerPid bypass",
@@ -216,7 +216,7 @@
             "No anti-cheat detected",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "877e174d021fa13e8d8e6bd366e798b0953124115dcb64beb168015ef9d6fccb"
+          "sha256": "cab8b52c37d02a0bfb66200dab9c0e12aeb43af79958f1be40ce27ec3df9705f"
         }
       ]
     },
@@ -229,7 +229,7 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
-          "size": 38832,
+          "size": 8494,
           "entry": "run.sh",
           "notes": [
             "Root + Frida + TracerPid bypass",
@@ -239,7 +239,7 @@
             "IL2CPP class scanner with categorized dump",
             "Requires GT pack for shared Frida injector"
           ],
-          "sha256": "a0f76298f146393a6ae6e46431c1163d350caa176ef7ff3a9c269c6a6e4f6878"
+          "sha256": "5ea6ed1d3505f2199ecbc0df450fae3a97e3d98d7c2dbc36eb334589eed7e563"
         }
       ]
     },
@@ -253,8 +253,8 @@
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-nm-1.0.0.zip",
           "entry": "run.sh",
-          "sha256": "69902fb9eb21e173711f235049e8e36821c89c7aecae18d5b6d62f3cfa0ca892",
-          "size": 37214,
+          "sha256": "b547ae291c6f493eea34a224cc833ec42b3ea26d0ba05d0793cdf8246f905d4c",
+          "size": 6876,
           "notes": [
             "Frida-based mod (won't crash on game updates)",
             "AC bypass: lck + VoicePatrol blocked",
