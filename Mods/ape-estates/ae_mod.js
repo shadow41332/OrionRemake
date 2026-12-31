@@ -1,5 +1,5 @@
 /*
- * Ape Estates Mod v2.3
+ * Ape Estates Mod v2.4
  * Package: UR.ApeEstates v0.1.48
  * Null Meridian Interactive
  *
@@ -141,17 +141,17 @@ function getFields(klass) {
     return fields;
 }
 
-function nopReplace(ptr, label) {
-    if (!ptr || ptr.isNull()) return false;
+function nopReplace(methodPtr, label) {
+    if (!methodPtr || methodPtr.isNull()) return false;
     try {
-        Interceptor.replace(ptr, new NativeCallback(function() {
+        Interceptor.replace(methodPtr, new NativeCallback(function() {
             return NULL;
         }, "pointer", ["pointer", "pointer"]));
         hooked.push(label);
         return true;
     } catch (e) {
         try {
-            Interceptor.attach(ptr, {
+            Interceptor.attach(methodPtr, {
                 onLeave: function(retval) { retval.replace(NULL); }
             });
             hooked.push(label);
@@ -162,17 +162,17 @@ function nopReplace(ptr, label) {
     }
 }
 
-function forceTrue(ptr, label) {
-    if (!ptr || ptr.isNull()) return false;
+function forceTrue(methodPtr, label) {
+    if (!methodPtr || methodPtr.isNull()) return false;
     try {
-        Interceptor.replace(ptr, new NativeCallback(function() {
+        Interceptor.replace(methodPtr, new NativeCallback(function() {
             return ptr(1);
         }, "pointer", ["pointer", "pointer"]));
         hooked.push(label);
         return true;
     } catch (e) {
         try {
-            Interceptor.attach(ptr, {
+            Interceptor.attach(methodPtr, {
                 onLeave: function(retval) { retval.replace(ptr(1)); }
             });
             hooked.push(label);
@@ -183,10 +183,10 @@ function forceTrue(ptr, label) {
     }
 }
 
-function forceFalse(ptr, label) {
-    if (!ptr || ptr.isNull()) return false;
+function forceFalse(methodPtr, label) {
+    if (!methodPtr || methodPtr.isNull()) return false;
     try {
-        Interceptor.replace(ptr, new NativeCallback(function() {
+        Interceptor.replace(methodPtr, new NativeCallback(function() {
             return NULL;
         }, "pointer", ["pointer", "pointer"]));
         hooked.push(label);
@@ -1282,7 +1282,7 @@ var initRetries = 0;
 
 function phase0_survival() {
     console.log("========================================");
-    console.log("  Ape Estates Mod v2.3");
+    console.log("  Ape Estates Mod v2.4");
     console.log("  Null Meridian Interactive");
     console.log("========================================");
     console.log("");
@@ -1530,7 +1530,7 @@ function initMod() {
 
     var totalSecurity = stats.anticheat + stats.security;
     console.log("\n========================================");
-    console.log("  MOD v2.3 ACTIVE");
+    console.log("  MOD v2.4 ACTIVE");
     console.log("  Anti-cheat: " + stats.anticheat + " killed (phase 1)");
     console.log("  Security:   " + stats.security + " killed (phases 2+13)");
     console.log("  TOTAL DEAD: " + totalSecurity + " security methods");
