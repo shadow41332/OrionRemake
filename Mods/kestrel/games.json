@@ -28,13 +28,31 @@
       "id": "gilla",
       "name": "Gilla",
       "package": "com.playgilla.gilla",
-      "versions": []
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
+          "files": [
+            {"name": "run.sh"}
+          ],
+          "restore": false
+        }
+      ]
     },
     {
       "id": "monkrot",
       "name": "MonkRot",
       "package": "com.shiftworksvr.monkrot",
-      "versions": []
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
+          "files": [
+            {"name": "run.sh"}
+          ],
+          "restore": false
+        }
+      ]
     },
     {
       "id": "scary-baboon",
