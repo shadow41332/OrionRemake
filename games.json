@@ -10,20 +10,39 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/orion-drift-nm-1.0.0.zip",
-          "size": 24082900,
+          "size": 24083627,
           "entry": "run.sh",
           "files": [
-            {"name": "run.sh"},
-            {"name": "frida_inject"},
-            {"name": "od_combined.js"},
-            {"name": "paks/A2-Android_ASTC_EveryEnding_P.pak"},
-            {"name": "paks/A2-Android_ASTC_EveryEnding_P.ucas"},
-            {"name": "paks/A2-Android_ASTC_EveryEnding_P.utoc"},
-            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.pak"},
-            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.ucas"},
-            {"name": "paks/A2-Android_ASTC_InsCosmetics_P.utoc"}
+            {
+              "name": "run.sh"
+            },
+            {
+              "name": "frida_inject"
+            },
+            {
+              "name": "od_combined.js"
+            },
+            {
+              "name": "paks/A2-Android_ASTC_EveryEnding_P.pak"
+            },
+            {
+              "name": "paks/A2-Android_ASTC_EveryEnding_P.ucas"
+            },
+            {
+              "name": "paks/A2-Android_ASTC_EveryEnding_P.utoc"
+            },
+            {
+              "name": "paks/A2-Android_ASTC_InsCosmetics_P.pak"
+            },
+            {
+              "name": "paks/A2-Android_ASTC_InsCosmetics_P.ucas"
+            },
+            {
+              "name": "paks/A2-Android_ASTC_InsCosmetics_P.utoc"
+            }
           ],
-          "restore": true
+          "restore": true,
+          "sha256": "f6e2c6dc3305a050c176cf2b1e115922e2445a0214a217d42b936374c7ffe337"
         }
       ]
     },
@@ -36,10 +55,14 @@
         {
           "version": "1.0.3",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gorilla-tag-1.0.3.zip",
-          "size": 25291874,
-          "sha256": "db0766c15d331e7c52aae2b81a05e5c3110a0aaf949dfd390d01b9d973b438e3",
+          "size": 25444894,
+          "sha256": "75b2ae5de1d2e4bbc91f01b10e0cb8cd2f5706e89d2aae4cc982b07886057070",
           "entry": "run.sh",
-          "notes": ["Seralyth Menu Port", "Fixed Menu Not Opening", "Fixed Tag Mods"]
+          "notes": [
+            "Seralyth Menu Port",
+            "Fixed Menu Not Opening",
+            "Fixed Tag Mods"
+          ]
         }
       ]
     },
@@ -52,10 +75,13 @@
         {
           "version": "1.0.5",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-company-1.0.5.zip",
-          "size": 68707316,
-          "sha256": "794af1bb01ad78f51cbac2d03053d58e2bca455ec6b53b2cc2cd879c4d0720d9",
+          "size": 68386408,
+          "sha256": "0e17d6de4c882ee4104a02830db50bd3047ebcc5e251aac5fd2638c56679fbac",
           "entry": "BuniModRootMenu/run.sh",
-          "notes": ["BuniMod root pack", "v1.0.5: new BuniMod menu update"]
+          "notes": [
+            "BuniMod root pack",
+            "v1.0.5: new BuniMod menu update"
+          ]
         }
       ]
     },
@@ -68,10 +94,12 @@
         {
           "version": "1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-1.0.0.zip",
-          "size": 2353278,
-          "sha256": "96acc612717bd234559ad2b1d18e9e343458661423c46c969a7f392173f48470",
+          "size": 2463153,
+          "sha256": "6870427b9520623c6c00f48d17987f415719f72b32f885c6cb7a7dfa97c62a19",
           "entry": "StripesARMenu/run.sh",
-          "notes": ["Stripes AR developer menu"]
+          "notes": [
+            "Stripes AR developer menu"
+          ]
         }
       ]
     },
@@ -84,10 +112,13 @@
         {
           "version": "1.0.2",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-1.0.2.zip",
-          "size": 3054927,
-          "sha256": "4344fba1c777e68104d01e61e2821d7777cc1ec1733aa58b6cd6cc8947289d55",
+          "size": 3078528,
+          "sha256": "4baeb555669e82c81ec45bf4e6d5581a452ba0361e962bd160e1d64270591e89",
           "entry": "ScaryBaboonRootMenu/run.sh",
-          "notes": ["JKL Mod Menu by Stripes & JKLModz", "Movement, weapons, spawner, cosmetics, physics, audio"]
+          "notes": [
+            "JKL Mod Menu by Stripes & JKLModz",
+            "Movement, weapons, spawner, cosmetics, physics, audio"
+          ]
         }
       ]
     },
@@ -100,10 +131,12 @@
         {
           "version": "1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-1.0.0.zip",
-          "size": 2229161,
-          "sha256": "5508fe554872962947a0a7fb09ac17e463351a05fd6a052299a753edc9c96da3",
+          "size": 2233233,
+          "sha256": "b2e1c16695b110bd80c6c1dd561393d70b5a24339d70c252683c81a91d5b62a7",
           "entry": "LethalApeRootMenu/run.sh",
-          "notes": ["S1lents Menu root pack"]
+          "notes": [
+            "S1lents Menu root pack"
+          ]
         }
       ]
     },
@@ -116,9 +149,17 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "size": 34928,
+          "size": 36155,
           "entry": "run.sh",
-          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking (GameGuard, lck, silverback, VoicePatrol)", "AC method invoke blocking", "Safe string filter (won't break game strings)", "IL2CPP class scanner with categorized dump", "Requires GT pack for shared Frida injector"]
+          "notes": [
+            "v2: Root + Frida + TracerPid bypass",
+            "AC library blocking (GameGuard, lck, silverback, VoicePatrol)",
+            "AC method invoke blocking",
+            "Safe string filter (won't break game strings)",
+            "IL2CPP class scanner with categorized dump",
+            "Requires GT pack for shared Frida injector"
+          ],
+          "sha256": "e7789413e3f99ab16439db69f0cc1cf03ea48d672d3cd07817d67799a364f068"
         }
       ]
     },
@@ -131,9 +172,17 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "size": 34942,
+          "size": 36168,
           "entry": "run.sh",
-          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking (GameGuard, lck, silverback, VoicePatrol)", "AC method invoke blocking", "Safe string filter (won't break game strings)", "IL2CPP class scanner with categorized dump", "Requires GT pack for shared Frida injector"]
+          "notes": [
+            "v2: Root + Frida + TracerPid bypass",
+            "AC library blocking (GameGuard, lck, silverback, VoicePatrol)",
+            "AC method invoke blocking",
+            "Safe string filter (won't break game strings)",
+            "IL2CPP class scanner with categorized dump",
+            "Requires GT pack for shared Frida injector"
+          ],
+          "sha256": "817536f16f7d1fede3fc06b8dee0ce0a6b24b9ae3058f672f5b003d4d7e3697b"
         }
       ]
     },
@@ -146,9 +195,17 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/argos-nm-1.0.0.zip",
-          "size": 34931,
+          "size": 36158,
           "entry": "run.sh",
-          "notes": ["v2: Root + Frida + TracerPid bypass", "AC library blocking (GameGuard, lck, silverback, VoicePatrol)", "AC method invoke blocking", "Safe string filter (won't break game strings)", "IL2CPP class scanner with categorized dump", "Requires GT pack for shared Frida injector"]
+          "notes": [
+            "v2: Root + Frida + TracerPid bypass",
+            "AC library blocking (GameGuard, lck, silverback, VoicePatrol)",
+            "AC method invoke blocking",
+            "Safe string filter (won't break game strings)",
+            "IL2CPP class scanner with categorized dump",
+            "Requires GT pack for shared Frida injector"
+          ],
+          "sha256": "c76f0564b1cd0d00344b2bc9e42dec7ac0574f7011c3468abaafea71d3f66568"
         }
       ]
     },
@@ -161,9 +218,17 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/reel-nm-1.0.0.zip",
-          "size": 35009,
+          "size": 36234,
           "entry": "run.sh",
-          "notes": ["v2: Root + Frida + TracerPid bypass", "Safe string filter", "IL2CPP class scanner with fishing-game categories", "VRFish/wondersea engine, Photon Fusion networking", "No anti-cheat detected", "Requires GT pack for shared Frida injector"]
+          "notes": [
+            "v2: Root + Frida + TracerPid bypass",
+            "Safe string filter",
+            "IL2CPP class scanner with fishing-game categories",
+            "VRFish/wondersea engine, Photon Fusion networking",
+            "No anti-cheat detected",
+            "Requires GT pack for shared Frida injector"
+          ],
+          "sha256": "4f41d992be9515fa6169425bc96a1c5b3b25bc9a4109e8ba1b75db5c1f1e4982"
         }
       ]
     },
@@ -176,9 +241,17 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/vail-vr-nm-1.0.0.zip",
-          "size": 34889,
+          "size": 36100,
           "entry": "run.sh",
-          "notes": ["Root + Frida + TracerPid bypass", "AC library blocking (GameGuard, EAC, BattlEye, lck, silverback)", "AC method invoke blocking", "Auto-detects IL2CPP or Unreal engine", "IL2CPP class scanner with categorized dump", "Requires GT pack for shared Frida injector"]
+          "notes": [
+            "Root + Frida + TracerPid bypass",
+            "AC library blocking (GameGuard, EAC, BattlEye, lck, silverback)",
+            "AC method invoke blocking",
+            "Auto-detects IL2CPP or Unreal engine",
+            "IL2CPP class scanner with categorized dump",
+            "Requires GT pack for shared Frida injector"
+          ],
+          "sha256": "0337242d9672ba18cea16b29b36da1696dab0f5691da49d00e1f430d83bd9b4c"
         }
       ]
     }
