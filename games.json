@@ -212,8 +212,8 @@
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ug-nm-1.0.0.zip",
-          "size": 12339,
-          "sha256": "0dd3018e9358048d531edf024bbadaa6bdc627d6d83aad5ff55ad966ce110dc1",
+          "size": 13359,
+          "sha256": "d7d404754783fb855fbaf1c651e4faf9e6e80c253b6d9bdcad23ef52a593d026",
           "entry": "run.sh",
           "notes": [
             "HWID spoof + ban bypass",
