@@ -1,14 +1,17 @@
 {
+  "schema": 1,
   "games": [
     {
       "id": "orion-drift",
       "name": "Orion Drift",
       "package": "com.AnotherAxiom.A2",
-      "cover": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/covers/orion-drift.png",
+      "description": "NM signing bypass + root hide + cosmetics",
       "versions": [
         {
           "version": "nm-1.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/orion-drift-nm-1.0.0.zip",
+          "size": 24082900,
+          "entry": "run.sh",
           "files": [
             {"name": "run.sh"},
             {"name": "frida_inject"},
@@ -25,32 +28,50 @@
       ]
     },
     {
-      "id": "gilla",
-      "name": "Gilla",
-      "package": "com.playgilla.gilla",
+      "id": "gorilla-tag",
+      "name": "Gorilla Tag",
+      "package": "com.anotheraxiom.gorillatag",
+      "description": "Seralyth Menu - full mod menu with Frida IL2CPP",
       "versions": [
         {
-          "version": "nm-1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
-          "files": [
-            {"name": "run.sh"}
-          ],
-          "restore": false
+          "version": "1.0.3",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gorilla-tag-1.0.3.zip",
+          "size": 25291874,
+          "sha256": "db0766c15d331e7c52aae2b81a05e5c3110a0aaf949dfd390d01b9d973b438e3",
+          "entry": "run.sh",
+          "notes": ["Seralyth Menu Port", "Fixed Menu Not Opening", "Fixed Tag Mods"]
         }
       ]
     },
     {
-      "id": "monkrot",
-      "name": "MonkRot",
-      "package": "com.shiftworksvr.monkrot",
+      "id": "animal-company",
+      "name": "Animal Company",
+      "package": "woosterGames.animalCompany",
+      "description": "BuniMod menu - full ImGui mod menu",
       "versions": [
         {
-          "version": "nm-1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
-          "files": [
-            {"name": "run.sh"}
-          ],
-          "restore": false
+          "version": "1.0.5",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-company-1.0.5.zip",
+          "size": 68707316,
+          "sha256": "794af1bb01ad78f51cbac2d03053d58e2bca455ec6b53b2cc2cd879c4d0720d9",
+          "entry": "BuniModRootMenu/run.sh",
+          "notes": ["BuniMod root pack", "v1.0.5: new BuniMod menu update"]
+        }
+      ]
+    },
+    {
+      "id": "animal-rivals",
+      "name": "Animal Rivals",
+      "package": "com.dogelabs.deadeye",
+      "description": "Stripes AR Menu - developer mod menu",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/animal-rivals-1.0.0.zip",
+          "size": 2353278,
+          "sha256": "96acc612717bd234559ad2b1d18e9e343458661423c46c969a7f392173f48470",
+          "entry": "StripesARMenu/run.sh",
+          "notes": ["Stripes AR developer menu"]
         }
       ]
     },
@@ -58,28 +79,83 @@
       "id": "scary-baboon",
       "name": "Scary Baboon",
       "package": "com.BabTeam.Baboon",
+      "description": "JKL Mod Menu - movement, weapons, spawner, cosmetics",
+      "versions": [
+        {
+          "version": "1.0.2",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-1.0.2.zip",
+          "size": 3054927,
+          "sha256": "4344fba1c777e68104d01e61e2821d7777cc1ec1733aa58b6cd6cc8947289d55",
+          "entry": "ScaryBaboonRootMenu/run.sh",
+          "notes": ["JKL Mod Menu by Stripes & JKLModz", "Movement, weapons, spawner, cosmetics, physics, audio"]
+        }
+      ]
+    },
+    {
+      "id": "lethal-ape",
+      "name": "Lethal Ape",
+      "package": "com.SigmaCatStudios.LethalApe",
+      "description": "S1lents Menu - full ImGui mod menu",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/lethal-ape-1.0.0.zip",
+          "size": 2229161,
+          "sha256": "5508fe554872962947a0a7fb09ac17e463351a05fd6a052299a753edc9c96da3",
+          "entry": "LethalApeRootMenu/run.sh",
+          "notes": ["S1lents Menu root pack"]
+        }
+      ]
+    },
+    {
+      "id": "gilla",
+      "name": "Gilla",
+      "package": "com.playgilla.gilla",
+      "description": "Launcher (Scotland2 patched via QAVS)",
       "versions": [
         {
           "version": "nm-1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/scary-baboon-nm-1.0.0.zip",
-          "files": [
-            {"name": "run.sh"},
-            {"name": "global-metadata.dat"}
-          ],
-          "restore": true
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/gilla-nm-1.0.0.zip",
+          "size": 467,
+          "entry": "run.sh",
+          "notes": ["Basic launcher - Scotland2 already applied"]
         }
       ]
+    },
+    {
+      "id": "monkrot",
+      "name": "MonkRot",
+      "package": "com.shiftworksvr.monkrot",
+      "description": "Launcher (Scotland2 patched via QAVS)",
+      "versions": [
+        {
+          "version": "nm-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/monkrot-nm-1.0.0.zip",
+          "size": 476,
+          "entry": "run.sh",
+          "notes": ["Basic launcher - Scotland2 already applied"]
+        }
+      ]
+    },
+    {
+      "id": "argos",
+      "name": "ARGOS",
+      "package": "com.villanstudios.ARGOS",
+      "description": "Launcher (Scotland2 patched via QAVS)",
+      "versions": []
     },
     {
       "id": "reel",
       "name": "Reel",
       "package": "com.mostsanestudios.reel",
+      "description": "Awaiting mod pack",
       "versions": []
     },
     {
       "id": "vail-vr",
       "name": "Vail VR",
       "package": "com.aexlab.vail",
+      "description": "Awaiting mod pack",
       "versions": []
     }
   ]
