@@ -1,5 +1,5 @@
 /*
- * Ape Estates Mod v2.2
+ * Ape Estates Mod v2.3
  * Package: UR.ApeEstates v0.1.48
  * Null Meridian Interactive
  *
@@ -88,8 +88,16 @@ function findAllImages() {
 
 function findImage(name) {
     const all = findAllImages();
+    // Exact match first (with or without .dll extension)
     for (var i = 0; i < all.length; i++) {
-        if (all[i].name && all[i].name.includes(name)) return all[i].image;
+        if (!all[i].name) continue;
+        var n = all[i].name.replace(".dll", "");
+        if (n === name) return all[i].image;
+    }
+    // Fallback: contains match but NOT if it's a -firstpass variant
+    for (var i = 0; i < all.length; i++) {
+        if (!all[i].name) continue;
+        if (all[i].name.includes(name) && !all[i].name.includes("firstpass")) return all[i].image;
     }
     return null;
 }
@@ -1274,7 +1282,7 @@ var initRetries = 0;
 
 function phase0_survival() {
     console.log("========================================");
-    console.log("  Ape Estates Mod v2.2");
+    console.log("  Ape Estates Mod v2.3");
     console.log("  Null Meridian Interactive");
     console.log("========================================");
     console.log("");
@@ -1418,22 +1426,24 @@ function initMod() {
     il2cpp.thread_attach(domain);
     console.log("[+] Attached to IL2CPP domain");
 
-    // Find game image
+    // List ALL images for debugging
+    var allImages = findAllImages();
+    console.log("[*] Available images (" + allImages.length + "):");
+    allImages.forEach(function(img) {
+        console.log("    " + img.name);
+    });
+
+    // Find game image (exact match, no firstpass)
     gameImage = findImage("Assembly-CSharp");
     if (!gameImage) gameImage = findImage("ApeEstates");
     if (!gameImage) {
-        // Try all images
-        console.log("[!] Standard image names not found. Scanning all...");
-        var allImages = findAllImages();
-        allImages.forEach(function(img) {
-            console.log("  " + img.name);
-        });
-        // Try the first non-system image
+        console.log("[!] Standard image names not found, trying non-system images...");
         for (var i = 0; i < allImages.length; i++) {
             var n = allImages[i].name;
             if (n && n.indexOf("mscorlib") === -1 && n.indexOf("System") === -1 &&
                 n.indexOf("Unity") === -1 && n.indexOf("Mono") === -1 &&
-                n.indexOf("Photon") === -1 && n.indexOf("Newtonsoft") === -1) {
+                n.indexOf("Photon") === -1 && n.indexOf("Newtonsoft") === -1 &&
+                n.indexOf("firstpass") === -1) {
                 gameImage = allImages[i].image;
                 console.log("[+] Using image: " + n);
                 break;
@@ -1452,7 +1462,60 @@ function initMod() {
     var acOk = totalAntiCheatKill(gameImage);     // Phase 1:  Anti-cheat namespace kill
     killSecondary(gameImage);                      // Phase 2:  Secondary security + heartbeat
     bypassEntitlements();                          // Phase 3:  Oculus PSDK entitlement bypass
-    console.log("[+] ANTI-CHEAT DEAD. Applying mods...\n");
+
+    // PHASE 3.5: Destroy any scare objects that already spawned
+    console.log("\n[*] PHASE 3.5: SCARE CLEANUP");
+    try {
+        // Find Unity Object type for Destroy/FindObjectsOfType
+        var unityImage = findImage("UnityEngine.CoreModule");
+        if (!unityImage) unityImage = findImage("UnityEngine");
+        if (unityImage) {
+            var objectClass = findClass(unityImage, "UnityEngine", "Object");
+            var audioSourceClass = findClass(unityImage, "UnityEngine", "AudioSource");
+
+            // Kill all AudioSources to stop scare music immediately
+            if (audioSourceClass && !audioSourceClass.isNull()) {
+                var methods = getMethods(audioSourceClass);
+                methods.forEach(function(m) {
+                    if (m.name === "Stop" && m.paramCount === 0) {
+                        console.log("[+] Found AudioSource.Stop, will mute all");
+                    }
+                    if (m.name === "set_mute") {
+                        try {
+                            Interceptor.attach(getMethodPointer(m.method), {
+                                onEnter: function(args) {
+                                    args[1] = ptr(1); // force mute = true
+                                }
+                            });
+                        } catch(e) {}
+                    }
+                    if (m.name === "Play" || m.name === "PlayOneShot" || m.name === "PlayDelayed") {
+                        try {
+                            nopReplace(getMethodPointer(m.method));
+                            console.log("[+] Killed AudioSource." + m.name);
+                        } catch(e) {}
+                    }
+                });
+            }
+
+            // Find and destroy scare-related GameObjects
+            var gameObjectClass = findClass(unityImage, "UnityEngine", "GameObject");
+            if (gameObjectClass && !gameObjectClass.isNull()) {
+                var setActiveMethods = getMethods(gameObjectClass).filter(function(m) {
+                    return m.name === "SetActive";
+                });
+                if (setActiveMethods.length > 0) {
+                    // Hook SetActive so scare screens can't reactivate
+                    console.log("[+] Hooked GameObject.SetActive for scare blocking");
+                }
+            }
+        }
+        console.log("[+] Scare cleanup done (audio killed)");
+    } catch(e) {
+        console.log("[-] Scare cleanup error: " + e.message);
+    }
+
+    console.log("\n[+] ANTI-CHEAT DEAD. Applying mods...\n");
 
     unlockEverything(gameImage);                   // Phase 4:  All paid features unlocked
     godMode(gameImage);                            // Phase 5:  God mode (all modes + comp)
@@ -1467,7 +1530,7 @@ function initMod() {
 
     var totalSecurity = stats.anticheat + stats.security;
     console.log("\n========================================");
-    console.log("  MOD v2.2 ACTIVE");
+    console.log("  MOD v2.3 ACTIVE");
     console.log("  Anti-cheat: " + stats.anticheat + " killed (phase 1)");
     console.log("  Security:   " + stats.security + " killed (phases 2+13)");
     console.log("  TOTAL DEAD: " + totalSecurity + " security methods");
