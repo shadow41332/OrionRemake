@@ -315,19 +315,52 @@ int main(int argc, char** argv) {
     }
     LOG("Attached (stopped by signal %d)", WSTOPSIG(status));
 
-    // Allocate remote memory for path string
+    // Find a writable memory region to write .so path into (no mmap needed)
     struct arm64_regs save_regs;
-    uintptr_t mmap_args[6] = {
-        0, 0x1000,
-        PROT_READ | PROT_WRITE,
-        MAP_PRIVATE | MAP_ANONYMOUS,
-        (uintptr_t)-1, 0
-    };
-    long remote_buf = ptrace_call(pid, remote_mmap, mmap_args, 6, &save_regs);
-    if (remote_buf <= 0) {
-        LOG("Remote mmap failed (returned 0x%lx)", (unsigned long)remote_buf);
-        ptrace(PTRACE_DETACH, pid, NULL, NULL);
-        return 5;
+    uintptr_t remote_buf = 0;
+
+    // Strategy 1: Find a RW region in the target's maps (stack, heap, or data segment)
+    char maps_path[64];
+    snprintf(maps_path, sizeof(maps_path), "/proc/%d/maps", pid);
+    FILE* maps = fopen(maps_path, "r");
+    if (maps) {
+        char line[512];
+        while (fgets(line, sizeof(line), maps)) {
+            uintptr_t start, end;
+            char perms[8];
+            if (sscanf(line, "%lx-%lx %4s", &start, &end, perms) == 3) {
+                // Need rw- region with enough space, prefer [stack] or [heap] or anon
+                if (perms[0] == 'r' && perms[1] == 'w' && (end - start) >= 0x1000) {
+                    // Use the END of the region minus 512 bytes to avoid clobbering active data
+                    // Pick a spot at the end of the writable region
+                    remote_buf = end - 0x200;
+                    // Prefer regions that look like stack or heap (high addresses, anonymous)
+                    if (strstr(line, "[stack]") || strstr(line, "[heap]") ||
+                        (start > 0x7000000000UL && !strstr(line, ".so"))) {
+                        LOG("Using RW region: %s", line);
+                        break;
+                    }
+                }
+            }
+        }
+        fclose(maps);
+    }
+
+    if (!remote_buf) {
+        // Strategy 2: Try mmap as fallback
+        LOG("No suitable RW region found, trying mmap...");
+        uintptr_t mmap_args[6] = {
+            0, 0x1000,
+            PROT_READ | PROT_WRITE,
+            MAP_PRIVATE | MAP_ANONYMOUS,
+            (uintptr_t)-1, 0
+        };
+        remote_buf = (uintptr_t)ptrace_call(pid, remote_mmap, mmap_args, 6, &save_regs);
+        if (remote_buf == 0 || remote_buf == (uintptr_t)-1) {
+            LOG("Remote mmap also failed (returned 0x%lx)", (unsigned long)remote_buf);
+            ptrace(PTRACE_DETACH, pid, NULL, NULL);
+            return 5;
+        }
     }
     LOG("Remote buffer at 0x%lx", (unsigned long)remote_buf);
 

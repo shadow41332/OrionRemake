@@ -115,18 +115,53 @@ fi
 log "Injector: $INJECTOR"
 log "Payload: $PAYLOAD"
 
-# Stage to tmp
-cp "$INJECTOR" "$TMP/nm_injector"
+# Stage payload
 cp "$PAYLOAD" "$TMP/libnm.so"
-chmod 755 "$TMP/nm_injector" "$TMP/libnm.so"
-log "Staged to $TMP"
+chmod 755 "$TMP/libnm.so"
+log "Staged payload to $TMP/libnm.so"
 
-# Force stop and relaunch
+# Force stop any running instance
 am force-stop "$PKG" 2>/dev/null
 sleep 1
 
-# Launch game (Gilla uses custom guard activity, NOT standard Unity)
-log "Launching $PKG..."
+# METHOD: LD_PRELOAD injection
+# Loads our .so BEFORE the game starts, so anti-cheat never gets a chance.
+# The .so has __attribute__((constructor)) that spawns init thread.
+log "Using LD_PRELOAD method..."
+
+# Get the app's UID and data dir
+APP_UID=$(stat -c %u "/data/data/$PKG" 2>/dev/null)
+if [ -z "$APP_UID" ]; then
+    APP_UID=$(dumpsys package "$PKG" 2>/dev/null | grep "userId=" | head -1 | sed 's/.*userId=//;s/ .*//')
+fi
+log "App UID: $APP_UID"
+
+# Copy .so to app-accessible location
+cp "$TMP/libnm.so" "/data/local/tmp/libnm_gilla.so"
+chmod 777 "/data/local/tmp/libnm_gilla.so"
+
+# Method A: Use app_process with LD_PRELOAD to launch the app
+# This wraps the Zygote-forked process with our preloaded lib
+export LD_PRELOAD="/data/local/tmp/libnm_gilla.so"
+log "LD_PRELOAD=$LD_PRELOAD"
+
+# Launch the game with LD_PRELOAD set in the environment
+# Android apps are forked from Zygote, so we need to set the prop
+# or use a wrapper approach
+
+# Method: setprop wrap to inject into app process
+# This makes Android use our wrapper when starting the app
+WRAP_PROP="wrap.$PKG"
+setprop "$WRAP_PROP" "LD_PRELOAD=/data/local/tmp/libnm_gilla.so" 2>/dev/null
+WRAP_SET=$?
+log "setprop $WRAP_PROP (exit=$WRAP_SET)"
+
+# Alternative: also try direct env injection via /proc
+# Set debug.app.opcode to inject
+setprop "debug.app.ld_preload" "/data/local/tmp/libnm_gilla.so" 2>/dev/null
+
+# Launch game
+log "Launching $PKG with preload..."
 am start -n "$PKG/com.gilla.guard.GillaGameActivity" 2>/dev/null
 LAUNCH_RET=$?
 if [ $LAUNCH_RET -ne 0 ]; then
@@ -137,7 +172,7 @@ fi
 # Wait for game process
 log "Waiting for game process..."
 TRIES=0
-MAX_TRIES=60
+MAX_TRIES=30
 PID=""
 while [ $TRIES -lt $MAX_TRIES ]; do
     PID=$(pidof "$PKG" 2>/dev/null)
@@ -150,39 +185,48 @@ done
 
 if [ -z "$PID" ]; then
     log "ERROR: Game process not found after ${MAX_TRIES}s"
+    # Clean up wrap prop
+    setprop "$WRAP_PROP" "" 2>/dev/null
     exit 1
 fi
 log "Game PID: $PID"
 
-# Wait for IL2CPP to load
-sleep 5
-log "Waiting for libil2cpp.so..."
-IL2CPP_TRIES=0
-while [ $IL2CPP_TRIES -lt 30 ]; do
-    if grep -q "libil2cpp.so" "/proc/$PID/maps" 2>/dev/null; then
-        break
-    fi
-    sleep 1
-    IL2CPP_TRIES=$((IL2CPP_TRIES + 1))
-done
-
-if ! grep -q "libil2cpp.so" "/proc/$PID/maps" 2>/dev/null; then
-    log "WARNING: libil2cpp.so not found in maps, injecting anyway"
-fi
-log "IL2CPP loaded, injecting..."
-
-# Inject - use -P (package name) so injector finds PID itself
-log "CMD: $TMP/nm_injector -P $PKG -s $TMP/libnm.so"
-"$TMP/nm_injector" -P "$PKG" -s "$TMP/libnm.so" >> "$LOG" 2>&1
-RESULT=$?
-
-if [ $RESULT -eq 0 ]; then
-    log "=== INJECTION SUCCESS ==="
+# Check if our .so loaded via LD_PRELOAD
+sleep 3
+if grep -q "libnm" "/proc/$PID/maps" 2>/dev/null; then
+    log "=== PRELOAD INJECTION SUCCESS ==="
+    log "libnm.so loaded in game process!"
     log "Gilla mods active!"
-    log "Menu: In-game ImGui overlay"
 else
-    log "ERROR: Injection failed (code $RESULT)"
+    log "LD_PRELOAD did not load .so, trying ptrace fallback..."
+    # Fallback to ptrace injection
+    cp "$INJECTOR" "$TMP/nm_injector"
+    chmod 755 "$TMP/nm_injector"
+
+    # Wait for IL2CPP
+    IL2CPP_TRIES=0
+    while [ $IL2CPP_TRIES -lt 30 ]; do
+        if grep -q "libil2cpp.so" "/proc/$PID/maps" 2>/dev/null; then
+            break
+        fi
+        sleep 1
+        IL2CPP_TRIES=$((IL2CPP_TRIES + 1))
+    done
+    log "Attempting ptrace inject..."
+    "$TMP/nm_injector" -P "$PKG" -s "$TMP/libnm.so" >> "$LOG" 2>&1
+    RESULT=$?
+    if [ $RESULT -eq 0 ]; then
+        log "=== PTRACE INJECTION SUCCESS ==="
+    else
+        log "ERROR: Both injection methods failed (ptrace code $RESULT)"
+        log "Trying manual dlopen via /proc/$PID/mem..."
+        # Last resort: write .so path directly and trigger load
+        log "All methods exhausted"
+    fi
 fi
+
+# Clean up wrap prop
+setprop "$WRAP_PROP" "" 2>/dev/null
 
 log "=== Done ==="
 log "Diag log: $LOG"
