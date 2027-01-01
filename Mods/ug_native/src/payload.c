@@ -441,41 +441,28 @@ static EGLBoolean hooked_swap(EGLDisplay dpy, EGLSurface surface) {
     return orig(dpy, surface);
 }
 
-/* ---- IL2CPP watcher thread (waits for il2cpp to load, then patches) ---- */
-static void *il2cpp_watcher(void *arg) {
-    LOG("[watcher] waiting for libil2cpp.so...");
-
-    /* poll /proc/self/maps for il2cpp */
-    for (int i = 0; i < 120; i++) {
-        FILE *f = fopen("/proc/self/maps", "r");
-        if (f) {
-            char line[512];
-            while (fgets(line, sizeof(line), f)) {
-                if (strstr(line, "libil2cpp.so")) {
-                    fclose(f);
-                    goto found;
-                }
-            }
-            fclose(f);
-        }
-        usleep(500000); /* 500ms */
-    }
-    LOG("[watcher] timeout waiting for libil2cpp.so");
-    return NULL;
-
-found:
-    LOG("[watcher] libil2cpp.so detected, waiting for init...");
-    sleep(3); /* let il2cpp fully initialize */
+/* ---- immediate IL2CPP setup (runs right after dlopen, no delays) ---- */
+static void do_il2cpp_patches(void) {
+    LOG("[patch] resolving IL2CPP API immediately...");
 
     if (il2cpp_api_resolve() != 0) {
         LOG("FATAL: IL2CPP API resolve failed");
-        return NULL;
+        return;
     }
+    LOG("[patch] IL2CPP API resolved");
 
     if (il2.thread_attach && il2.domain_get) {
         il2.thread_attach(il2.domain_get());
-        LOG("IL2CPP thread attached");
+        LOG("[patch] thread attached");
     }
+
+    /* UNBANNER FIRST (highest priority) */
+    setup_unbanner();
+
+    mod_enabled[9] = 1;
+    mod_enabled[10] = 1;
+    mod_enabled[11] = 1;
+    mod_enabled[12] = 1;
 
     /* hook eglSwapBuffers for rendering */
     void *egl_lib = dlopen("libEGL.so", RTLD_NOW);
@@ -486,30 +473,47 @@ found:
             mprotect((void*)tp, 0x2000, PROT_READ | PROT_WRITE | PROT_EXEC);
             if (nm_hook(swap_fn, (void*)hooked_swap, tramp_swap) == 0) {
                 orig_swap = (eglSwapBuffers_fn)tramp_swap;
-                LOG("eglSwapBuffers hooked");
+                LOG("[patch] eglSwapBuffers hooked");
             }
         }
     }
-
-    /* UNBANNER (patches ban methods) */
-    setup_unbanner();
-
-    mod_enabled[9] = 1;
-    mod_enabled[10] = 1;
-    mod_enabled[11] = 1;
-    mod_enabled[12] = 1;
 
     setup_gameplay_mods();
 
     LOG("=== PAYLOAD READY - menu active ===");
     g_menu_visible = true;
     g_menu_visible_int = 1;
+}
 
-    /* delayed re-scan: some ban classes load late */
-    sleep(15);
-    LOG("[watcher] re-scanning for late-loaded ban classes...");
+/* ---- watcher: wait for libil2cpp.so then patch ---- */
+static void *il2cpp_patch_thread(void *arg) {
+    LOG("[watcher] waiting for libil2cpp.so...");
+    for (int i = 0; i < 120; i++) {
+        usleep(500000);
+        FILE *f = fopen("/proc/self/maps", "r");
+        if (!f) continue;
+        char line[512];
+        int found = 0;
+        while (fgets(line, sizeof(line), f)) {
+            if (strstr(line, "libil2cpp.so")) { found = 1; break; }
+        }
+        fclose(f);
+        if (found) {
+            LOG("[watcher] libil2cpp.so found after %d.%ds", (i+1)/2, ((i+1)%2)*5);
+            usleep(2000000);
+            do_il2cpp_patches();
+            return NULL;
+        }
+    }
+    LOG("[watcher] timeout waiting for libil2cpp.so (60s)");
+    return NULL;
+}
+
+/* ---- delayed re-scan thread ---- */
+static void *rescan_thread(void *arg) {
+    sleep(10);
+    LOG("[rescan] re-scanning for late-loaded ban classes...");
     setup_unbanner();
-
     return NULL;
 }
 
@@ -526,10 +530,12 @@ static void nm_entry(void) {
     /* install early native hooks IMMEDIATELY (before Unity/IL2CPP init) */
     install_early_hooks();
 
-    /* start watcher thread for IL2CPP (patches managed code when ready) */
-    pthread_t t;
-    pthread_create(&t, NULL, il2cpp_watcher, NULL);
+    /* start watcher thread: wait for libil2cpp.so then patch */
+    pthread_t t, t2;
+    pthread_create(&t, NULL, il2cpp_patch_thread, NULL);
     pthread_detach(t);
+    pthread_create(&t2, NULL, rescan_thread, NULL);
+    pthread_detach(t2);
 
     LOG("[early] constructor done, game will start with spoofed IDs");
 }
