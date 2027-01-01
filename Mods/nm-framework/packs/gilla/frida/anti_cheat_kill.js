@@ -11,15 +11,28 @@
 
   // Poll for libil2cpp.so (safe, no native hooks)
   var patched = false;
+  var il2cppMod = null;
+
+  function findExport(name) {
+    if (il2cppMod && il2cppMod.findExportByName) {
+      return il2cppMod.findExportByName(name);
+    }
+    var syms = il2cppMod.enumerateExports();
+    for (var i = 0; i < syms.length; i++) {
+      if (syms[i].name === name) return syms[i].address;
+    }
+    return null;
+  }
+
   var pollTimer = setInterval(function () {
     if (patched) return;
-    var mod = Process.findModuleByName('libil2cpp.so');
-    if (!mod) return;
-    var domainGet = Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get');
+    il2cppMod = Process.findModuleByName('libil2cpp.so');
+    if (!il2cppMod) return;
+    var domainGet = findExport('il2cpp_domain_get');
     if (!domainGet) return;
     patched = true;
     clearInterval(pollTimer);
-    console.log('[nm-anti] libil2cpp.so at ' + mod.base);
+    console.log('[nm-anti] libil2cpp.so at ' + il2cppMod.base);
     try {
       patchAntiCheat();
     } catch (e) {
@@ -30,35 +43,35 @@
   setTimeout(function () { if (!patched) clearInterval(pollTimer); }, 60000);
 
   function patchAntiCheat() {
-    // Resolve il2cpp exports
+    // Resolve il2cpp exports using module instance method
     var il2cpp_domain_get = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get'), 'pointer', []);
+      findExport('il2cpp_domain_get'), 'pointer', []);
     var il2cpp_domain_get_assemblies = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get_assemblies'), 'pointer', ['pointer', 'pointer']);
+      findExport('il2cpp_domain_get_assemblies'), 'pointer', ['pointer', 'pointer']);
     var il2cpp_assembly_get_image = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_assembly_get_image'), 'pointer', ['pointer']);
+      findExport('il2cpp_assembly_get_image'), 'pointer', ['pointer']);
     var il2cpp_image_get_class_count = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_image_get_class_count'), 'uint32', ['pointer']);
+      findExport('il2cpp_image_get_class_count'), 'uint32', ['pointer']);
     var il2cpp_image_get_class = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_image_get_class'), 'pointer', ['pointer', 'uint32']);
+      findExport('il2cpp_image_get_class'), 'pointer', ['pointer', 'uint32']);
     var il2cpp_class_get_name = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_name'), 'pointer', ['pointer']);
+      findExport('il2cpp_class_get_name'), 'pointer', ['pointer']);
     var il2cpp_class_get_namespace = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_namespace'), 'pointer', ['pointer']);
+      findExport('il2cpp_class_get_namespace'), 'pointer', ['pointer']);
     var il2cpp_class_get_methods = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_methods'), 'pointer', ['pointer', 'pointer']);
+      findExport('il2cpp_class_get_methods'), 'pointer', ['pointer', 'pointer']);
     var il2cpp_method_get_name = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_method_get_name'), 'pointer', ['pointer']);
+      findExport('il2cpp_method_get_name'), 'pointer', ['pointer']);
     var il2cpp_class_get_fields = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_fields'), 'pointer', ['pointer', 'pointer']);
+      findExport('il2cpp_class_get_fields'), 'pointer', ['pointer', 'pointer']);
     var il2cpp_field_get_name = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_field_get_name'), 'pointer', ['pointer']);
+      findExport('il2cpp_field_get_name'), 'pointer', ['pointer']);
     var il2cpp_field_static_set_value = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_field_static_set_value'), 'void', ['pointer', 'pointer']);
+      findExport('il2cpp_field_static_set_value'), 'void', ['pointer', 'pointer']);
     var il2cpp_field_static_get_value = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_field_static_get_value'), 'void', ['pointer', 'pointer']);
+      findExport('il2cpp_field_static_get_value'), 'void', ['pointer', 'pointer']);
     var il2cpp_string_new = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_string_new'), 'pointer', ['pointer']);
+      findExport('il2cpp_string_new'), 'pointer', ['pointer']);
 
     // Get domain and assemblies
     var domain = il2cpp_domain_get();
