@@ -245,7 +245,9 @@
     aimbot: true,
     esp: true,
     damage: true,
-    godmode: false  // off by default, can cause server kick
+    infammo: true,
+    noreload: true,
+    godmode: false
   };
 
   function hookGameplay() {
@@ -317,8 +319,8 @@
       } catch (e) {}
     }
 
-    // ---- 3b. Gun/Weapon hooks ----
-    var weaponClasses = ['FireGun', 'AimGun', 'GunModels'];
+    // ---- 3b. Gun/Weapon hooks (inf ammo + no reload + damage) ----
+    var weaponClasses = ['FireGun', 'AimGun', 'GunModels', 'Gun_', 'Guns'];
     for (var w = 0; w < weaponClasses.length; w++) {
       try {
         var wClass = findClass(asmImage, '', weaponClasses[w]);
@@ -326,17 +328,189 @@
           var wMethods = listMethods(wClass);
           console.log(TAG + ' ' + weaponClasses[w] + ' methods:');
           for (var k = 0; k < wMethods.length; k++) {
-            console.log(TAG + '   ' + wMethods[k].name);
+            var wmn = wMethods[k].name;
+            console.log(TAG + '   ' + wmn);
+
+            // Hook ammo getters on weapon classes to return 42
+            if (MODS_ENABLED.infammo && (wmn === 'GetAmmo' || wmn === 'GetCurrentAmmo' ||
+                wmn === 'get_Ammo' || wmn === 'get_CurrentAmmo' || wmn === 'get_ClipSize' ||
+                wmn === 'get_BulletsLeft' || wmn === 'get_MagazineAmmo' || wmn === 'get_RemainingAmmo' ||
+                wmn === 'get_AmmoInClip' || wmn === 'get_MagCount')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.attach(mPtr, {
+                      onLeave: function (retval) {
+                        retval.replace(ptr(42));
+                      }
+                    });
+                    console.log(TAG + ' AMMO=42: ' + name);
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(wMethods[k], wmn);
+            }
+
+            // Hook ammo setters to force 42
+            if (MODS_ENABLED.infammo && (wmn === 'SetAmmo' || wmn === 'set_Ammo' ||
+                wmn === 'set_CurrentAmmo' || wmn === 'set_BulletsLeft' ||
+                wmn === 'set_MagazineAmmo' || wmn === 'set_AmmoInClip')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.attach(mPtr, {
+                      onEnter: function (args) {
+                        args[1] = ptr(42);
+                      }
+                    });
+                    console.log(TAG + ' AMMO SET=42: ' + name);
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(wMethods[k], wmn);
+            }
+
+            // Hook reload methods to skip reload
+            if (MODS_ENABLED.noreload && (wmn === 'Reload' || wmn === 'StartReload' ||
+                wmn === 'BeginReload' || wmn === 'DoReload' || wmn === 'ReloadGun' ||
+                wmn === 'OnReload' || wmn === 'ReloadWeapon')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.replace(mPtr, new NativeCallback(function () {
+                      // skip reload entirely
+                    }, 'void', ['pointer']));
+                    console.log(TAG + ' NO RELOAD: ' + name + ' replaced');
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(wMethods[k], wmn);
+            }
+
+            // Hook ammo consumption to prevent it
+            if (MODS_ENABLED.infammo && (wmn === 'ConsumeAmmo' || wmn === 'UseAmmo' ||
+                wmn === 'DecrementAmmo' || wmn === 'RemoveAmmo' || wmn === 'SpendAmmo' ||
+                wmn === 'ReduceAmmo')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.replace(mPtr, new NativeCallback(function () {
+                      // don't consume ammo
+                    }, 'void', ['pointer']));
+                    console.log(TAG + ' INF AMMO: ' + name + ' replaced');
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(wMethods[k], wmn);
+            }
           }
+
+          // Patch ammo/mag/reload fields on weapon instances
           var wFields = listFields(wClass);
           for (var l = 0; l < wFields.length; l++) {
+            var fn = wFields[l].name.toLowerCase();
             console.log(TAG + ' field: ' + weaponClasses[w] + '.' + wFields[l].name + ' offset=' + wFields[l].offset);
 
-            // Override damage/spread fields
-            var fn = wFields[l].name.toLowerCase();
             if (fn.indexOf('damage') !== -1 || fn.indexOf('spread') !== -1 ||
-                fn.indexOf('recoil') !== -1 || fn.indexOf('accuracy') !== -1) {
-              console.log(TAG + ' [!] weapon stat field: ' + wFields[l].name);
+                fn.indexOf('recoil') !== -1 || fn.indexOf('accuracy') !== -1 ||
+                fn.indexOf('ammo') !== -1 || fn.indexOf('mag') !== -1 ||
+                fn.indexOf('clip') !== -1 || fn.indexOf('bullet') !== -1 ||
+                fn.indexOf('reload') !== -1) {
+              console.log(TAG + ' [!] weapon stat field: ' + wFields[l].name + ' offset=' + wFields[l].offset);
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    // ---- 3b2. Broad ammo/reload scan across all game classes ----
+    var ammoClasses = ['Shotgun', 'Pistol', 'Rifle', 'SMG', 'Sniper', 'Weapon',
+                       'WeaponController', 'GunController', 'AmmoManager', 'Magazine'];
+    for (var ac = 0; ac < ammoClasses.length; ac++) {
+      try {
+        var acClass = findClass(asmImage, '', ammoClasses[ac]);
+        if (acClass && !acClass.isNull()) {
+          var acMethods = listMethods(acClass);
+          console.log(TAG + ' ' + ammoClasses[ac] + ' methods:');
+          for (var am = 0; am < acMethods.length; am++) {
+            var amn = acMethods[am].name;
+            console.log(TAG + '   ' + amn);
+
+            // Hook fire method to reset ammo after each shot
+            if (amn === 'Fire' || amn === 'Shoot' || amn === 'FireGun' ||
+                amn === 'OnFire' || amn === 'PullTrigger') {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.attach(mPtr, {
+                      onLeave: function () {
+                        // After firing, find and restore ammo count on `this`
+                        if (!MODS_ENABLED.infammo) return;
+                        var self = this.context;
+                        // Log that we fired
+                        console.log(TAG + ' fired: ' + name);
+                      }
+                    });
+                    console.log(TAG + ' tracked fire: ' + name);
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(acMethods[am], amn);
+            }
+
+            // Hook GetAmmo/ammo getters to always return 42
+            if (MODS_ENABLED.infammo && (amn === 'GetAmmo' || amn === 'GetCurrentAmmo' ||
+                amn === 'GetClipAmmo' || amn === 'GetMagAmmo' || amn === 'get_Ammo' ||
+                amn === 'get_CurrentAmmo' || amn === 'get_ClipSize' || amn === 'get_BulletsLeft' ||
+                amn === 'get_MagazineAmmo' || amn === 'get_RemainingAmmo')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.attach(mPtr, {
+                      onLeave: function (retval) {
+                        retval.replace(ptr(42));
+                      }
+                    });
+                    console.log(TAG + ' AMMO=42: ' + name);
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(acMethods[am], amn);
+            }
+
+            // Block reload/ammo drain
+            if (MODS_ENABLED.noreload && (amn === 'Reload' || amn === 'StartReload' ||
+                amn === 'BeginReload')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.replace(mPtr, new NativeCallback(function () {}, 'void', ['pointer']));
+                    console.log(TAG + ' NO RELOAD: ' + name);
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(acMethods[am], amn);
+            }
+
+            if (MODS_ENABLED.infammo && (amn === 'ConsumeAmmo' || amn === 'UseAmmo' ||
+                amn === 'DecrementAmmo')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.replace(mPtr, new NativeCallback(function () {}, 'void', ['pointer']));
+                    console.log(TAG + ' INF AMMO: ' + name);
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(acMethods[am], amn);
             }
           }
         }
