@@ -6,8 +6,8 @@ set -e
 
 NDK="/opt/android-ndk-r27c"
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
-CC="$TOOLCHAIN/bin/aarch64-linux-android24-clang"
-CXX="$TOOLCHAIN/bin/aarch64-linux-android24-clang++"
+CC="$TOOLCHAIN/bin/aarch64-linux-android31-clang"
+CXX="$TOOLCHAIN/bin/aarch64-linux-android31-clang++"
 STRIP="$TOOLCHAIN/bin/llvm-strip"
 AR="$TOOLCHAIN/bin/llvm-ar"
 
@@ -31,16 +31,12 @@ echo ""
 
 mkdir -p "$BUILD" "$OUT/$GAME"
 
-# -------- Build Injector (static binary) --------
+# -------- Build Injector (no libdl dependency) --------
 echo "[1/4] Building injector..."
-$CC -O2 -static -DANDROID -D__ANDROID_API__=24 \
+$CC -O2 -DANDROID -D_GNU_SOURCE \
     "$SRC/injector/injector.c" \
     -o "$BUILD/nm_injector" \
-    -ldl 2>/dev/null || \
-$CC -O2 -DANDROID -D__ANDROID_API__=24 \
-    "$SRC/injector/injector.c" \
-    -o "$BUILD/nm_injector" \
-    -ldl -static-libgcc
+    -static
 
 $STRIP "$BUILD/nm_injector"
 echo "  -> nm_injector ($(stat -c%s "$BUILD/nm_injector") bytes)"
