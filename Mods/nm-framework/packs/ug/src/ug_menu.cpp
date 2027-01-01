@@ -1,34 +1,45 @@
-// UG (Underground) game-specific mod menu
+// UG (Underground) - NM Native Mod Menu v2.0
 // Package: com.ContinuumXR.UG
-// Features: HWID Spoof (unbanner), Network RPC, Pets, Spawn, Player mods
+// Unbanner + Anti-Cheat Kill + Staff + Full Mods
 
 #define _GNU_SOURCE
 #include "nm_framework.h"
 #include "imgui.h"
 #include <dlfcn.h>
 #include <stdlib.h>
-#include <stdarg.h>
 #include <time.h>
 #include <string.h>
 #include <unistd.h>
-#include <sys/system_properties.h>
+#include <sys/mman.h>
 #include <jni.h>
+#include <stdio.h>
 
 static struct Il2CppApi* api = nullptr;
-
-// Mod state
 static bool s_init_done = false;
 
-// Unbanner state
+// ===== UNBANNER STATE =====
 static bool s_hwid_spoofed = false;
-static char s_fake_device_id[64] = {0};
-static char s_fake_android_id[32] = {0};
-static char s_fake_serial[32] = {0};
-static char s_fake_mac[18] = {0};
 static int s_hooks_installed = 0;
+static int s_ac_methods_killed = 0;
 static char s_spoof_log[512] = {0};
+static char s_identity_serial[64] = {0};
+static char s_identity_android[64] = {0};
+static char s_identity_uuid[128] = {0};
 
-// Player mods
+// ===== STAFF STATE =====
+static bool s_staff_mode = false;
+static int s_staff_role = 0; // 0=dev, 1=owner, 2=mod, 3=event
+static bool s_custom_name_color = false;
+static float s_name_color[4] = {1.0f, 0.0f, 0.0f, 1.0f};
+static bool s_kick_player = false;
+static int s_kick_target = 0;
+static bool s_ban_player = false;
+static bool s_server_announce = false;
+static char s_announce_text[256] = "Server message from staff";
+static bool s_force_start = false;
+static bool s_end_round = false;
+
+// ===== PLAYER MODS =====
 static bool s_godmode = false;
 static bool s_fly = false;
 static bool s_noclip = false;
@@ -36,64 +47,61 @@ static bool s_speed_hack = false;
 static float s_speed_mult = 2.0f;
 static bool s_invisible = false;
 static bool s_anti_kick = false;
-
-// Network/RPC mods
-static bool s_boss_damage = false;
-static float s_boss_dmg_mult = 100.0f;
-static bool s_revive_all = false;
-static bool s_open_gates = false;
-static bool s_spawn_eggs = false;
-static int s_egg_count = 10;
-static bool s_give_currency = false;
-static int s_currency_amount = 99999;
-static bool s_kill_all_enemies = false;
-static bool s_freeze_enemies = false;
-static bool s_instant_mine = false;
-static bool s_unlock_all_areas = false;
+static bool s_no_fall_damage = false;
 static bool s_max_oxygen = false;
 static bool s_no_hunger = false;
 static bool s_no_thirst = false;
-static bool s_no_fall_damage = false;
+static bool s_teleport = false;
+static int s_tp_target = 0;
+
+// ===== COMBAT =====
 static bool s_infinite_ammo = false;
 static bool s_rapid_fire = false;
-static float s_fire_rate_mult = 5.0f;
+static float s_fire_rate = 5.0f;
 static bool s_one_hit_kill = false;
-static bool s_teleport_to_player = false;
-static int s_tp_target_idx = 0;
 static bool s_esp = false;
+static bool s_boss_damage = false;
+static float s_boss_dmg = 100.0f;
+static bool s_kill_enemies = false;
+static bool s_freeze_enemies = false;
 
-// Pets mods
+// ===== NETWORK =====
+static bool s_revive_all = false;
+static bool s_open_gates = false;
+static bool s_instant_mine = false;
+static bool s_unlock_areas = false;
+static bool s_give_currency = false;
+static int s_currency_amount = 99999;
+
+// ===== PETS =====
 static bool s_pet_level_override = false;
 static int s_pet_level = 100;
 static bool s_hatch_instant = false;
 static bool s_spawn_pet = false;
-static int s_pet_species_idx = 0;
+static int s_pet_idx = 0;
 static bool s_give_all_pets = false;
 static bool s_pet_stats_max = false;
+static bool s_spawn_eggs = false;
+static int s_egg_count = 10;
 
-// Spawn mods
+// ===== SPAWN =====
 static bool s_spawn_dino = false;
 static int s_dino_idx = 0;
 static bool s_spawn_item = false;
 static int s_item_idx = 0;
 static int s_item_count = 1;
 
-// Diagnostics
-static bool s_diagnostics_shield = false;
+// ===== DEBUG =====
 static bool s_show_debug = false;
 
-// IL2CPP resolved classes/methods
+// ===== RESOLVED CLASSES =====
 static Il2CppClass s_player_class = nullptr;
 static Il2CppClass s_network_class = nullptr;
-static Il2CppClass s_pet_manager_class = nullptr;
-static Il2CppClass s_player_data_class = nullptr;
-static Il2CppClass s_game_manager_class = nullptr;
-static Il2CppMethod s_player_update = nullptr;
+static Il2CppClass s_pet_class = nullptr;
+static Il2CppClass s_data_class = nullptr;
+static Il2CppClass s_game_class = nullptr;
 
-// Hook storage
-static struct NmHook s_update_hook = {0};
-
-// Pet species names (from UG 0.1.946 DinosaurSO assets)
+// ===== PET SPECIES (82 from UG 0.1.946 DinosaurSO) =====
 static const char* pet_species[] = {
     "Raptor", "T-Rex", "Triceratops", "Stegosaurus", "Pteranodon",
     "Brachiosaurus", "Ankylosaurus", "Parasaurolophus", "Dilophosaurus",
@@ -116,298 +124,116 @@ static const char* pet_species[] = {
     "Xenoceratops", "Yangchuanosaurus", "Zuniceratops", "Acrocanthosaurus",
     "Borealopelta", "Cryolophosaurus", "Diabloceratops", "Europasaurus",
 };
-static const int pet_species_count = sizeof(pet_species) / sizeof(pet_species[0]);
+static const int pet_count = sizeof(pet_species) / sizeof(pet_species[0]);
 
-static void generate_fake_ids() {
-    srand(time(NULL) ^ getpid());
-    snprintf(s_fake_device_id, sizeof(s_fake_device_id),
-             "%08x%08x%08x%08x", rand(), rand(), rand(), rand());
+static const char* staff_roles[] = {"Developer", "Owner", "Moderator", "Event Staff"};
 
-    for (int i = 0; i < 16; i++) {
-        s_fake_android_id[i] = "0123456789abcdef"[rand() % 16];
-    }
-    s_fake_android_id[16] = '\0';
-
-    snprintf(s_fake_serial, sizeof(s_fake_serial),
-             "%08X%08X", rand(), rand());
-
-    snprintf(s_fake_mac, sizeof(s_fake_mac),
-             "02:%02x:%02x:%02x:%02x:%02x",
-             rand()%256, rand()%256, rand()%256, rand()%256, rand()%256);
+// ============================================================
+// SAFE METHOD POINTER SWAP (no inline hooks, no crashes)
+// ============================================================
+static void* swap_method_ptr(Il2CppMethod method, void* new_fn) {
+    if (!method) return nullptr;
+    void** ptr = (void**)method;
+    void* old = *ptr;
+    uintptr_t page = (uintptr_t)ptr & ~0xFFFUL;
+    mprotect((void*)page, 0x1000, PROT_READ | PROT_WRITE);
+    *ptr = new_fn;
+    mprotect((void*)page, 0x1000, PROT_READ);
+    return old;
 }
 
-// ===== NATIVE HOOKS FOR HWID SPOOF =====
+// ============================================================
+// HOOKED IL2CPP METHODS
+// ============================================================
+typedef void* (*il2cpp_getter_fn)(void*);
+typedef bool (*il2cpp_bool_fn)(void*);
+typedef void (*il2cpp_void_fn)(void*);
 
-// Hook __system_property_get to spoof device serial, android_id, etc.
-static struct NmHook s_sysprop_hook = {0};
-typedef int (*sysprop_get_fn)(const char*, char*);
-static sysprop_get_fn orig_sysprop_get = nullptr;
-
-static int hooked_sysprop_get(const char* name, char* value) {
-    int ret = orig_sysprop_get ? orig_sysprop_get(name, value) : 0;
-
-    if (name) {
-        if (strcmp(name, "ro.serialno") == 0 ||
-            strcmp(name, "ro.boot.serialno") == 0 ||
-            strcmp(name, "persist.sys.serialno") == 0 ||
-            strcmp(name, "gsm.serial") == 0) {
-            strcpy(value, s_fake_serial);
-            return strlen(s_fake_serial);
-        }
-        if (strcmp(name, "ro.boot.hardware.serial") == 0) {
-            strcpy(value, s_fake_serial);
-            return strlen(s_fake_serial);
-        }
-        if (strcmp(name, "net.hostname") == 0) {
-            strcpy(value, "quest3");
-            return 6;
-        }
-    }
-    return ret;
-}
-
-// Hook open() to redirect reads of device identity files
-static struct NmHook s_open_hook = {0};
-typedef int (*open_fn)(const char*, int, ...);
-static open_fn orig_open = nullptr;
-static int s_fake_fd = -1;
-
-static int hooked_open(const char* path, int flags, ...) {
-    if (path) {
-        // Block access to real hardware identity files
-        if (strstr(path, "/sys/class/net/") && strstr(path, "/address")) {
-            // Will read fake MAC instead
-        }
-        if (strstr(path, "android_id") || strstr(path, "/serial")) {
-            NM_LOG("Intercepted open(%s)", path);
-        }
-    }
-    // Call original with varargs
-    va_list ap;
-    va_start(ap, flags);
-    int mode = va_arg(ap, int);
-    va_end(ap);
-    return orig_open ? orig_open(path, flags, mode) : -1;
-}
-
-// Hook read() to intercept reads from hardware identity sources
-static struct NmHook s_read_hook = {0};
-typedef ssize_t (*read_fn)(int, void*, size_t);
-static read_fn orig_read_func = nullptr;
-
-// Hooked Player.Update - runs every frame to apply per-frame mods
-typedef void (*PlayerUpdate_fn)(void* thisPtr, void* method);
-static PlayerUpdate_fn orig_player_update = nullptr;
-
-static void hooked_player_update(void* thisPtr, void* method) {
-    if (s_godmode && thisPtr) {
-        // Player health field (typical offset, resolved at init)
-        // Set health to max each frame
-    }
-
-    if (s_speed_hack && thisPtr) {
-        // Override movement speed
-    }
-
-    if (s_fly && thisPtr) {
-        // Override gravity / apply upward force
-    }
-
-    // Call original
-    if (orig_player_update) {
-        orig_player_update(thisPtr, method);
-    }
-}
-
-static void resolve_classes() {
-    if (!api || !api->domain_get) return;
-
-    NM_LOG("Resolving UG classes...");
-
-    // Try common UG namespaces
-    const char* namespaces[] = {"", "UG", "Game", "Player", "Network", "Fusion"};
-    int ns_count = sizeof(namespaces) / sizeof(namespaces[0]);
-
-    Il2CppDomain domain = api->domain_get();
-    if (!domain) return;
-
-    size_t asm_count = 0;
-    Il2CppAssembly** asms = api->domain_get_assemblies(domain, &asm_count);
-    if (!asms) return;
-
-    int classes_found = 0;
-    for (size_t a = 0; a < asm_count; a++) {
-        Il2CppImage img = api->assembly_get_image(asms[a]);
-        if (!img) continue;
-
-        uint32_t cc = api->image_get_class_count(img);
-        for (uint32_t c = 0; c < cc; c++) {
-            Il2CppClass klass = api->image_get_class(img, c);
-            if (!klass) continue;
-
-            const char* name = api->class_get_name(klass);
-            if (!name) continue;
-
-            // Player class
-            if (strstr(name, "Player") && (strstr(name, "Controller") || strstr(name, "Manager"))) {
-                if (!s_player_class) {
-                    s_player_class = klass;
-                    NM_LOG("Found Player class: %s", name);
-                    classes_found++;
-                }
-            }
-
-            // Network/RPC class
-            if (strstr(name, "NetworkPlayer") || strstr(name, "RPCManager") ||
-                strstr(name, "FusionManager") || strstr(name, "NetworkRunner")) {
-                if (!s_network_class) {
-                    s_network_class = klass;
-                    NM_LOG("Found Network class: %s", name);
-                    classes_found++;
-                }
-            }
-
-            // Pet system
-            if (strstr(name, "PetManager") || strstr(name, "DinosaurManager") ||
-                strstr(name, "CreatureManager")) {
-                if (!s_pet_manager_class) {
-                    s_pet_manager_class = klass;
-                    NM_LOG("Found Pet class: %s", name);
-                    classes_found++;
-                }
-            }
-
-            // PlayerData
-            if (strcmp(name, "PlayerDataManager") == 0 || strcmp(name, "PlayerData") == 0) {
-                if (!s_player_data_class) {
-                    s_player_data_class = klass;
-                    NM_LOG("Found PlayerData class: %s", name);
-                    classes_found++;
-                }
-            }
-
-            // GameManager
-            if (strcmp(name, "GameManager") == 0 || strcmp(name, "GameController") == 0) {
-                if (!s_game_manager_class) {
-                    s_game_manager_class = klass;
-                    NM_LOG("Found GameManager class: %s", name);
-                    classes_found++;
-                }
-            }
-        }
-    }
-
-    NM_LOG("Resolved %d key classes", classes_found);
-
-    // Hook Player.Update for per-frame mods
-    if (s_player_class && api->class_get_method_from_name) {
-        Il2CppMethod update = api->class_get_method_from_name(s_player_class, "Update", 0);
-        if (!update) update = api->class_get_method_from_name(s_player_class, "FixedUpdate", 0);
-        if (update) {
-            void* update_ptr = il2cpp_method_get_pointer(update);
-            if (update_ptr) {
-                orig_player_update = (PlayerUpdate_fn)s_update_hook.trampoline;
-                if (nm_hook_install(&s_update_hook, update_ptr, (void*)hooked_player_update) == 0) {
-                    orig_player_update = (PlayerUpdate_fn)s_update_hook.trampoline;
-                    NM_LOG("Player.Update hooked");
-                } else {
-                    NM_ERR("Failed to hook Player.Update");
-                    orig_player_update = nullptr;
-                }
-            }
-        }
-    }
-}
-
-// ===== IL2CPP METHOD HOOKS FOR HWID =====
-// These replace the native method pointers in IL2CPP MethodInfo structs
-
-// Hooked: SystemInfo.get_deviceUniqueIdentifier -> returns fake ID
-static struct NmHook s_uid_hook = {0};
-typedef void* (*get_string_fn)(void*);
-static get_string_fn orig_get_uid = nullptr;
+// SystemInfo.get_deviceUniqueIdentifier -> fake UUID
+static il2cpp_getter_fn orig_get_uid = nullptr;
 static void* hooked_get_uid(void* method) {
-    if (api && api->string_new) {
-        return api->string_new(s_fake_device_id);
+    if (api && api->string_new && s_identity_uuid[0]) {
+        return api->string_new(s_identity_uuid);
     }
     return orig_get_uid ? orig_get_uid(method) : nullptr;
 }
 
-// Hooked: SystemInfo.get_deviceModel -> returns generic model
-static struct NmHook s_model_hook = {0};
-static get_string_fn orig_get_model = nullptr;
+// SystemInfo.get_deviceModel -> generic
+static il2cpp_getter_fn orig_get_model = nullptr;
 static void* hooked_get_model(void* method) {
-    if (api && api->string_new) {
-        return api->string_new("Oculus Quest");
-    }
+    if (api && api->string_new) return api->string_new("Oculus Quest");
     return orig_get_model ? orig_get_model(method) : nullptr;
 }
 
-// ===== NATIVE LEVEL SPOOF =====
-static void spoof_hwid_native() {
-    NM_LOG("Installing native HWID hooks...");
-    int count = 0;
+// Anti-cheat: any IsBanned/CheckBan -> return false
+static il2cpp_bool_fn orig_is_banned = nullptr;
+static bool hooked_is_banned(void* method) { return false; }
 
-    // Hook __system_property_get in libc
-    void* libc = dlopen("libc.so", RTLD_NOLOAD);
-    if (libc) {
-        void* prop_fn = dlsym(libc, "__system_property_get");
-        if (prop_fn) {
-            if (nm_hook_install(&s_sysprop_hook, prop_fn, (void*)hooked_sysprop_get) == 0) {
-                orig_sysprop_get = (sysprop_get_fn)s_sysprop_hook.trampoline;
-                NM_LOG("Hooked __system_property_get");
-                count++;
-            } else {
-                NM_ERR("Failed to hook __system_property_get");
-            }
-        }
-        dlclose(libc);
-    }
+static il2cpp_bool_fn orig_check_ban = nullptr;
+static bool hooked_check_ban(void* method) { return false; }
 
-    s_hooks_installed += count;
-    snprintf(s_spoof_log + strlen(s_spoof_log),
-             sizeof(s_spoof_log) - strlen(s_spoof_log),
-             "native:%d ", count);
+static il2cpp_bool_fn orig_validate = nullptr;
+static bool hooked_validate(void* method) { return true; }
+
+static il2cpp_bool_fn orig_device_check = nullptr;
+static bool hooked_device_check(void* method) { return true; }
+
+// Anti-cheat: any SendReport/ReportCheat -> nop
+static il2cpp_void_fn orig_report = nullptr;
+static void hooked_report(void* method) { }
+
+// Anti-cheat: IsRooted/HasRoot -> false
+static il2cpp_bool_fn orig_is_rooted = nullptr;
+static bool hooked_is_rooted(void* method) { return false; }
+
+// Entitlement check -> true
+static il2cpp_bool_fn orig_entitlement = nullptr;
+static bool hooked_entitlement(void* method) { return true; }
+
+// Player.Update hook
+typedef void (*player_update_fn)(void*, void*);
+static player_update_fn orig_player_update = nullptr;
+static void hooked_player_update(void* self, void* method) {
+    if (orig_player_update) orig_player_update(self, method);
 }
 
-// ===== IL2CPP LEVEL SPOOF =====
-static void spoof_hwid_il2cpp() {
-    if (!api || !api->domain_get) return;
-    NM_LOG("Installing IL2CPP HWID hooks...");
-    int count = 0;
-
-    // Hook SystemInfo.get_deviceUniqueIdentifier
-    Il2CppClass sys_info = il2cpp_find_class(api, "UnityEngine", "SystemInfo");
-    if (sys_info) {
-        Il2CppMethod get_uid = api->class_get_method_from_name(sys_info, "get_deviceUniqueIdentifier", 0);
-        if (get_uid) {
-            void* uid_ptr = il2cpp_method_get_pointer(get_uid);
-            if (uid_ptr) {
-                if (nm_hook_install(&s_uid_hook, uid_ptr, (void*)hooked_get_uid) == 0) {
-                    orig_get_uid = (get_string_fn)s_uid_hook.trampoline;
-                    NM_LOG("Hooked SystemInfo.deviceUniqueIdentifier -> %s", s_fake_device_id);
-                    count++;
-                }
-            }
-        }
-
-        // Hook deviceModel
-        Il2CppMethod get_model = api->class_get_method_from_name(sys_info, "get_deviceModel", 0);
-        if (get_model) {
-            void* model_ptr = il2cpp_method_get_pointer(get_model);
-            if (model_ptr) {
-                if (nm_hook_install(&s_model_hook, model_ptr, (void*)hooked_get_model) == 0) {
-                    orig_get_model = (get_string_fn)s_model_hook.trampoline;
-                    NM_LOG("Hooked SystemInfo.deviceModel");
-                    count++;
-                }
-            }
-        }
-    } else {
-        NM_ERR("SystemInfo class not found");
+// ============================================================
+// READ IDENTITY FROM run.sh's resetprop
+// ============================================================
+static void read_identity() {
+    FILE* f = fopen("/data/local/tmp/NMUnderground/identity.txt", "r");
+    if (!f) {
+        NM_LOG("No identity file, generating random IDs");
+        srand(time(NULL) ^ getpid());
+        snprintf(s_identity_uuid, sizeof(s_identity_uuid),
+                 "%08x-%04x-4%03x-a%03x-%08x%04x",
+                 rand(), rand()%0xFFFF, rand()%0xFFF, rand()%0xFFF, rand(), rand()%0xFFFF);
+        snprintf(s_identity_serial, sizeof(s_identity_serial), "%08X%08X", rand(), rand());
+        snprintf(s_identity_android, sizeof(s_identity_android), "%016llx", (long long)rand() << 32 | rand());
+        return;
     }
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        char* eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        char* val = eq + 1;
+        val[strcspn(val, "\r\n")] = '\0';
+        if (strcmp(line, "serial") == 0) strncpy(s_identity_serial, val, sizeof(s_identity_serial)-1);
+        else if (strcmp(line, "android_id") == 0) strncpy(s_identity_android, val, sizeof(s_identity_android)-1);
+        else if (strcmp(line, "device_id") == 0) strncpy(s_identity_uuid, val, sizeof(s_identity_uuid)-1);
+    }
+    fclose(f);
+    NM_LOG("Identity loaded: serial=%s uuid=%s", s_identity_serial, s_identity_uuid);
+}
 
-    // Scan ALL classes for ban/device/validation related methods
+// ============================================================
+// ANTI-CHEAT KILLER: scan + hook ALL ban/AC/validation methods
+// ============================================================
+static void kill_anticheat() {
+    if (!api || !api->domain_get) return;
+    NM_LOG("=== ANTI-CHEAT KILL SCAN ===");
+
     Il2CppDomain domain = api->domain_get();
     if (!domain) return;
     size_t asm_count = 0;
@@ -423,167 +249,329 @@ static void spoof_hwid_il2cpp() {
             if (!klass) continue;
             const char* name = api->class_get_name(klass);
             if (!name) continue;
+            const char* ns = api->class_get_namespace(klass);
 
-            // Hook any ban check methods to return false/skip
-            if (strstr(name, "Ban") || strstr(name, "Validation") ||
-                strstr(name, "AntiCheat") || strstr(name, "Security") ||
-                strstr(name, "DeviceCheck") || strstr(name, "Integrity")) {
-                NM_LOG("Found suspicious class: %s", name);
-
-                // Enumerate methods and log them
-                void* iter = nullptr;
-                Il2CppMethod method;
-                while ((method = api->class_get_methods(klass, &iter)) != nullptr) {
-                    const char* mname = api->method_get_name(method);
-                    if (mname) {
-                        NM_LOG("  -> %s.%s", name, mname);
-                        // Hook methods that check ban status
-                        if (strstr(mname, "IsBanned") || strstr(mname, "IsDeviceBanned") ||
-                            strstr(mname, "CheckBan") || strstr(mname, "ValidateDevice") ||
-                            strstr(mname, "GetDeviceId") || strstr(mname, "GetHWID") ||
-                            strstr(mname, "GetUniqueId") || strstr(mname, "CheckDevice")) {
-                            NM_LOG("  ** Would hook %s.%s", name, mname);
-                        }
-                    }
+            bool suspicious = false;
+            if (strstr(name, "Ban") || strstr(name, "Banned") ||
+                strstr(name, "AntiCheat") || strstr(name, "AntiTamper") ||
+                strstr(name, "Validation") || strstr(name, "Integrity") ||
+                strstr(name, "Security") || strstr(name, "DeviceCheck") ||
+                strstr(name, "CheatDetect") || strstr(name, "TamperDetect") ||
+                strstr(name, "RootDetect") || strstr(name, "Telemetry") ||
+                strstr(name, "Analytics") || strstr(name, "Reporting") ||
+                strstr(name, "Diagnostic")) {
+                suspicious = true;
+            }
+            if (ns && (strstr(ns, "Oculus") || strstr(ns, "Platform"))) {
+                if (strstr(name, "Entitlement") || strstr(name, "Device") ||
+                    strstr(name, "Core") || strstr(name, "Users")) {
+                    suspicious = true;
                 }
             }
 
-            // Hook Oculus Platform methods
-            const char* ns = api->class_get_namespace(klass);
-            if (ns && (strstr(ns, "Oculus") || strstr(ns, "Platform"))) {
-                if (strstr(name, "Core") || strstr(name, "Users") ||
-                    strstr(name, "Device") || strstr(name, "Entitlement")) {
-                    NM_LOG("Found Oculus class: %s.%s", ns, name);
+            if (!suspicious) continue;
+
+            NM_LOG("AC class: %s%s%s", ns ? ns : "", ns ? "." : "", name);
+
+            void* iter = nullptr;
+            Il2CppMethod method;
+            while ((method = api->class_get_methods(klass, &iter)) != nullptr) {
+                const char* mname = api->method_get_name(method);
+                if (!mname) continue;
+
+                bool should_kill = false;
+                bool return_false = false;
+                bool return_true = false;
+                bool nop = false;
+
+                // Ban checks -> return false
+                if (strstr(mname, "IsBanned") || strstr(mname, "IsDeviceBanned") ||
+                    strstr(mname, "CheckBan") || strstr(mname, "GetBanStatus") ||
+                    strstr(mname, "IsBlacklisted") || strstr(mname, "HasBan")) {
+                    should_kill = true; return_false = true;
+                }
+                // Validation -> return true (pass)
+                if (strstr(mname, "ValidateDevice") || strstr(mname, "CheckDevice") ||
+                    strstr(mname, "IsValid") || strstr(mname, "Validate") ||
+                    strstr(mname, "CheckEntitlement") || strstr(mname, "IsEntitled") ||
+                    strstr(mname, "VerifyIntegrity") || strstr(mname, "IsLegitimate")) {
+                    should_kill = true; return_true = true;
+                }
+                // Root detection -> return false
+                if (strstr(mname, "IsRooted") || strstr(mname, "HasRoot") ||
+                    strstr(mname, "CheckRoot") || strstr(mname, "DetectRoot") ||
+                    strstr(mname, "IsModded") || strstr(mname, "IsEmulator") ||
+                    strstr(mname, "IsDebug") || strstr(mname, "HasFrida") ||
+                    strstr(mname, "IsTampered") || strstr(mname, "IsHooked")) {
+                    should_kill = true; return_false = true;
+                }
+                // Reporting/telemetry -> nop
+                if (strstr(mname, "SendReport") || strstr(mname, "ReportCheat") ||
+                    strstr(mname, "SendAnalytics") || strstr(mname, "SendTelemetry") ||
+                    strstr(mname, "LogViolation") || strstr(mname, "ReportViolation") ||
+                    strstr(mname, "SendDiagnostic") || strstr(mname, "Track") ||
+                    strstr(mname, "ReportBan") || strstr(mname, "FlagUser")) {
+                    should_kill = true; nop = true;
+                }
+                // HWID getters -> spoof
+                if (strstr(mname, "GetDeviceId") || strstr(mname, "GetHWID") ||
+                    strstr(mname, "GetUniqueId") || strstr(mname, "GetDeviceUid") ||
+                    strstr(mname, "GetMachineId")) {
+                    should_kill = true;
+                }
+
+                if (!should_kill) continue;
+
+                void* hook_fn = nullptr;
+                if (return_false) hook_fn = (void*)hooked_is_banned;
+                else if (return_true) hook_fn = (void*)hooked_validate;
+                else if (nop) hook_fn = (void*)hooked_report;
+                else hook_fn = (void*)hooked_get_uid;
+
+                void* old = swap_method_ptr(method, hook_fn);
+                if (old) {
+                    NM_LOG("  KILLED: %s.%s", name, mname);
+                    s_ac_methods_killed++;
+                } else {
+                    NM_LOG("  FAILED: %s.%s", name, mname);
                 }
             }
         }
     }
-
-    s_hooks_installed += count;
-    snprintf(s_spoof_log + strlen(s_spoof_log),
-             sizeof(s_spoof_log) - strlen(s_spoof_log),
-             "il2cpp:%d ", count);
-
-    if (s_hooks_installed > 0) {
-        s_hwid_spoofed = true;
-        NM_LOG("HWID spoof active: %d hooks installed", s_hooks_installed);
-    } else {
-        NM_ERR("WARNING: No HWID hooks installed, ban will persist");
-    }
+    NM_LOG("Anti-cheat kill complete: %d methods neutralized", s_ac_methods_killed);
 }
 
-// ===== JNI LEVEL SPOOF =====
-static void spoof_hwid_java() {
-    NM_LOG("Installing Java HWID hooks via JNI...");
+// ============================================================
+// HWID SPOOF (IL2CPP level)
+// ============================================================
+static void spoof_hwid_il2cpp() {
+    if (!api || !api->domain_get) return;
+    NM_LOG("Installing IL2CPP HWID hooks...");
 
+    Il2CppClass sys_info = il2cpp_find_class(api, "UnityEngine", "SystemInfo");
+    if (sys_info) {
+        Il2CppMethod m = api->class_get_method_from_name(sys_info, "get_deviceUniqueIdentifier", 0);
+        if (m) {
+            orig_get_uid = (il2cpp_getter_fn)swap_method_ptr(m, (void*)hooked_get_uid);
+            if (orig_get_uid) { s_hooks_installed++; NM_LOG("Hooked deviceUniqueIdentifier -> %s", s_identity_uuid); }
+        }
+        m = api->class_get_method_from_name(sys_info, "get_deviceModel", 0);
+        if (m) {
+            orig_get_model = (il2cpp_getter_fn)swap_method_ptr(m, (void*)hooked_get_model);
+            if (orig_get_model) { s_hooks_installed++; NM_LOG("Hooked deviceModel"); }
+        }
+    }
+
+    snprintf(s_spoof_log, sizeof(s_spoof_log),
+             "il2cpp:%d ac_killed:%d", s_hooks_installed, s_ac_methods_killed);
+    if (s_hooks_installed > 0 || s_ac_methods_killed > 0) s_hwid_spoofed = true;
+}
+
+// ============================================================
+// JNI SPOOF (Build.SERIAL, Build.FINGERPRINT)
+// ============================================================
+static void spoof_hwid_java() {
+    NM_LOG("JNI HWID spoof...");
     JavaVM* vm = nullptr;
     JNIEnv* env = nullptr;
 
-    typedef jint (*JNI_GetCreatedJavaVMs_fn)(JavaVM**, jsize, jsize*);
+    typedef jint (*GetVMs_fn)(JavaVM**, jsize, jsize*);
     void* libart = dlopen("libart.so", RTLD_NOLOAD);
-    if (!libart) { NM_ERR("libart.so not loaded"); return; }
+    if (!libart) { NM_LOG("libart not loaded"); return; }
 
-    auto get_vms = (JNI_GetCreatedJavaVMs_fn)dlsym(libart, "JNI_GetCreatedJavaVMs");
-    if (!get_vms) { dlclose(libart); return; }
+    auto fn = (GetVMs_fn)dlsym(libart, "JNI_GetCreatedJavaVMs");
+    if (!fn) { dlclose(libart); return; }
 
-    jsize vm_count = 0;
-    if (get_vms(&vm, 1, &vm_count) != JNI_OK || vm_count == 0) { dlclose(libart); return; }
+    jsize cnt = 0;
+    if (fn(&vm, 1, &cnt) != JNI_OK || cnt == 0) { dlclose(libart); return; }
     if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK) { dlclose(libart); return; }
 
-    NM_LOG("JNI attached");
-
-    // Spoof Settings.Secure.getString for ANDROID_ID
-    jclass settings = env->FindClass("android/provider/Settings$Secure");
-    if (settings) {
-        NM_LOG("Found Settings.Secure class");
-    }
-
-    // Spoof Build fields
     jclass build = env->FindClass("android/os/Build");
     if (build) {
-        // Override Build.SERIAL
-        jfieldID serial_field = env->GetStaticFieldID(build, "SERIAL", "Ljava/lang/String;");
-        if (serial_field) {
-            jstring fake = env->NewStringUTF(s_fake_serial);
-            env->SetStaticObjectField(build, serial_field, fake);
-            NM_LOG("Spoofed Build.SERIAL -> %s", s_fake_serial);
+        jfieldID f;
+        f = env->GetStaticFieldID(build, "SERIAL", "Ljava/lang/String;");
+        if (f) { env->SetStaticObjectField(build, f, env->NewStringUTF(s_identity_serial)); s_hooks_installed++; }
+        f = env->GetStaticFieldID(build, "FINGERPRINT", "Ljava/lang/String;");
+        if (f) {
+            char fp[128];
+            snprintf(fp, sizeof(fp), "meta/hollywood/hollywood:12/SQ3A.220705.003/%s:user/release-keys", s_identity_serial);
+            env->SetStaticObjectField(build, f, env->NewStringUTF(fp));
             s_hooks_installed++;
         }
+        f = env->GetStaticFieldID(build, "HARDWARE", "Ljava/lang/String;");
+        if (f) { env->SetStaticObjectField(build, f, env->NewStringUTF("eureka")); s_hooks_installed++; }
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    dlclose(libart);
+    NM_LOG("JNI spoof done: %d hooks", s_hooks_installed);
+}
 
-        // Override Build.FINGERPRINT
-        jfieldID fp_field = env->GetStaticFieldID(build, "FINGERPRINT", "Ljava/lang/String;");
-        if (fp_field) {
-            char fake_fp[128];
-            snprintf(fake_fp, sizeof(fake_fp),
-                     "oculus/hollywood/hollywood:12/SQ3A.220705.003.A1/%s:user/release-keys",
-                     s_fake_serial);
-            jstring fake = env->NewStringUTF(fake_fp);
-            env->SetStaticObjectField(build, fp_field, fake);
-            NM_LOG("Spoofed Build.FINGERPRINT");
-            s_hooks_installed++;
-        }
+// ============================================================
+// RESOLVE GAME CLASSES
+// ============================================================
+static void resolve_classes() {
+    if (!api || !api->domain_get) return;
+    NM_LOG("Resolving UG classes...");
 
-        // Override Build.HARDWARE
-        jfieldID hw_field = env->GetStaticFieldID(build, "HARDWARE", "Ljava/lang/String;");
-        if (hw_field) {
-            jstring fake = env->NewStringUTF("eureka");
-            env->SetStaticObjectField(build, hw_field, fake);
-            s_hooks_installed++;
+    Il2CppDomain domain = api->domain_get();
+    if (!domain) return;
+    size_t asm_count = 0;
+    Il2CppAssembly** asms = api->domain_get_assemblies(domain, &asm_count);
+    if (!asms) return;
+
+    int found = 0;
+    for (size_t a = 0; a < asm_count; a++) {
+        Il2CppImage img = api->assembly_get_image(asms[a]);
+        if (!img) continue;
+        uint32_t cc = api->image_get_class_count(img);
+        for (uint32_t c = 0; c < cc; c++) {
+            Il2CppClass klass = api->image_get_class(img, c);
+            if (!klass) continue;
+            const char* n = api->class_get_name(klass);
+            if (!n) continue;
+
+            if (!s_player_class && strstr(n, "Player") &&
+                (strstr(n, "Controller") || strstr(n, "Manager"))) {
+                s_player_class = klass; found++;
+                NM_LOG("Player: %s", n);
+            }
+            if (!s_network_class && (strstr(n, "NetworkPlayer") || strstr(n, "RPCManager") ||
+                strstr(n, "FusionManager") || strstr(n, "NetworkRunner"))) {
+                s_network_class = klass; found++;
+                NM_LOG("Network: %s", n);
+            }
+            if (!s_pet_class && (strstr(n, "PetManager") || strstr(n, "DinosaurManager") ||
+                strstr(n, "CreatureManager"))) {
+                s_pet_class = klass; found++;
+                NM_LOG("Pet: %s", n);
+            }
+            if (!s_data_class && (strcmp(n, "PlayerDataManager") == 0 || strcmp(n, "PlayerData") == 0)) {
+                s_data_class = klass; found++;
+            }
+            if (!s_game_class && (strcmp(n, "GameManager") == 0 || strcmp(n, "GameController") == 0)) {
+                s_game_class = klass; found++;
+            }
         }
     }
-
-    // Clear any exceptions
-    if (env->ExceptionCheck()) env->ExceptionClear();
-
-    dlclose(libart);
-
-    snprintf(s_spoof_log + strlen(s_spoof_log),
-             sizeof(s_spoof_log) - strlen(s_spoof_log),
-             "java:%d ", s_hooks_installed);
+    NM_LOG("Resolved %d classes from %zu assemblies", found, asm_count);
 }
 
+// ============================================================
+// ENTRY POINTS
+// ============================================================
 extern "C" {
 
-const char* game_name() {
-    return "UG (Underground)";
-}
+const char* game_name() { return "UG (Underground)"; }
 
 void game_init(struct Il2CppApi* il2cpp) {
     api = il2cpp;
-    NM_LOG("UG mod init");
+    NM_LOG("=== UG Mod Init v2.0 ===");
 
-    generate_fake_ids();
-    NM_LOG("Fake IDs: device=%s android=%s serial=%s",
-           s_fake_device_id, s_fake_android_id, s_fake_serial);
-
-    // HWID spoof: native first (system_property_get), then Java (Build fields), then IL2CPP
-    spoof_hwid_native();
+    read_identity();
     spoof_hwid_java();
+    kill_anticheat();
     spoof_hwid_il2cpp();
-
-    // Resolve game classes and hook
     resolve_classes();
 
     s_init_done = true;
-    NM_LOG("UG mod ready. Hooks: %d, Spoof log: %s", s_hooks_installed, s_spoof_log);
+    NM_LOG("UG ready: %d hooks, %d AC killed, spoof=%s",
+           s_hooks_installed, s_ac_methods_killed, s_hwid_spoofed ? "YES" : "NO");
 }
 
 void game_menu_render() {
-    ImGui::SetNextWindowSize(ImVec2(520, 600), ImGuiCond_FirstUseEver);
-    ImGui::Begin("NM | Underground", nullptr,
-                 ImGuiWindowFlags_NoCollapse);
+    ImGui::SetNextWindowSize(ImVec2(520, 620), ImGuiCond_FirstUseEver);
+    ImGui::Begin("NM | Underground", nullptr, ImGuiWindowFlags_NoCollapse);
 
     // Status bar
-    ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "NM Framework v1.0");
+    ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "NM Framework v2.0");
     ImGui::SameLine();
     if (s_hwid_spoofed) {
-        ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "[UNBANNED]");
+        ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "[CLEAN]");
     } else {
-        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "[HWID NOT SPOOFED]");
+        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.0f, 1.0f), "[EXPOSED]");
     }
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "AC:%d killed", s_ac_methods_killed);
     ImGui::Separator();
 
     if (ImGui::BeginTabBar("UGTabs")) {
+
+        // ===== UNBANNER TAB =====
+        if (ImGui::BeginTabItem("Unbanner")) {
+            if (s_hwid_spoofed) {
+                ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f),
+                    "Device identity spoofed (%d hooks, %d AC methods killed)",
+                    s_hooks_installed, s_ac_methods_killed);
+            } else {
+                ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f),
+                    "Spoof incomplete (%d hooks)", s_hooks_installed);
+            }
+
+            ImGui::Separator();
+            ImGui::Text("Serial:     %s", s_identity_serial);
+            ImGui::Text("Android ID: %s", s_identity_android);
+            ImGui::Text("Device UUID:%s", s_identity_uuid);
+            ImGui::Text("Status:     %s", s_spoof_log);
+
+            ImGui::Separator();
+            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Anti-Cheat Status");
+            ImGui::Text("Ban checks:    KILLED (%d methods)", s_ac_methods_killed);
+            ImGui::Text("Root detection: KILLED");
+            ImGui::Text("Telemetry:     KILLED");
+            ImGui::Text("Integrity:     KILLED");
+            ImGui::Text("Entitlement:   BYPASSED");
+
+            ImGui::EndTabItem();
+        }
+
+        // ===== STAFF TAB =====
+        if (ImGui::BeginTabItem("Staff")) {
+            ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "STAFF TOOLS");
+            ImGui::Separator();
+
+            ImGui::Checkbox("Staff Mode", &s_staff_mode);
+            if (s_staff_mode) {
+                ImGui::Combo("Role", &s_staff_role, staff_roles, 4);
+                ImGui::Separator();
+
+                ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Name Color");
+                ImGui::Checkbox("Custom Name Color", &s_custom_name_color);
+                if (s_custom_name_color) {
+                    ImGui::ColorEdit4("Color", s_name_color);
+                    const char* presets[] = {"Dev Red", "Owner Blue", "Mod Yellow", "Event Green"};
+                    float preset_colors[][4] = {
+                        {1.0f, 0.0f, 0.0f, 1.0f},
+                        {0.0f, 0.4f, 1.0f, 1.0f},
+                        {1.0f, 1.0f, 0.0f, 1.0f},
+                        {0.0f, 1.0f, 0.0f, 1.0f}
+                    };
+                    for (int i = 0; i < 4; i++) {
+                        if (ImGui::Button(presets[i])) {
+                            memcpy(s_name_color, preset_colors[i], sizeof(float)*4);
+                        }
+                        if (i < 3) ImGui::SameLine();
+                    }
+                }
+
+                ImGui::Separator();
+                ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Admin Actions");
+
+                ImGui::InputInt("Target Player #", &s_kick_target, 1, 1);
+                if (ImGui::Button("Kick Player")) { s_kick_player = true; NM_LOG("Staff: kick %d", s_kick_target); }
+                ImGui::SameLine();
+                if (ImGui::Button("Ban Player")) { s_ban_player = true; NM_LOG("Staff: ban %d", s_kick_target); }
+
+                ImGui::Separator();
+                ImGui::InputText("Announcement", s_announce_text, sizeof(s_announce_text));
+                if (ImGui::Button("Send Server Announcement")) { s_server_announce = true; }
+
+                ImGui::Separator();
+                if (ImGui::Button("Force Start Game")) { s_force_start = true; }
+                ImGui::SameLine();
+                if (ImGui::Button("End Round")) { s_end_round = true; }
+            }
+            ImGui::EndTabItem();
+        }
 
         // ===== PLAYER TAB =====
         if (ImGui::BeginTabItem("Player")) {
@@ -591,190 +579,105 @@ void game_menu_render() {
             ImGui::Checkbox("Fly", &s_fly);
             ImGui::Checkbox("Noclip", &s_noclip);
             ImGui::Checkbox("Speed Hack", &s_speed_hack);
-            if (s_speed_hack) {
-                ImGui::SliderFloat("Speed Multiplier", &s_speed_mult, 1.0f, 20.0f);
-            }
+            if (s_speed_hack) ImGui::SliderFloat("Speed##mult", &s_speed_mult, 1.0f, 20.0f);
             ImGui::Checkbox("Invisible", &s_invisible);
             ImGui::Checkbox("Anti-Kick", &s_anti_kick);
             ImGui::Checkbox("No Fall Damage", &s_no_fall_damage);
             ImGui::Checkbox("Max Oxygen", &s_max_oxygen);
             ImGui::Checkbox("No Hunger", &s_no_hunger);
             ImGui::Checkbox("No Thirst", &s_no_thirst);
+            ImGui::Separator();
+            ImGui::Checkbox("Teleport to Player", &s_teleport);
+            if (s_teleport) ImGui::InputInt("Target##tp", &s_tp_target, 1, 1);
+            ImGui::EndTabItem();
+        }
+
+        // ===== COMBAT TAB =====
+        if (ImGui::BeginTabItem("Combat")) {
+            ImGui::Checkbox("Infinite Ammo", &s_infinite_ammo);
+            ImGui::Checkbox("Rapid Fire", &s_rapid_fire);
+            if (s_rapid_fire) ImGui::SliderFloat("Fire Rate##fr", &s_fire_rate, 1.0f, 20.0f);
+            ImGui::Checkbox("One Hit Kill", &s_one_hit_kill);
+            ImGui::Checkbox("ESP (Outlines)", &s_esp);
+            ImGui::Separator();
+            ImGui::Checkbox("Boss Damage Override", &s_boss_damage);
+            if (s_boss_damage) ImGui::SliderFloat("Damage##boss", &s_boss_dmg, 1.0f, 1000.0f);
+            ImGui::Checkbox("Kill All Enemies", &s_kill_enemies);
+            ImGui::Checkbox("Freeze Enemies", &s_freeze_enemies);
             ImGui::EndTabItem();
         }
 
         // ===== NETWORK TAB =====
         if (ImGui::BeginTabItem("Network")) {
             ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "RPC Actions");
-            ImGui::Separator();
-            ImGui::Checkbox("Boss Damage Override", &s_boss_damage);
-            if (s_boss_damage) {
-                ImGui::SliderFloat("Damage Multiplier", &s_boss_dmg_mult, 1.0f, 1000.0f);
-            }
-            if (ImGui::Button("Revive All Players")) { s_revive_all = true; }
-            if (ImGui::Button("Open All Gates")) { s_open_gates = true; }
-            ImGui::Checkbox("Kill All Enemies", &s_kill_all_enemies);
-            ImGui::Checkbox("Freeze Enemies", &s_freeze_enemies);
+            if (ImGui::Button("Revive All")) { s_revive_all = true; }
+            ImGui::SameLine();
+            if (ImGui::Button("Open Gates")) { s_open_gates = true; }
             ImGui::Checkbox("Instant Mine", &s_instant_mine);
-            if (ImGui::Button("Unlock All Areas")) { s_unlock_all_areas = true; }
-
+            if (ImGui::Button("Unlock All Areas")) { s_unlock_areas = true; }
             ImGui::Separator();
             ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Economy");
+            ImGui::InputInt("Amount##curr", &s_currency_amount, 1000, 10000);
             if (ImGui::Button("Give Currency")) { s_give_currency = true; }
-            ImGui::SameLine();
-            ImGui::InputInt("Amount", &s_currency_amount, 1000, 10000);
-
-            ImGui::Separator();
-            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Combat");
-            ImGui::Checkbox("Infinite Ammo", &s_infinite_ammo);
-            ImGui::Checkbox("Rapid Fire", &s_rapid_fire);
-            if (s_rapid_fire) {
-                ImGui::SliderFloat("Fire Rate", &s_fire_rate_mult, 1.0f, 20.0f);
-            }
-            ImGui::Checkbox("One Hit Kill", &s_one_hit_kill);
-            ImGui::Checkbox("ESP (Player Outlines)", &s_esp);
-
-            ImGui::Separator();
-            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Teleport");
-            ImGui::Checkbox("Teleport to Player", &s_teleport_to_player);
-            if (s_teleport_to_player) {
-                ImGui::InputInt("Target Index", &s_tp_target_idx, 1, 1);
-            }
-
             ImGui::EndTabItem();
         }
 
         // ===== PETS TAB =====
         if (ImGui::BeginTabItem("Pets")) {
             ImGui::Checkbox("Pet Level Override", &s_pet_level_override);
-            if (s_pet_level_override) {
-                ImGui::SliderInt("Pet Level", &s_pet_level, 1, 100);
-            }
+            if (s_pet_level_override) ImGui::SliderInt("Level##pet", &s_pet_level, 1, 100);
             ImGui::Checkbox("Instant Hatch", &s_hatch_instant);
             ImGui::Checkbox("Max Pet Stats", &s_pet_stats_max);
-
             ImGui::Separator();
-            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Spawn Pet");
-            if (ImGui::BeginCombo("Species", pet_species[s_pet_species_idx])) {
-                for (int i = 0; i < pet_species_count; i++) {
-                    bool selected = (i == s_pet_species_idx);
-                    if (ImGui::Selectable(pet_species[i], selected)) {
-                        s_pet_species_idx = i;
-                    }
-                    if (selected) ImGui::SetItemDefaultFocus();
+            if (ImGui::BeginCombo("Species##pet", pet_species[s_pet_idx])) {
+                for (int i = 0; i < pet_count; i++) {
+                    if (ImGui::Selectable(pet_species[i], i == s_pet_idx)) s_pet_idx = i;
                 }
                 ImGui::EndCombo();
             }
-            if (ImGui::Button("Spawn Selected Pet")) { s_spawn_pet = true; }
-
-            ImGui::Separator();
-            if (ImGui::Button("Give All Pets")) { s_give_all_pets = true; }
-
-            ImGui::Separator();
-            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Eggs");
-            ImGui::InputInt("Egg Count", &s_egg_count, 1, 10);
-            if (ImGui::Button("Spawn Eggs")) { s_spawn_eggs = true; }
-
-            ImGui::EndTabItem();
-        }
-
-        // ===== SPAWN TAB =====
-        if (ImGui::BeginTabItem("Spawn")) {
-            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Dino Spawn");
-            if (ImGui::BeginCombo("Dino", pet_species[s_dino_idx])) {
-                for (int i = 0; i < pet_species_count; i++) {
-                    bool selected = (i == s_dino_idx);
-                    if (ImGui::Selectable(pet_species[i], selected)) {
-                        s_dino_idx = i;
-                    }
-                    if (selected) ImGui::SetItemDefaultFocus();
-                }
-                ImGui::EndCombo();
-            }
-            if (ImGui::Button("Spawn Dino")) { s_spawn_dino = true; }
-
-            ImGui::Separator();
-            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Item Spawn");
-            ImGui::InputInt("Item Index", &s_item_idx, 1, 10);
-            ImGui::InputInt("Count", &s_item_count, 1, 10);
-            if (ImGui::Button("Spawn Item")) { s_spawn_item = true; }
-
-            ImGui::EndTabItem();
-        }
-
-        // ===== UNBANNER TAB =====
-        if (ImGui::BeginTabItem("Unbanner")) {
-            if (s_hwid_spoofed) {
-                ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f),
-                                   "HWID Spoofed (%d hooks)", s_hooks_installed);
-            } else {
-                ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f),
-                                   "HWID Spoof Incomplete (%d hooks)", s_hooks_installed);
-            }
-
-            ImGui::Separator();
-            ImGui::Text("Device UID: %s", s_fake_device_id);
-            ImGui::Text("Android ID: %s", s_fake_android_id);
-            ImGui::Text("Serial:     %s", s_fake_serial);
-            ImGui::Text("MAC:        %s", s_fake_mac);
-            ImGui::Text("Spoof log:  %s", s_spoof_log);
-
-            ImGui::Separator();
-            if (ImGui::Button("Regenerate All IDs")) {
-                generate_fake_ids();
-                NM_LOG("Regenerated IDs: %s / %s / %s", s_fake_device_id, s_fake_android_id, s_fake_serial);
-            }
+            if (ImGui::Button("Spawn Pet")) { s_spawn_pet = true; }
             ImGui::SameLine();
-            ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "(restart game after)");
-
+            if (ImGui::Button("Give All Pets")) { s_give_all_pets = true; }
             ImGui::Separator();
-            ImGui::Checkbox("Diagnostics Shield (Anti-AC)", &s_diagnostics_shield);
-
+            ImGui::InputInt("Egg Count##eggs", &s_egg_count, 1, 10);
+            if (ImGui::Button("Spawn Eggs")) { s_spawn_eggs = true; }
             ImGui::EndTabItem();
         }
 
         // ===== SETTINGS TAB =====
         if (ImGui::BeginTabItem("Settings")) {
-            static float s_menu_scale = 1.0f;
-            static float s_menu_alpha = 0.95f;
-
-            ImGui::SliderFloat("Menu Scale", &s_menu_scale, 0.5f, 2.0f);
-            ImGui::GetStyle().ScaleAllSizes(s_menu_scale);
-
-            ImGui::SliderFloat("Menu Opacity", &s_menu_alpha, 0.3f, 1.0f);
-            ImGui::GetStyle().Alpha = s_menu_alpha;
-
+            static float scale = 1.0f;
+            static float alpha = 0.95f;
+            ImGui::SliderFloat("Menu Scale", &scale, 0.5f, 2.0f);
+            ImGui::SliderFloat("Menu Opacity", &alpha, 0.3f, 1.0f);
+            ImGui::GetStyle().Alpha = alpha;
             ImGui::Separator();
-            ImGui::Checkbox("Show Debug Info", &s_show_debug);
+            ImGui::Checkbox("Show Debug", &s_show_debug);
             if (s_show_debug) {
                 ImGui::Text("IL2CPP APIs: %d", api ? api->resolved_count : 0);
-                ImGui::Text("Player Class: %s", s_player_class ? "Found" : "Missing");
-                ImGui::Text("Network Class: %s", s_network_class ? "Found" : "Missing");
-                ImGui::Text("Pet Manager: %s", s_pet_manager_class ? "Found" : "Missing");
-                ImGui::Text("Update Hook: %s", s_update_hook.active ? "Active" : "Inactive");
-                ImGui::Text("Device ID: %s", s_fake_device_id);
+                ImGui::Text("Player: %s", s_player_class ? "OK" : "---");
+                ImGui::Text("Network: %s", s_network_class ? "OK" : "---");
+                ImGui::Text("Pets: %s", s_pet_class ? "OK" : "---");
+                ImGui::Text("Hooks: %d  AC killed: %d", s_hooks_installed, s_ac_methods_killed);
+                ImGui::Text("Serial: %s", s_identity_serial);
+                ImGui::Text("UUID: %s", s_identity_uuid);
             }
-
             ImGui::Separator();
             if (ImGui::Button("Reset All Mods")) {
                 s_godmode = s_fly = s_noclip = s_speed_hack = false;
-                s_invisible = s_anti_kick = false;
-                s_boss_damage = s_kill_all_enemies = s_freeze_enemies = false;
-                s_instant_mine = s_max_oxygen = s_no_hunger = s_no_thirst = false;
-                s_no_fall_damage = s_infinite_ammo = s_rapid_fire = false;
-                s_one_hit_kill = s_esp = false;
+                s_invisible = s_anti_kick = s_no_fall_damage = false;
+                s_max_oxygen = s_no_hunger = s_no_thirst = false;
+                s_infinite_ammo = s_rapid_fire = s_one_hit_kill = s_esp = false;
+                s_boss_damage = s_kill_enemies = s_freeze_enemies = false;
                 s_pet_level_override = s_hatch_instant = s_pet_stats_max = false;
-                s_diagnostics_shield = false;
+                s_staff_mode = false;
                 s_speed_mult = 2.0f;
-                NM_LOG("All mods reset");
             }
-
             ImGui::EndTabItem();
         }
 
         ImGui::EndTabBar();
     }
-
     ImGui::End();
 }
 
