@@ -125,10 +125,12 @@ log "Staged to $TMP"
 am force-stop "$PKG" 2>/dev/null
 sleep 1
 
-# Launch game
+# Launch game (Gilla uses custom guard activity, NOT standard Unity)
 log "Launching $PKG..."
-am start -n "$PKG/com.unity3d.player.UnityPlayerActivity" 2>/dev/null
-if [ $? -ne 0 ]; then
+am start -n "$PKG/com.gilla.guard.GillaGameActivity" 2>/dev/null
+LAUNCH_RET=$?
+if [ $LAUNCH_RET -ne 0 ]; then
+    log "Guard activity failed ($LAUNCH_RET), trying monkey launch..."
     monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 2>/dev/null
 fi
 
