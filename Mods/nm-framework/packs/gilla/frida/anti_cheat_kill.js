@@ -35,14 +35,16 @@
   }
 
   waitForIl2Cpp(function () {
-    // Give IL2CPP time to initialize
-    setTimeout(function () {
+    // Patch ASAP: try immediately, retry at 500ms and 2s for any that fail
+    function tryPatch(attempt) {
       try {
         patchAntiCheat();
       } catch (e) {
-        console.log('[nm-anti] patch failed: ' + e);
+        console.log('[nm-anti] patch attempt ' + attempt + ' failed: ' + e);
+        if (attempt < 3) setTimeout(function () { tryPatch(attempt + 1); }, attempt === 1 ? 500 : 2000);
       }
-    }, 3000);
+    }
+    tryPatch(1);
   });
 
   function patchAntiCheat() {

@@ -1,6 +1,144 @@
 'use strict';
 // NM Root Hide - Frida Java-layer root/Frida detection bypass
 // Hides: su, Magisk, KernelSU, Frida, debugger, root packages
+// + Native-level Frida self-hiding (maps, threads, files)
+
+// ============================================================
+// NATIVE FRIDA HIDE (runs immediately, before Java.perform)
+// ============================================================
+(function () {
+  var FRIDA_STRINGS = ['frida', 'gadget', 'gum-js-loop', 'gmain', 'gdbus',
+    'linjector', 'pool-frida', 'frida-agent', 're.frida.server'];
+
+  function isFridaLine(line) {
+    var lower = line.toLowerCase();
+    for (var i = 0; i < FRIDA_STRINGS.length; i++) {
+      if (lower.indexOf(FRIDA_STRINGS[i]) !== -1) return true;
+    }
+    return false;
+  }
+
+  // Hook fopen + fgets to filter /proc/self/maps and /proc/self/status
+  try {
+    var fds = {};
+    var fopenPtr = Module.findExportByName('libc.so', 'fopen');
+    var fgetsPtr = Module.findExportByName('libc.so', 'fgets');
+    if (fopenPtr && fgetsPtr) {
+      Interceptor.attach(fopenPtr, {
+        onEnter: function (args) { this.path = args[0].readCString(); },
+        onLeave: function (retval) {
+          if (retval.isNull()) return;
+          var p = this.path;
+          if (p && (p.indexOf('/proc/self/maps') !== -1 || p.indexOf('/proc/self/smaps') !== -1)) {
+            fds[retval.toString()] = true;
+          }
+        }
+      });
+      Interceptor.attach(fgetsPtr, {
+        onEnter: function (args) { this.buf = args[0]; this.fp = args[2]; },
+        onLeave: function (retval) {
+          if (retval.isNull()) return;
+          if (fds[this.fp.toString()]) {
+            var line = this.buf.readCString();
+            if (line && isFridaLine(line)) {
+              // Replace with empty line to skip this entry
+              this.buf.writeUtf8String('');
+              retval.replace(ptr(0));
+            }
+          }
+        }
+      });
+    }
+  } catch (e) {}
+
+  // Hook openat to hide /proc/self/task/*/comm containing frida thread names
+  try {
+    var readPtr = Module.findExportByName('libc.so', 'read');
+    var openatPtr = Module.findExportByName('libc.so', 'openat');
+    var commFds = {};
+    if (openatPtr) {
+      Interceptor.attach(openatPtr, {
+        onEnter: function (args) {
+          this.path = args[1].readCString();
+        },
+        onLeave: function (retval) {
+          var p = this.path;
+          if (p && p.indexOf('/task/') !== -1 && p.indexOf('/comm') !== -1) {
+            commFds[retval.toInt32()] = true;
+          }
+        }
+      });
+    }
+    if (readPtr) {
+      Interceptor.attach(readPtr, {
+        onEnter: function (args) { this.fd = args[0].toInt32(); this.buf = args[1]; },
+        onLeave: function (retval) {
+          if (commFds[this.fd] && retval.toInt32() > 0) {
+            var name = this.buf.readCString();
+            if (name && isFridaLine(name)) {
+              this.buf.writeUtf8String('Thread-' + this.fd + '\n');
+            }
+          }
+        }
+      });
+    }
+  } catch (e) {}
+
+  // Block connect() to Frida ports 27042/27043
+  try {
+    var connectPtr = Module.findExportByName('libc.so', 'connect');
+    if (connectPtr) {
+      Interceptor.attach(connectPtr, {
+        onEnter: function (args) {
+          var sockaddr = args[1];
+          var family = sockaddr.readU16();
+          if (family === 2) { // AF_INET
+            var port = (sockaddr.add(2).readU8() << 8) | sockaddr.add(3).readU8();
+            if (port === 27042 || port === 27043) {
+              this.block = true;
+            }
+          }
+        },
+        onLeave: function (retval) {
+          if (this.block) retval.replace(ptr(-1));
+        }
+      });
+    }
+  } catch (e) {}
+
+  // Hide Frida files from access/stat
+  try {
+    var FRIDA_PATHS = ['/data/local/tmp/frida', '/data/local/tmp/re.frida',
+      '/data/local/tmp/frida-server', '/data/local/tmp/linjector'];
+    var accessPtr = Module.findExportByName('libc.so', 'access');
+    if (accessPtr) {
+      Interceptor.attach(accessPtr, {
+        onEnter: function (args) {
+          var p = args[0].readCString();
+          if (p) {
+            var lower = p.toLowerCase();
+            for (var i = 0; i < FRIDA_PATHS.length; i++) {
+              if (lower.indexOf(FRIDA_PATHS[i]) !== -1) {
+                this.block = true;
+                break;
+              }
+            }
+            if (lower.indexOf('frida') !== -1) this.block = true;
+          }
+        },
+        onLeave: function (retval) {
+          if (this.block) retval.replace(ptr(-1));
+        }
+      });
+    }
+  } catch (e) {}
+
+  console.log('[nm-hide] native frida hiding active');
+})();
+
+// ============================================================
+// JAVA ROOT HIDE
+// ============================================================
 (function () {
   if (typeof Java === 'undefined' || !Java.available) return;
 

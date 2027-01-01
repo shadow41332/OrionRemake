@@ -119,20 +119,28 @@ log "frida-inject: $INJECT"
 BUNDLE="$FRIDA_DIR/run.js"
 : > "$BUNDLE"
 
-# 1. Root hide (Java layer)
-[ -f "$FRIDA_DIR/root_hide.js" ] && {
+# Debug: show what files are in frida dir
+log "Files in $FRIDA_DIR:"
+ls -la "$FRIDA_DIR/" >> "$LOG" 2>&1
+
+# 1. Root hide (Java layer + native Frida hide)
+if [ -f "$FRIDA_DIR/root_hide.js" ]; then
     cat "$FRIDA_DIR/root_hide.js" >> "$BUNDLE"
     echo "" >> "$BUNDLE"
-    log "Added: root_hide.js"
-}
+    log "Added: root_hide.js ($(wc -c < "$FRIDA_DIR/root_hide.js") bytes)"
+else
+    log "WARNING: root_hide.js NOT FOUND at $FRIDA_DIR/root_hide.js"
+fi
 
 # 2. Anti-cheat kill (IL2CPP layer)
-[ -f "$FRIDA_DIR/anti_cheat_kill.js" ] && {
+if [ -f "$FRIDA_DIR/anti_cheat_kill.js" ]; then
     echo ";(function(){" >> "$BUNDLE"
     cat "$FRIDA_DIR/anti_cheat_kill.js" >> "$BUNDLE"
     echo "})();" >> "$BUNDLE"
-    log "Added: anti_cheat_kill.js"
-}
+    log "Added: anti_cheat_kill.js ($(wc -c < "$FRIDA_DIR/anti_cheat_kill.js") bytes)"
+else
+    log "WARNING: anti_cheat_kill.js NOT FOUND at $FRIDA_DIR/anti_cheat_kill.js"
+fi
 
 # 3. Extra scripts
 if [ -d "$FRIDA_DIR/scripts" ]; then
@@ -146,7 +154,15 @@ if [ -d "$FRIDA_DIR/scripts" ]; then
 fi
 
 chmod 644 "$BUNDLE"
-log "Bundle: $(wc -c < "$BUNDLE") bytes"
+BSIZE=$(wc -c < "$BUNDLE")
+log "Bundle: $BSIZE bytes"
+
+if [ "$BSIZE" -lt 100 ]; then
+    log "ERROR: Bundle is too small! JS files missing from $FRIDA_DIR"
+    log "Try: adb push root_hide.js $FRIDA_DIR/"
+    log "     adb push anti_cheat_kill.js $FRIDA_DIR/"
+    exit 1
+fi
 
 # Stop existing game
 am force-stop "$PKG" 2>/dev/null
