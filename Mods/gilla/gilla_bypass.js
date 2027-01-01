@@ -66,7 +66,7 @@
   function resolveIL2CPP() {
     il2cpp = Process.findModuleByName('libil2cpp.so');
     if (!il2cpp) return false;
-    function e(n) { return Module.findExportByName('libil2cpp.so', n); }
+    function e(n) { return il2cpp.getExportByName(n); }
 
     il2cpp_domain_get = new NativeFunction(e('il2cpp_domain_get'), 'pointer', []);
     il2cpp_domain_get_assemblies = new NativeFunction(e('il2cpp_domain_get_assemblies'), 'pointer', ['pointer', 'pointer']);
@@ -97,7 +97,7 @@
     var assemblies = il2cpp_domain_get_assemblies(domain, sizePtr);
     var count = sizePtr.readU32();
     var imgNameFn = new NativeFunction(
-      Module.findExportByName('libil2cpp.so', 'il2cpp_image_get_name'), 'pointer', ['pointer']);
+      il2cpp.getExportByName('il2cpp_image_get_name'), 'pointer', ['pointer']);
     for (var i = 0; i < count; i++) {
       var asm = assemblies.add(i * Process.pointerSize).readPointer();
       var img = il2cpp_assembly_get_image(asm);
@@ -153,6 +153,7 @@
   // ================================================================
   function installRootHide() {
     console.log(TAG + ' Installing root hide...');
+    var libc = Process.findModuleByName('libc.so');
 
     var HIDE_PATHS = [
       '/system/app/Superuser.apk', '/sbin/su', '/system/bin/su',
@@ -175,7 +176,7 @@
 
     // native access()
     try {
-      Interceptor.attach(Module.findExportByName('libc.so', 'access'), {
+      Interceptor.attach(libc.getExportByName('access'), {
         onEnter: function (a) { var p = a[0].readCString(); if (shouldHide(p)) this.block = true; },
         onLeave: function (r) { if (this.block) r.replace(-1); }
       }); hooked++;
@@ -184,7 +185,7 @@
     // native stat/lstat/fstatat
     ['stat', 'lstat', 'fstatat'].forEach(function (fn) {
       try {
-        var p = Module.findExportByName('libc.so', fn);
+        var p = libc.getExportByName(fn);
         if (p) {
           Interceptor.attach(p, {
             onEnter: function (a) {
@@ -200,7 +201,7 @@
     // native open/openat - block root files, flag proc reads
     function hookOpenFn(name, idx) {
       try {
-        var p = Module.findExportByName('libc.so', name);
+        var p = libc.getExportByName(name);
         if (p) {
           Interceptor.attach(p, {
             onEnter: function (a) {
@@ -219,7 +220,7 @@
 
     // native fopen - block root files
     try {
-      Interceptor.attach(Module.findExportByName('libc.so', 'fopen'), {
+      Interceptor.attach(libc.getExportByName('fopen'), {
         onEnter: function (a) { var p = a[0].readCString(); if (shouldHide(p)) this.block = true; },
         onLeave: function (r) { if (this.block) r.replace(ptr(0)); }
       }); hooked++;
@@ -228,13 +229,13 @@
     // /proc/self/maps filter (hide Frida, injected libs, our mods)
     try {
       var mapsFds = {};
-      Interceptor.attach(Module.findExportByName('libc.so', 'open'), {
+      Interceptor.attach(libc.getExportByName('open'), {
         onEnter: function (a) {
           try { var p = a[0].readCString(); if (p && p.indexOf('/proc/self/maps') !== -1) this.isMaps = true; } catch (e) {}
         },
         onLeave: function (r) { if (this.isMaps && r.toInt32() >= 0) mapsFds[r.toInt32()] = true; }
       });
-      Interceptor.attach(Module.findExportByName('libc.so', 'read'), {
+      Interceptor.attach(libc.getExportByName('read'), {
         onEnter: function (a) {
           this.fd = a[0].toInt32(); this.buf = a[1]; this.isMapsRd = mapsFds[this.fd] || false;
         },
@@ -266,7 +267,7 @@
 
     // ptrace anti-debug bypass
     try {
-      Interceptor.attach(Module.findExportByName('libc.so', 'ptrace'), {
+      Interceptor.attach(libc.getExportByName('ptrace'), {
         onEnter: function (a) { if (a[0].toInt32() === 0) this.ad = true; },
         onLeave: function (r) { if (this.ad) r.replace(0); }
       }); hooked++;
@@ -274,7 +275,7 @@
 
     // readlink for /proc/self/exe
     try {
-      Interceptor.attach(Module.findExportByName('libc.so', 'readlink'), {
+      Interceptor.attach(libc.getExportByName('readlink'), {
         onEnter: function (a) {},
         onLeave: function (r) {}
       });
@@ -435,7 +436,7 @@
   function bypassSilverback() {
     var sb = Process.findModuleByName('libsilverback.so');
     if (!sb) {
-      var dlopen = Module.findExportByName(null, 'android_dlopen_ext');
+      var dlopen = Module.getExportByName('android_dlopen_ext');
       if (dlopen) {
         Interceptor.attach(dlopen, {
           onEnter: function (a) {
@@ -571,7 +572,7 @@
     var n = 0;
     for (var i = 0; i < ovrFuncs.length; i++) {
       try {
-        var addr = Module.findExportByName(null, ovrFuncs[i]);
+        var addr = Module.getExportByName(ovrFuncs[i]);
         if (addr) {
           if (ovrFuncs[i].indexOf('Entitlement') !== -1) {
             Interceptor.attach(addr, { onLeave: function (r) {} });
