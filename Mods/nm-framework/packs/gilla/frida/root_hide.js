@@ -1,13 +1,15 @@
 'use strict';
-// NM Root Hide - Java-layer root/Frida detection bypass
-// Hides: su, Magisk, KernelSU, Frida files, debugger, root packages
-// Native Frida hiding is handled by anti_cheat_kill.js NOPing the detection methods
-
 (function () {
-  if (typeof Java === 'undefined' || !Java.available) return;
+  if (typeof Java === 'undefined' || !Java.available) {
+    return;
+  }
 
   var seen = {};
-  function once(t) { if (seen[t]) return false; seen[t] = true; return true; }
+  function once(tag) {
+    if (seen[tag]) return false;
+    seen[tag] = true;
+    return true;
+  }
 
   var ROOT_PATHS = [
     '/su', '/system/bin/su', '/system/xbin/su', '/sbin/su',
@@ -16,197 +18,396 @@
     '/vendor/bin/su', '/cache/su', '/data/su',
     '/system/app/Superuser.apk', '/system/etc/init.d/99SuperSUDaemon',
     '/dev/com.koushikdutta.superuser.daemon/', '/system/xbin/daemonsu',
+    // Magisk / Zygisk / KernelSU artefacts
     '/data/adb', '/data/adb/magisk', '/data/adb/modules', '/sbin/.magisk',
     '/debug_ramdisk', '/data/magisk', '/data/magisk.img', '/init.magisk.rc',
     '/system/bin/magisk', '/system/bin/magiskpolicy', '/system/bin/sush',
     '/system/xbin/magisk', '/vendor/bin/magisk', '/cache/.disable_magisk',
     '/data/user/0/com.topjohnwu.magisk', '/data/user_de/0/com.topjohnwu.magisk',
-    '/data/user/0/io.github.huskydg.magisk', '/data/user/0/com.kingroot.kinguser',
-    '/data/adb/ksu', '/data/adb/ksud', '/data/adb/lspd'
+    '/data/user/0/io.github.huskydg.magisk', '/data/user/0/com.kingroot.kinguser'
   ];
 
-  var ROOT_PKGS = [
+  var ROOT_PACKAGES = [
     'com.koushikdutta.superuser', 'com.thirdparty.superuser',
     'eu.chainfire.supersu', 'com.noshufou.android.su',
-    'com.topjohnwu.magisk', 'me.weishu.kernelsu', 'com.sukisu.nova',
-    'tir.am.isu', 'io.github.vvb2060.magisk', 'com.formyhm.hideroot',
+    'com.zachspong.temprootremovejb', 'com.ramdroid.appquarantine',
+    'com.ramdroid.appquarantinepro', 'com.koushikdutta.rommanager',
+    'com.koushikdutta.rommanager.license', 'com.dimonvideo.luckypatcher',
+    'com.chelpus.lackypatch', 'com.topjohnwu.magisk',
+    'me.weishu.kernelsu', 'com.sukisu.nova', 'tir.am.isu',
+    'io.github.vvb2060.magisk', 'com.formyhm.hideroot',
     'io.github.huskydg.magisk', 'com.kingroot.kinguser',
-    'com.kingoapp.root', 'com.devadvance.rootcloak',
-    'com.devadvance.rootcloakplus', 'com.dimonvideo.luckypatcher',
-    'com.chelpus.lackypatch', 'com.zachspong.temprootremovejb',
-    'com.ramdroid.appquarantine', 'com.ramdroid.appquarantinepro',
-    'com.koushikdutta.rommanager', 'com.koushikdutta.rommanager.license',
-    'com.noshufou.android.su.elite', 'com.ku.superuser'
+    'com.kingoapp.root', 'com.noshufou.android.su.elite',
+    'com.ku.superuser', 'com.devadvance.rootcloak', 'com.devadvance.rootcloakplus'
   ];
 
-  var ROOT_DIRS = { '/system/bin': 1, '/system/xbin': 1, '/sbin': 1, '/vendor/bin': 1 };
+  var ROOT_DIRS = { '/system/bin': 1, '/system/xbin': 1, '/sbin': 1, '/vendor/bin': 1, '/system/sbin': 1 };
   var ROOT_ENTRY = { su: 1, magisk: 1, magiskpolicy: 1, magiskinit: 1, magiskboot: 1, sush: 1, supolicy: 1, daemonsu: 1, ksud: 1, ksu: 1, '.magisk': 1 };
 
-  function isRootPath(p) {
-    if (!p) return false;
-    var s = String(p);
+  function isRootPath(path) {
+    if (!path) return false;
+    var p = String(path);
     for (var i = 0; i < ROOT_PATHS.length; i++) {
       var r = ROOT_PATHS[i];
-      if (s === r || s.indexOf(r + '/') === 0 || s.indexOf(r + '.') === 0) return true;
+      if (p === r || p.indexOf(r + '/') === 0 || p.indexOf(r + '.') === 0) return true;
     }
-    var lower = s.toLowerCase();
-    if (lower.indexOf('frida') !== -1 || lower.indexOf('linjector') !== -1) return true;
-    if (lower.indexOf('/data/local/tmp/nm_') !== -1) return true;
     return false;
   }
 
-  function isRootCmd(c) {
-    if (!c) return false;
-    var s = String(c).toLowerCase();
-    return s.indexOf('su -c') !== -1 || s.indexOf('which su') !== -1 ||
-           s.indexOf('/su') !== -1 || s.indexOf('superuser') !== -1 ||
-           s.indexOf('magisk') !== -1 || s.indexOf('kernelsu') !== -1 ||
-           s.indexOf('ksud') !== -1 || s.indexOf('zygisk') !== -1 ||
-           s.indexOf('frida') !== -1;
+  function isRootCommand(cmd) {
+    if (!cmd) return false;
+    var c = String(cmd).toLowerCase();
+    if (c.indexOf('su -c') !== -1) return true;
+    if (c.indexOf('which su') !== -1) return true;
+    if (c.indexOf('/su') !== -1) return true;
+    if (c.indexOf('superuser') !== -1) return true;
+    if (c.indexOf('magisk') !== -1) return true;
+    if (c.indexOf('kernelsu') !== -1) return true;
+    if (c.indexOf('ksud') !== -1) return true;
+    if (c.indexOf('zygisk') !== -1) return true;
+    return false;
   }
 
-  function isRootPkg(p) { return p && ROOT_PKGS.indexOf(String(p)) !== -1; }
+  function isRootPackage(pkg) {
+    if (!pkg) return false;
+    return ROOT_PACKAGES.indexOf(String(pkg)) !== -1;
+  }
+
+  var silent;
 
   Java.perform(function () {
-    var silent;
     try {
-      var Rt = Java.use('java.lang.Runtime');
-      silent = Rt.getRuntime().exec(Java.array('java.lang.String', ['/system/bin/true']));
-    } catch (e) { silent = null; }
+      var Runtime = Java.use('java.lang.Runtime');
+      var StringArray = Java.array('java.lang.String', ['/system/bin/true']);
+      silent = Runtime.getRuntime().exec(StringArray);
+    } catch (e) {
+      silent = null;
+    }
 
-    // File.exists
+    function fakeProcess() {
+      return silent;
+    }
+
     try {
-      var F = Java.use('java.io.File');
-      F.exists.implementation = function () {
+      var File = Java.use('java.io.File');
+      var fileExistsOrig = File.exists;
+      File.exists.implementation = function () {
+        var path = null;
         try {
-          var p = this.getAbsolutePath();
-          if (isRootPath(p)) { if (once('e:' + p)) console.log('[nm-hide] file: ' + p); return false; }
-        } catch (e) {}
-        return this.exists.call(this);
+          path = this.getAbsolutePath();
+        } catch (e) {
+          return fileExistsOrig.call(this);
+        }
+        if (isRootPath(path)) {
+          if (once('exists:' + path)) {
+            console.log('[hide] file hidden: ' + path);
+          }
+          return false;
+        }
+        return fileExistsOrig.call(this);
       };
-      var origList = F.list.overload();
-      origList.implementation = function () {
-        var r = origList.call(this);
+
+      // Hide root binaries when the game lists /system/bin, /sbin and so on.
+      var fileListOrig = File.list.overload();
+      fileListOrig.implementation = function () {
+        var res = fileListOrig.call(this);
         try {
-          var d = String(this.getAbsolutePath());
-          if (r && ROOT_DIRS[d]) {
-            var k = [];
-            for (var i = 0; i < r.length; i++) if (!ROOT_ENTRY[String(r[i])]) k.push(r[i]);
-            if (k.length !== r.length) return Java.array('java.lang.String', k);
+          var dir = String(this.getAbsolutePath());
+          if (res !== null && ROOT_DIRS[dir]) {
+            var kept = [];
+            for (var li = 0; li < res.length; li++) {
+              if (!ROOT_ENTRY[String(res[li])]) kept.push(res[li]);
+            }
+            if (kept.length !== res.length) {
+              if (once('list:' + dir)) console.log('[hide] entries hidden in: ' + dir);
+              return Java.array('java.lang.String', kept);
+            }
           }
         } catch (e) {}
-        return r;
+        return res;
       };
-    } catch (e) {}
+      var fileListFilesOrig = File.listFiles.overload();
+      fileListFilesOrig.implementation = function () {
+        var res = fileListFilesOrig.call(this);
+        try {
+          var dir = String(this.getAbsolutePath());
+          if (res !== null && ROOT_DIRS[dir]) {
+            var kept = [];
+            for (var i = 0; i < res.length; i++) {
+              var n = '';
+              try { n = String(res[i].getName()); } catch (e) { n = ''; }
+              if (!ROOT_ENTRY[n]) kept.push(res[i]);
+            }
+            if (kept.length !== res.length) {
+              return Java.array('java.io.File', kept);
+            }
+          }
+        } catch (e) {}
+        return res;
+      };
+    } catch (e) {
+      console.log('[hide] File hook failed: ' + e);
+    }
 
-    // Runtime.exec
     try {
-      var Rt2 = Java.use('java.lang.Runtime');
-      Rt2.exec.overloads.forEach(function (ov) {
-        ov.implementation = function () {
-          var a = arguments[0], t = '';
-          try { t = a && a.getClass().isArray() ? Array.prototype.join.call(a, ' ') : String(a || ''); } catch (e) {}
-          if (isRootCmd(t)) { if (once('x:' + t)) console.log('[nm-hide] exec: ' + t.slice(0, 80)); return silent || ov.apply(this, arguments); }
-          return ov.apply(this, arguments);
-        };
-      });
-    } catch (e) {}
+      var Runtime2 = Java.use('java.lang.Runtime');
+      var overloads = Runtime2.exec.overloads;
+      for (var i = 0; i < overloads.length; i++) {
+        (function (over) {
+          over.implementation = function () {
+            var first = arguments.length > 0 ? arguments[0] : null;
+            var text = '';
+            try {
+              if (first !== null && first !== undefined) {
+                if (first.getClass().isArray()) {
+                  text = Array.prototype.join.call(first, ' ');
+                } else {
+                  text = String(first);
+                }
+              }
+            } catch (e) {
+              text = '';
+            }
+            if (isRootCommand(text)) {
+              if (once('exec:' + text)) {
+                console.log('[hide] exec blocked: ' + text.slice(0, 90));
+              }
+              var fp = fakeProcess();
+              if (fp !== null) return fp;
+            }
+            return over.apply(this, arguments);
+          };
+        })(overloads[i]);
+      }
+    } catch (e) {
+      console.log('[hide] Runtime.exec hook failed: ' + e);
+    }
 
-    // ProcessBuilder.start
     try {
       var PB = Java.use('java.lang.ProcessBuilder');
+      var pbStartOrig = PB.start;
       PB.start.implementation = function () {
-        var t = ''; try { t = String(this.command()); } catch (e) {}
-        if (isRootCmd(t)) { if (once('pb:' + t)) console.log('[nm-hide] builder: ' + t.slice(0, 80)); return silent || this.start.call(this); }
-        return this.start.call(this);
+        var text = '';
+        try {
+          text = String(this.command());
+        } catch (e) {
+          text = '';
+        }
+        if (isRootCommand(text)) {
+          if (once('pb:' + text)) {
+            console.log('[hide] builder blocked: ' + text.slice(0, 90));
+          }
+          var fp = fakeProcess();
+          if (fp !== null) return fp;
+        }
+        return pbStartOrig.call(this);
       };
-    } catch (e) {}
+    } catch (e) {
+      console.log('[hide] ProcessBuilder hook failed: ' + e);
+    }
 
-    // Build properties
     try {
-      var B = Java.use('android.os.Build');
-      B.TAGS.value = 'release-keys';
-      B.TYPE.value = 'user';
-    } catch (e) {}
+      var Build = Java.use('android.os.Build');
+      Build.TAGS.value = 'release-keys';
+      Build.TYPE.value = 'user';
+    } catch (e) {
+    }
 
-    // SystemProperties
     try {
-      var SP = Java.use('android.os.SystemProperties');
+      var Props = Java.use('android.os.SystemProperties');
+      var getters = Props.get.overloads;
       var spoof = {
-        'ro.debuggable': '0', 'ro.secure': '1', 'ro.build.tags': 'release-keys',
-        'ro.build.type': 'user', 'service.adb.root': '0', 'init.svc.adbd': 'stopped',
-        'ro.build.selinux': '1', 'ro.boot.verifiedbootstate': 'green',
-        'ro.boot.flash.locked': '1', 'ro.boot.vbmeta.device_state': 'locked',
-        'ro.magisk.version': '', 'ro.magisk.hide': '0'
+        'ro.debuggable': '0',
+        'ro.secure': '1',
+        'ro.build.tags': 'release-keys',
+        'ro.build.type': 'user',
+        'service.adb.root': '0',
+        'init.svc.adbd': 'stopped',
+        'ro.build.selinux': '1',
+        'ro.boot.verifiedbootstate': 'green',
+        'ro.boot.flash.locked': '1',
+        'ro.boot.vbmeta.device_state': 'locked',
+        'ro.magisk.version': '',
+        'ro.magisk.hide': '0'
       };
-      SP.get.overloads.forEach(function (ov) {
-        if (ov.argumentTypes.length !== 1) return;
-        ov.implementation = function (k) {
-          var s = String(k);
-          if (spoof.hasOwnProperty(s)) return spoof[s];
-          if (s.indexOf('ro.magisk') === 0 || s.indexOf('persist.magisk') === 0 || s.indexOf('init.svc.zygisk') === 0) return '';
-          return ov.call(this, k);
-        };
-      });
-    } catch (e) {}
+      for (var j = 0; j < getters.length; j++) {
+        (function (over) {
+          if (over.argumentTypes.length !== 1) return;
+          over.implementation = function (key) {
+            var k = String(key);
+            if (Object.prototype.hasOwnProperty.call(spoof, k)) return spoof[k];
+            if (k.indexOf('ro.magisk') === 0 || k.indexOf('persist.magisk') === 0 || k.indexOf('init.svc.zygisk') === 0) return '';
+            return over.call(this, key);
+          };
+        })(getters[j]);
+      }
+    } catch (e) {
+      console.log('[hide] SystemProperties hook failed: ' + e);
+    }
 
-    // PackageManager
+    function filterPkgList(list, getPkg) {
+      try {
+        if (list === null) return null;
+        var ArrayList = Java.use('java.util.ArrayList');
+        var out = ArrayList.$new();
+        var it = list.iterator();
+        var changed = false;
+        while (it.hasNext()) {
+          var o = it.next();
+          var pkg = '';
+          try { pkg = String(getPkg(o)); } catch (e) { pkg = ''; }
+          if (isRootPackage(pkg)) { changed = true; continue; }
+          out.add(o);
+        }
+        return changed ? out : list;
+      } catch (e) {
+        return list;
+      }
+    }
+    function pkgNameOf(info) {
+      try { return info.packageName.value; } catch (e) { return ''; }
+    }
+
     try {
       var PM = Java.use('android.app.ApplicationPackageManager');
-      PM.getPackageInfo.overloads.forEach(function (ov) {
-        ov.implementation = function () {
-          var p = arguments.length > 0 ? String(arguments[0]) : '';
-          if (isRootPkg(p)) { var NNF = Java.use('android.content.pm.PackageManager$NameNotFoundException'); throw NNF.$new(p); }
-          return ov.apply(this, arguments);
-        };
-      });
-      PM.getInstalledPackages.overloads.forEach(function (ov) {
-        ov.implementation = function () {
-          var r = ov.apply(this, arguments);
-          try {
-            var AL = Java.use('java.util.ArrayList'), out = AL.$new(), it = r.iterator(), ch = false;
-            while (it.hasNext()) { var o = it.next(); try { if (isRootPkg(o.packageName.value)) { ch = true; continue; } } catch (e) {} out.add(o); }
-            if (ch) return out;
-          } catch (e) {}
-          return r;
-        };
-      });
-      PM.getInstalledApplications.overloads.forEach(function (ov) {
-        ov.implementation = function () {
-          var r = ov.apply(this, arguments);
-          try {
-            var AL = Java.use('java.util.ArrayList'), out = AL.$new(), it = r.iterator(), ch = false;
-            while (it.hasNext()) { var o = it.next(); try { if (isRootPkg(o.packageName.value)) { ch = true; continue; } } catch (e) {} out.add(o); }
-            if (ch) return out;
-          } catch (e) {}
-          return r;
-        };
-      });
-      PM.getApplicationInfo.overloads.forEach(function (ov) {
-        ov.implementation = function () {
-          var p = arguments.length > 0 ? String(arguments[0]) : '';
-          if (isRootPkg(p)) { var NNF = Java.use('android.content.pm.PackageManager$NameNotFoundException'); throw NNF.$new(p); }
-          return ov.apply(this, arguments);
-        };
-      });
-    } catch (e) {}
+      var gi = PM.getPackageInfo.overloads;
+      for (var n = 0; n < gi.length; n++) {
+        (function (over) {
+          over.implementation = function () {
+            var pkg = arguments.length > 0 ? String(arguments[0]) : '';
+            if (isRootPackage(pkg)) {
+              if (once('pkg:' + pkg)) {
+                console.log('[hide] package hidden: ' + pkg);
+              }
+              var NNF = Java.use('android.content.pm.PackageManager$NameNotFoundException');
+              throw NNF.$new(pkg);
+            }
+            return over.apply(this, arguments);
+          };
+        })(gi[n]);
+      }
+      // Package list enumeration: the game reads installed packages to find Magisk.
+      var gp = PM.getInstalledPackages.overloads;
+      for (var a = 0; a < gp.length; a++) {
+        (function (over) {
+          over.implementation = function () {
+            var res = over.apply(this, arguments);
+            var f = filterPkgList(res, pkgNameOf);
+            if (f !== res && once('getInstalledPackages')) console.log('[hide] getInstalledPackages filtered');
+            return f;
+          };
+        })(gp[a]);
+      }
+      var ga = PM.getInstalledApplications.overloads;
+      for (var b = 0; b < ga.length; b++) {
+        (function (over) {
+          over.implementation = function () {
+            var res = over.apply(this, arguments);
+            var f = filterPkgList(res, pkgNameOf);
+            if (f !== res && once('getInstalledApplications')) console.log('[hide] getInstalledApplications filtered');
+            return f;
+          };
+        })(ga[b]);
+      }
+      var gai = PM.getApplicationInfo.overloads;
+      for (var c = 0; c < gai.length; c++) {
+        (function (over) {
+          over.implementation = function () {
+            var pkg = arguments.length > 0 ? String(arguments[0]) : '';
+            if (isRootPackage(pkg)) {
+              var NNF2 = Java.use('android.content.pm.PackageManager$NameNotFoundException');
+              throw NNF2.$new(pkg);
+            }
+            return over.apply(this, arguments);
+          };
+        })(gai[c]);
+      }
+      var li = PM.getLaunchIntentForPackage.overloads;
+      for (var d = 0; d < li.length; d++) {
+        (function (over) {
+          over.implementation = function () {
+            var pkg = arguments.length > 0 ? String(arguments[0]) : '';
+            if (isRootPackage(pkg)) return null;
+            return over.apply(this, arguments);
+          };
+        })(li[d]);
+      }
+      var gu = PM.getPackageUid.overloads;
+      for (var e = 0; e < gu.length; e++) {
+        (function (over) {
+          over.implementation = function () {
+            var pkg = arguments.length > 0 ? String(arguments[0]) : '';
+            if (isRootPackage(pkg)) {
+              var NNF3 = Java.use('android.content.pm.PackageManager$NameNotFoundException');
+              throw NNF3.$new(pkg);
+            }
+            return over.apply(this, arguments);
+          };
+        })(gu[e]);
+      }
+    } catch (e) {
+      console.log('[hide] PackageManager hook failed: ' + e);
+    }
 
-    // UnixFileSystem.checkAccess
     try {
       var UFS = Java.use('java.io.UnixFileSystem');
-      UFS.checkAccess.implementation = function (f, a) {
-        try { if (isRootPath(String(f))) return false; } catch (e) {}
-        return this.checkAccess.call(this, f, a);
+      var ufsCheckOrig = UFS.checkAccess;
+      UFS.checkAccess.implementation = function (file, access) {
+        var path = '';
+        try {
+          path = String(file);
+        } catch (e) {
+          path = '';
+        }
+        if (isRootPath(path)) {
+          return false;
+        }
+        return ufsCheckOrig.call(this, file, access);
       };
-    } catch (e) {}
+    } catch (e) {
+    }
 
-    // Debug
     try {
-      var D = Java.use('android.os.Debug');
-      D.isDebuggerConnected.implementation = function () { return false; };
-      D.waitingForDebugger.implementation = function () { return false; };
-    } catch (e) {}
+      var Debug = Java.use('android.os.Debug');
+      Debug.isDebuggerConnected.implementation = function () {
+        return false;
+      };
+      Debug.waitingForDebugger.implementation = function () {
+        return false;
+      };
+    } catch (e) {
+    }
 
-    console.log('[nm-hide] root hiding active');
+    try {
+      var TM = Java.use('android.telephony.TelephonyManager');
+      TM.getNetworkOperatorName.implementation = function () {
+        return 'T-Mobile';
+      };
+      TM.getSimOperatorName.implementation = function () {
+        return 'T-Mobile';
+      };
+      TM.getLine1Number.implementation = function () {
+        return '+1234567890';
+      };
+    } catch (e) {
+    }
+
+    try {
+      var TMI = Java.use('com.android.org.conscrypt.TrustManagerImpl');
+      TMI.verifyChain.implementation = function (untrustedChain) {
+        return untrustedChain;
+      };
+    } catch (e) {
+    }
+
+    try {
+      var TMI2 = Java.use('com.android.org.conscrypt.TrustManagerImpl');
+      TMI2.checkTrustedRecursive.implementation = function () {
+        return Java.use('java.util.ArrayList').$new();
+      };
+    } catch (e) {
+    }
+
+    console.log('[hide] root hiding active');
   });
 })();
