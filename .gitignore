@@ -7,4 +7,4 @@ Mods/nm-framework/packs/*/frida/frida-inject
 Mods/nm-framework/dist/*.zip
 Mods/nm-framework/dist/*.apk
 nm-marshmallow-526036.apk
-Mods/nm-framework/packs/common/native/libvmxmenu.so
+# libvmxmenu.so tracked in git (1.5MB, needed for OD mod)
