@@ -6,3 +6,4 @@ Mods/nullpoint/frida-inject
 Mods/nm-framework/packs/*/frida/frida-inject
 Mods/nm-framework/dist/*.zip
 Mods/nm-framework/dist/*.apk
+nm-marshmallow-526036.apk
