@@ -172,7 +172,7 @@ function discover() {
 
     const classCounts = new Map();
     const interesting = [];
-    const INTEREST_RE = /Player|Ball|Drift|Goal|Cosmetic|Pawn|Controller|State|Movement|Hand|Arm|Avatar|Score|Team|Boost|Hit|Spawn|Force|Knock|Ragdoll|Stun|Net|Repl/i;
+    const INTEREST_RE = /Player|Ball|Drift|Goal|Cosmetic|Pawn|Controller|State|Movement|Hand|Arm|Avatar|Score|Team|Boost|Hit|Spawn|Force|Knock|Ragdoll|Stun|Net|Repl|Thruster|Climb|Slide|Brake|MotionController|VR.Controller|Cheat|AntiCheat|Prevent|Quest|Progression|Robot|Badge|Entitle/i;
 
     for (let i = 0; i < numEl; i++) {
         const o = itemPtr(i);
