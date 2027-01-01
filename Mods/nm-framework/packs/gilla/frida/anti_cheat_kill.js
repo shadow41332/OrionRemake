@@ -9,43 +9,63 @@
 (function () {
   console.log('[nm-anti] NM Anti-Cheat Kill v3.0 starting...');
 
-  // Wait for il2cpp to be ready
-  var il2cppBase = null;
-  var il2cppMod = null;
+  // Hook dlopen to catch libil2cpp.so the instant it loads
+  var patched = false;
 
-  function waitForIl2Cpp(callback) {
-    var attempts = 0;
-    var timer = setInterval(function () {
-      attempts++;
-      try {
-        il2cppMod = Process.findModuleByName('libil2cpp.so');
-        if (il2cppMod) {
-          il2cppBase = il2cppMod.base;
-          clearInterval(timer);
-          console.log('[nm-anti] libil2cpp.so found at ' + il2cppBase);
-          callback();
-          return;
-        }
-      } catch (e) {}
-      if (attempts > 120) {
-        clearInterval(timer);
-        console.log('[nm-anti] timeout waiting for libil2cpp.so');
-      }
-    }, 500);
+  function tryPatch() {
+    if (patched) return;
+    var mod = Process.findModuleByName('libil2cpp.so');
+    if (!mod) return;
+    console.log('[nm-anti] libil2cpp.so at ' + mod.base);
+    // Check if il2cpp is initialized (il2cpp_domain_get must exist)
+    var domainGet = Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get');
+    if (!domainGet) {
+      console.log('[nm-anti] il2cpp not initialized yet, retrying...');
+      setTimeout(tryPatch, 100);
+      return;
+    }
+    patched = true;
+    try {
+      patchAntiCheat();
+    } catch (e) {
+      console.log('[nm-anti] patch failed: ' + e + ', retrying...');
+      patched = false;
+      setTimeout(tryPatch, 500);
+    }
   }
 
-  waitForIl2Cpp(function () {
-    // Patch ASAP: try immediately, retry at 500ms and 2s for any that fail
-    function tryPatch(attempt) {
-      try {
-        patchAntiCheat();
-      } catch (e) {
-        console.log('[nm-anti] patch attempt ' + attempt + ' failed: ' + e);
-        if (attempt < 3) setTimeout(function () { tryPatch(attempt + 1); }, attempt === 1 ? 500 : 2000);
-      }
-    }
-    tryPatch(1);
-  });
+  // Method 1: Hook dlopen/android_dlopen_ext for instant detection
+  try {
+    var dlopenNames = ['android_dlopen_ext', 'dlopen'];
+    dlopenNames.forEach(function (fname) {
+      var addr = Module.findExportByName(null, fname);
+      if (!addr) return;
+      Interceptor.attach(addr, {
+        onEnter: function (args) {
+          var path = args[0];
+          if (!path.isNull()) {
+            this.path = path.readCString();
+          }
+        },
+        onLeave: function (retval) {
+          if (this.path && this.path.indexOf('libil2cpp.so') !== -1 && !patched) {
+            console.log('[nm-anti] dlopen caught libil2cpp.so!');
+            setTimeout(tryPatch, 50);
+          }
+        }
+      });
+    });
+    console.log('[nm-anti] dlopen hooks installed');
+  } catch (e) {
+    console.log('[nm-anti] dlopen hook failed: ' + e);
+  }
+
+  // Method 2: Fallback polling in case dlopen hook misses it
+  var pollTimer = setInterval(function () {
+    if (patched) { clearInterval(pollTimer); return; }
+    tryPatch();
+  }, 200);
+  setTimeout(function () { clearInterval(pollTimer); }, 60000);
 
   function patchAntiCheat() {
     // Resolve il2cpp exports

@@ -8,7 +8,9 @@
 // ============================================================
 (function () {
   var FRIDA_STRINGS = ['frida', 'gadget', 'gum-js-loop', 'gmain', 'gdbus',
-    'linjector', 'pool-frida', 'frida-agent', 're.frida.server'];
+    'linjector', 'pool-frida', 'frida-agent', 're.frida.server',
+    'frida-inject', 'frida-server', 'gum-interceptor', 'gum-stalker',
+    'frida-helper', 'frida_agent', 'libfrida', 'frida-gadget'];
 
   function isFridaLine(line) {
     var lower = line.toLowerCase();
@@ -18,9 +20,66 @@
     return false;
   }
 
-  // Hook fopen + fgets to filter /proc/self/maps and /proc/self/status
+  // Track file descriptors that point to sensitive /proc files
+  var sensitiveOpenFds = {};
+  var sensitiveFILEs = {};
+
+  // Hook open/openat to track fds for /proc/self/maps
   try {
-    var fds = {};
+    ['open', 'openat'].forEach(function (fname) {
+      var addr = Module.findExportByName('libc.so', fname);
+      if (!addr) return;
+      Interceptor.attach(addr, {
+        onEnter: function (args) {
+          var pathArg = fname === 'openat' ? args[1] : args[0];
+          if (!pathArg.isNull()) this.path = pathArg.readCString();
+        },
+        onLeave: function (retval) {
+          var fd = retval.toInt32();
+          if (fd < 0 || !this.path) return;
+          var p = this.path;
+          if (p.indexOf('/proc/self/maps') !== -1 || p.indexOf('/proc/self/smaps') !== -1 ||
+              p.indexOf('/proc/self/mountinfo') !== -1 || p.indexOf('/proc/self/mounts') !== -1) {
+            sensitiveOpenFds[fd] = true;
+          }
+        }
+      });
+    });
+  } catch (e) {}
+
+  // Hook read() to filter frida lines from sensitive fds
+  try {
+    var readAddr = Module.findExportByName('libc.so', 'read');
+    if (readAddr) {
+      Interceptor.attach(readAddr, {
+        onEnter: function (args) {
+          this.fd = args[0].toInt32();
+          this.buf = args[1];
+          this.size = args[2].toInt32();
+        },
+        onLeave: function (retval) {
+          var n = retval.toInt32();
+          if (n <= 0 || !sensitiveOpenFds[this.fd]) return;
+          try {
+            var content = this.buf.readCString();
+            if (!content || !isFridaLine(content)) return;
+            // Filter out frida lines
+            var lines = content.split('\n');
+            var clean = [];
+            for (var i = 0; i < lines.length; i++) {
+              if (!isFridaLine(lines[i])) clean.push(lines[i]);
+            }
+            var result = clean.join('\n');
+            this.buf.writeUtf8String(result);
+            retval.replace(ptr(result.length));
+          } catch (e) {}
+        }
+      });
+    }
+  } catch (e) {}
+
+  // Hook fopen + fgets for FILE*-based reads
+  try {
     var fopenPtr = Module.findExportByName('libc.so', 'fopen');
     var fgetsPtr = Module.findExportByName('libc.so', 'fgets');
     if (fopenPtr && fgetsPtr) {
@@ -29,8 +88,9 @@
         onLeave: function (retval) {
           if (retval.isNull()) return;
           var p = this.path;
-          if (p && (p.indexOf('/proc/self/maps') !== -1 || p.indexOf('/proc/self/smaps') !== -1)) {
-            fds[retval.toString()] = true;
+          if (p && (p.indexOf('/proc/self/maps') !== -1 || p.indexOf('/proc/self/smaps') !== -1 ||
+              p.indexOf('/proc/self/mountinfo') !== -1)) {
+            sensitiveFILEs[retval.toString()] = true;
           }
         }
       });
@@ -38,10 +98,9 @@
         onEnter: function (args) { this.buf = args[0]; this.fp = args[2]; },
         onLeave: function (retval) {
           if (retval.isNull()) return;
-          if (fds[this.fp.toString()]) {
+          if (sensitiveFILEs[this.fp.toString()]) {
             var line = this.buf.readCString();
             if (line && isFridaLine(line)) {
-              // Replace with empty line to skip this entry
               this.buf.writeUtf8String('');
               retval.replace(ptr(0));
             }
@@ -178,12 +237,25 @@
   var ROOT_DIRS = { '/system/bin': 1, '/system/xbin': 1, '/sbin': 1, '/vendor/bin': 1 };
   var ROOT_ENTRY = { su: 1, magisk: 1, magiskpolicy: 1, magiskinit: 1, magiskboot: 1, sush: 1, supolicy: 1, daemonsu: 1, ksud: 1, ksu: 1, '.magisk': 1 };
 
+  var FRIDA_PATHS = [
+    '/data/local/tmp/frida', '/data/local/tmp/re.frida.server',
+    '/data/local/tmp/frida-server', '/data/local/tmp/linjector',
+    '/data/local/tmp/app_process64', '/data/local/tmp/nm_gilla',
+    '/data/local/tmp/nm_packs'
+  ];
+
   function isRootPath(p) {
     if (!p) return false;
     var s = String(p);
     for (var i = 0; i < ROOT_PATHS.length; i++) {
       var r = ROOT_PATHS[i];
       if (s === r || s.indexOf(r + '/') === 0 || s.indexOf(r + '.') === 0) return true;
+    }
+    // Frida-specific paths
+    var lower = s.toLowerCase();
+    if (lower.indexOf('frida') !== -1 || lower.indexOf('linjector') !== -1) return true;
+    for (var j = 0; j < FRIDA_PATHS.length; j++) {
+      if (s.indexOf(FRIDA_PATHS[j]) === 0) return true;
     }
     return false;
   }

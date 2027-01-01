@@ -102,8 +102,12 @@ if [ ! -f "$INJECT" ]; then
     exit 1
 fi
 
-chmod 755 "$INJECT"
-log "frida-inject: $INJECT"
+# Rename frida-inject to hide process name from detection
+HIDDEN_INJECT="$FRIDA_DIR/app_process64"
+cp "$INJECT" "$HIDDEN_INJECT" 2>/dev/null
+chmod 755 "$HIDDEN_INJECT"
+INJECT="$HIDDEN_INJECT"
+log "frida-inject: $INJECT (renamed to hide process name)"
 
 # Apply SELinux policy
 [ -f "$FRIDA_DIR/frida-selinux.rule" ] && {
