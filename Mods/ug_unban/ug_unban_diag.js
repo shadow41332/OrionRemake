@@ -1,160 +1,142 @@
 'use strict';
 (function () {
-  var TAG = '[NM-DIAG]';
+  var lines = [];
+  function log(s) { lines.push(s); console.log(s); }
+  function flush() {
+    try {
+      var f = new File('/data/adb/ug_unban/diag.log', 'w');
+      f.write(lines.join('\n') + '\n');
+      f.flush(); f.close();
+    } catch (e) { console.log('FLUSH ERR: ' + e.message); }
+  }
 
-  console.log(TAG + ' ============ UG DIAGNOSTIC SCAN ============');
+  log('[DIAG] ============ UG DIAGNOSTIC ============');
 
-  // 1. List ALL loaded modules to find OVR library name
-  console.log(TAG + ' --- LOADED MODULES ---');
+  // 1. List interesting loaded modules
+  log('[DIAG] --- MODULES ---');
   var mods = Process.enumerateModules();
   for (var i = 0; i < mods.length; i++) {
     var n = mods[i].name.toLowerCase();
-    if (n.indexOf('ovr') !== -1 || n.indexOf('oculus') !== -1 || n.indexOf('meta') !== -1 ||
-        n.indexOf('platform') !== -1 || n.indexOf('il2cpp') !== -1 || n.indexOf('unity') !== -1 ||
-        n.indexOf('ssl') !== -1 || n.indexOf('silver') !== -1 || n.indexOf('ban') !== -1 ||
-        n.indexOf('auth') !== -1 || n.indexOf('net') !== -1 || n.indexOf('grpc') !== -1 ||
+    if (n.indexOf('ovr') !== -1 || n.indexOf('oculus') !== -1 || n.indexOf('platform') !== -1 ||
+        n.indexOf('il2cpp') !== -1 || n.indexOf('unity') !== -1 || n.indexOf('ssl') !== -1 ||
+        n.indexOf('silver') !== -1 || n.indexOf('ban') !== -1 || n.indexOf('auth') !== -1 ||
         n.indexOf('photon') !== -1 || n.indexOf('vivox') !== -1 || n.indexOf('nakama') !== -1 ||
-        n.indexOf('playfab') !== -1 || n.indexOf('firebase') !== -1 || n.indexOf('gms') !== -1) {
-      console.log(TAG + '   MOD: ' + mods[i].name + ' (' + mods[i].base + ', ' + mods[i].size + ')');
+        n.indexOf('playfab') !== -1 || n.indexOf('firebase') !== -1 || n.indexOf('meta') !== -1 ||
+        n.indexOf('grpc') !== -1 || n.indexOf('net') !== -1 || n.indexOf('openxr') !== -1) {
+      log('  ' + mods[i].name + ' (' + mods[i].size + ')');
     }
   }
 
-  // 2. Check IL2CPP API availability
-  console.log(TAG + ' --- IL2CPP API CHECK ---');
-  var il2cppApis = [
-    'il2cpp_domain_get', 'il2cpp_domain_get_assemblies',
-    'il2cpp_assembly_get_image', 'il2cpp_image_get_class_count',
-    'il2cpp_image_get_class', 'il2cpp_class_get_name',
-    'il2cpp_class_get_namespace', 'il2cpp_class_get_methods',
-    'il2cpp_method_get_name', 'il2cpp_compile_method',
-    'il2cpp_thread_attach', 'il2cpp_thread_current',
-    'il2cpp_init', 'il2cpp_runtime_invoke',
-    'il2cpp_string_new', 'il2cpp_resolve_icall'
-  ];
-  for (var i = 0; i < il2cppApis.length; i++) {
-    var addr = Module.findExportByName('libil2cpp.so', il2cppApis[i]);
-    console.log(TAG + '   ' + il2cppApis[i] + ': ' + (addr ? addr : 'MISSING'));
+  // 2. IL2CPP API check
+  log('[DIAG] --- IL2CPP ---');
+  var apis = ['il2cpp_domain_get', 'il2cpp_domain_get_assemblies', 'il2cpp_thread_attach',
+    'il2cpp_assembly_get_image', 'il2cpp_image_get_class_count', 'il2cpp_image_get_class',
+    'il2cpp_class_get_name', 'il2cpp_class_get_namespace', 'il2cpp_class_get_methods',
+    'il2cpp_method_get_name', 'il2cpp_compile_method', 'il2cpp_string_new'];
+  for (var i = 0; i < apis.length; i++) {
+    var a = Module.findExportByName('libil2cpp.so', apis[i]);
+    log('  ' + apis[i] + ': ' + (a ? 'OK' : 'MISSING'));
   }
 
-  // 3. Try il2cpp_domain_get and see what it returns
-  console.log(TAG + ' --- IL2CPP DOMAIN TEST ---');
-  var dgAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get');
-  if (dgAddr) {
-    var fnDG = new NativeFunction(dgAddr, 'pointer', []);
+  // 3. Try domain + thread attach + assemblies
+  log('[DIAG] --- DOMAIN TEST ---');
+  var dgA = Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get');
+  var dgaA = Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get_assemblies');
+  var taA = Module.findExportByName('libil2cpp.so', 'il2cpp_thread_attach');
+
+  if (dgA && dgaA) {
+    var fnDG = new NativeFunction(dgA, 'pointer', []);
+    var fnDGA = new NativeFunction(dgaA, 'pointer', ['pointer', 'pointer']);
     var domain = fnDG();
-    console.log(TAG + '   domain: ' + domain + ' (isNull: ' + domain.isNull() + ')');
+    log('  domain: ' + domain + ' null=' + domain.isNull());
+
+    // Thread attach FIRST
+    if (taA && !domain.isNull()) {
+      var fnTA = new NativeFunction(taA, 'pointer', ['pointer']);
+      fnTA(domain);
+      log('  thread attached');
+    }
 
     if (!domain.isNull()) {
-      var dgaAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get_assemblies');
-      if (dgaAddr) {
-        var sizePtr = Memory.alloc(4);
-        var fnDGA = new NativeFunction(dgaAddr, 'pointer', ['pointer', 'pointer']);
-        var asms = fnDGA(domain, sizePtr);
-        var count = sizePtr.readU32();
-        console.log(TAG + '   assemblies ptr: ' + asms + ' (isNull: ' + asms.isNull() + ')');
-        console.log(TAG + '   assembly count: ' + count);
+      var sp = Memory.alloc(4);
+      var asms = fnDGA(domain, sp);
+      var count = sp.readU32();
+      log('  assemblies: ' + count + ' ptr=' + asms + ' null=' + asms.isNull());
 
-        // Try thread attach first
-        if (count === 0 || asms.isNull()) {
-          console.log(TAG + '   Trying il2cpp_thread_attach...');
-          var taAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_thread_attach');
-          if (taAddr) {
-            var fnTA = new NativeFunction(taAddr, 'pointer', ['pointer']);
-            fnTA(domain);
-            console.log(TAG + '   Thread attached, retrying...');
-            asms = fnDGA(domain, sizePtr);
-            count = sizePtr.readU32();
-            console.log(TAG + '   assemblies ptr: ' + asms + ' (isNull: ' + asms.isNull() + ')');
-            console.log(TAG + '   assembly count: ' + count);
-          }
-        }
+      if (count > 0 && !asms.isNull()) {
+        var fnImg = new NativeFunction(Module.findExportByName('libil2cpp.so', 'il2cpp_assembly_get_image'), 'pointer', ['pointer']);
+        var fnIC = new NativeFunction(Module.findExportByName('libil2cpp.so', 'il2cpp_image_get_class_count'), 'int', ['pointer']);
+        var fnIG = new NativeFunction(Module.findExportByName('libil2cpp.so', 'il2cpp_image_get_class'), 'pointer', ['pointer', 'int']);
+        var fnCN = new NativeFunction(Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_name'), 'pointer', ['pointer']);
+        var fnNS = new NativeFunction(Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_namespace'), 'pointer', ['pointer']);
+        var fnCM = new NativeFunction(Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_methods'), 'pointer', ['pointer', 'pointer']);
+        var fnMN = new NativeFunction(Module.findExportByName('libil2cpp.so', 'il2cpp_method_get_name'), 'pointer', ['pointer']);
 
-        if (count > 0 && !asms.isNull()) {
-          var imgAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_assembly_get_image');
-          var icAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_image_get_class_count');
-          var igAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_image_get_class');
-          var cnAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_name');
-          var nsAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_namespace');
-          var cmAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_class_get_methods');
-          var mnAddr = Module.findExportByName('libil2cpp.so', 'il2cpp_method_get_name');
+        log('[DIAG] --- CLASS SCAN ---');
+        var banRe = /ban|block|suspend|kick|punish|restrict|penalty|violat|cheat|silver|codestage|detect|integrity|safety|security|blacklist|sanction|moderat|report|account.*status|player.*status|auth|login|session|identity|device.*id|hardware.*id|unique.*id|oculus|entitlement|photon|lobby|matchmak/i;
+        var total = 0;
 
-          if (imgAddr && icAddr && igAddr && cnAddr) {
-            var fnImg = new NativeFunction(imgAddr, 'pointer', ['pointer']);
-            var fnIC = new NativeFunction(icAddr, 'int', ['pointer']);
-            var fnIG = new NativeFunction(igAddr, 'pointer', ['pointer', 'int']);
-            var fnCN = new NativeFunction(cnAddr, 'pointer', ['pointer']);
-            var fnNS = new NativeFunction(nsAddr, 'pointer', ['pointer']);
-            var fnCM = cmAddr ? new NativeFunction(cmAddr, 'pointer', ['pointer', 'pointer']) : null;
-            var fnMN = mnAddr ? new NativeFunction(mnAddr, 'pointer', ['pointer']) : null;
+        for (var a = 0; a < count; a++) {
+          var asm = asms.add(a * Process.pointerSize).readPointer();
+          if (asm.isNull()) continue;
+          var img = fnImg(asm);
+          if (img.isNull()) continue;
+          var cc = fnIC(img);
 
-            console.log(TAG + ' --- SCANNING ' + count + ' ASSEMBLIES ---');
-            var banPattern = /ban|block|suspend|kick|punish|restrict|penalty|violat|cheat|silver|codestage|detect|integrity|safety|security|blacklist|sanction|moderat|report|account.*status|player.*status|user.*status|auth|login|session|identity|device.*id|hardware|unique.*id|oculus|platform.*user|entitlement/i;
+          for (var c = 0; c < cc; c++) {
+            var klass = fnIG(img, c);
+            if (klass.isNull()) continue;
+            var np = fnCN(klass);
+            if (np.isNull()) continue;
+            var name = np.readCString();
+            var nsP = fnNS(klass);
+            var ns = (nsP && !nsP.isNull()) ? nsP.readCString() : '';
+            var full = (ns ? ns + '.' : '') + name;
 
-            for (var a = 0; a < count && a < 100; a++) {
-              var asm = asms.add(a * Process.pointerSize).readPointer();
-              if (asm.isNull()) continue;
-              var img = fnImg(asm);
-              if (img.isNull()) continue;
-              var cc = fnIC(img);
+            if (!banRe.test(full)) continue;
+            total++;
+            log('  CLASS: ' + full);
 
-              for (var c = 0; c < cc; c++) {
-                var klass = fnIG(img, c);
-                if (klass.isNull()) continue;
-                var np = fnCN(klass);
-                if (np.isNull()) continue;
-                var name = np.readCString();
-                var nsP = fnNS(klass);
-                var ns = nsP && !nsP.isNull() ? nsP.readCString() : '';
-                var full = (ns ? ns + '.' : '') + name;
-
-                if (banPattern.test(full)) {
-                  console.log(TAG + ' FOUND: ' + full);
-
-                  // List methods
-                  if (fnCM && fnMN) {
-                    var iter = Memory.alloc(Process.pointerSize);
-                    iter.writePointer(ptr(0));
-                    var method;
-                    var mc = 0;
-                    while (!(method = fnCM(klass, iter)).isNull() && mc < 50) {
-                      var mn = fnMN(method).readCString();
-                      console.log(TAG + '   M: ' + name + '.' + mn);
-                      mc++;
-                    }
-                  }
-                }
-              }
+            // List methods (max 30 per class)
+            var iter = Memory.alloc(Process.pointerSize);
+            iter.writePointer(ptr(0));
+            var m; var mc = 0;
+            while (!(m = fnCM(klass, iter)).isNull() && mc < 30) {
+              log('    M: ' + fnMN(m).readCString());
+              mc++;
             }
           }
         }
+        log('[DIAG] Total matching classes: ' + total);
       }
     }
   }
 
-  // 4. List ALL il2cpp exports that contain interesting keywords
-  console.log(TAG + ' --- IL2CPP EXPORTS (ban/auth/user/device related) ---');
-  var il2cpp = Process.findModuleByName('libil2cpp.so');
-  if (il2cpp) {
-    var exports = il2cpp.enumerateExports();
-    for (var i = 0; i < exports.length; i++) {
-      if (exports[i].name.match(/[Bb]an|[Bb]lock|[Ss]uspend|[Kk]ick|[Uu]ser.*[Ii][Dd]|[Dd]evice.*[Ii][Dd]|[Aa]uth|[Ll]ogin|[Oo]culus|[Pp]latform|[Ee]ntitlement|[Ss]ession|[Aa]ccount/)) {
-        console.log(TAG + '   EXP: ' + exports[i].name + ' @ ' + exports[i].address);
-      }
-    }
-  }
-
-  // 5. Search ALL loaded modules for OVR functions
-  console.log(TAG + ' --- OVR FUNCTION SEARCH (all modules) ---');
+  // 4. Search ALL modules for ovr_ functions
+  log('[DIAG] --- OVR SEARCH ---');
   for (var i = 0; i < mods.length; i++) {
     try {
       var exps = mods[i].enumerateExports();
       for (var j = 0; j < exps.length; j++) {
-        if (exps[j].name.match(/^ovr_|^ovrp_|Oculus|Platform.*User|Platform.*Device|Platform.*Entitlement|Platform.*Auth/i)) {
-          console.log(TAG + '   ' + mods[i].name + ': ' + exps[j].name);
+        if (exps[j].name.match(/^ovr_|^ovrp_|Oculus.*Platform|Platform.*User|Platform.*Device/i)) {
+          log('  ' + mods[i].name + ': ' + exps[j].name);
         }
       }
     } catch (e) {}
   }
 
-  console.log(TAG + ' ============ DIAGNOSTIC COMPLETE ============');
+  // 5. Check il2cpp exports for ban keywords
+  log('[DIAG] --- IL2CPP BAN EXPORTS ---');
+  var il2 = Process.findModuleByName('libil2cpp.so');
+  if (il2) {
+    var exps = il2.enumerateExports();
+    for (var i = 0; i < exps.length; i++) {
+      if (exps[i].name.match(/[Bb]an|[Bb]lock|[Ss]uspend|[Kk]ick|[Dd]evice.*[Ii][Dd]|[Oo]culus|[Ee]ntitlement|[Aa]ccount/)) {
+        log('  ' + exps[i].name);
+      }
+    }
+  }
+
+  log('[DIAG] ============ DONE ============');
+  flush();
 })();
