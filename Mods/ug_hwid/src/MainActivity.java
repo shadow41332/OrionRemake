@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     private String newBuildId;
     private String newFingerprint;
     private boolean bypassDone = false;
+    private String resetpropPath = "resetprop";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
         gameSelected[1] = true;
         generateIds();
         buildUI();
-        appendLog("NM Unbanner v1.1 | Null Meridian", ORANGE);
+        appendLog("NM Unbanner v1.2 | Null Meridian", ORANGE);
         appendLog("HWID spoofer + ban data wiper for all games", TEXT);
         appendLog("New HWID: " + newHwid, DIMTEXT);
         appendLog("New Serial: " + newSerial, DIMTEXT);
@@ -220,15 +221,54 @@ public class MainActivity extends Activity {
     private void checkRoot() {
         new Thread(() -> {
             try {
-                Process p = Runtime.getRuntime().exec("su -c id");
-                BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
-                String line = br.readLine();
-                p.waitFor();
-                if (line != null && line.contains("uid=0")) {
+                String idResult = suExec("id");
+                if (idResult != null && idResult.contains("uid=0")) {
                     appendLog("[OK] Root access confirmed", GREEN);
                 } else {
                     appendLog("[FAIL] No root. Magisk/KernelSU required.", RED);
+                    appendLog("  su output: " + idResult, RED);
                     handler.post(() -> { btnBypass.setEnabled(false); btnBypass.setAlpha(0.4f); });
+                    return;
+                }
+
+                appendLog("[...] Finding resetprop...", DIMTEXT);
+                String[] paths = {
+                    "resetprop",
+                    "/system/bin/resetprop",
+                    "/data/adb/magisk/resetprop",
+                    "/data/adb/ksu/bin/resetprop",
+                    "/data/adb/ap/bin/resetprop",
+                    "/sbin/resetprop",
+                };
+                boolean found = false;
+                for (String p : paths) {
+                    String test = suExec("which " + p + " 2>/dev/null || ls " + p + " 2>/dev/null");
+                    if (test != null && !test.isEmpty() && !test.contains("not found") && !test.contains("No such")) {
+                        resetpropPath = p;
+                        found = true;
+                        appendLog("[OK] resetprop at: " + p, GREEN);
+                        break;
+                    }
+                }
+                if (!found) {
+                    String magiskTest = suExec("magisk resetprop 2>&1 | head -1");
+                    if (magiskTest != null && !magiskTest.contains("not found") && !magiskTest.contains("No such")) {
+                        resetpropPath = "magisk resetprop";
+                        found = true;
+                        appendLog("[OK] Using: magisk resetprop", GREEN);
+                    }
+                }
+                if (!found) {
+                    appendLog("[WARN] resetprop not found! Trying setprop fallback.", RED);
+                    appendLog("  HWID spoof may not persist through reboot.", RED);
+                    resetpropPath = "setprop";
+                }
+
+                String currentSerial = suExec("getprop ro.serialno");
+                appendLog("[INFO] Current serial: " + currentSerial, DIMTEXT);
+                String currentHwid = suExec("getprop ro.oculus.deviceid");
+                if (currentHwid != null && !currentHwid.isEmpty()) {
+                    appendLog("[INFO] Current HWID: " + currentHwid, DIMTEXT);
                 }
             } catch (Exception e) {
                 appendLog("[FAIL] Root check: " + e.getMessage(), RED);
@@ -331,12 +371,24 @@ public class MainActivity extends Activity {
             "ro.build.version.incremental", "V" + newHwid.substring(0, 8),
         };
 
-        StringBuilder cmd = new StringBuilder();
+        int ok = 0;
+        int fail = 0;
         for (int i = 0; i < props.length; i += 2) {
-            cmd.append("resetprop -n ").append(props[i]).append(" '").append(props[i + 1]).append("'; ");
-            appendLog("  " + props[i] + " = " + props[i + 1], DIMTEXT);
+            String cmd = resetpropPath + " -n " + props[i] + " '" + props[i + 1] + "' 2>&1";
+            String result = suExec(cmd);
+            String verify = suExec("getprop " + props[i]);
+            if (verify != null && verify.equals(props[i + 1])) {
+                appendLog("  [OK] " + props[i] + " = " + props[i + 1], GREEN);
+                ok++;
+            } else {
+                appendLog("  [??] " + props[i] + " set=" + props[i + 1] + " got=" + verify, RED);
+                if (result != null && !result.isEmpty()) {
+                    appendLog("       " + result, RED);
+                }
+                fail++;
+            }
         }
-        suExec(cmd.toString());
+        appendLog("  Props: " + ok + " set, " + fail + " failed", ok > 0 ? GREEN : RED);
     }
 
     private void deleteBanFiles(String pkg, String shortName) throws Exception {
