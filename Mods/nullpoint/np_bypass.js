@@ -247,6 +247,8 @@
     damage: true,
     infammo: true,
     noreload: true,
+    infboost: true,
+    fastfly: true,
     godmode: false
   };
 
@@ -511,6 +513,138 @@
                   }
                 } catch (e) {}
               })(acMethods[am], amn);
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    // ---- 3b3. Infinite Boost + Fast Fly + Speed ----
+    var boostClasses = ['BoostSpeed', 'Boosting', 'GunThruster', 'Flying',
+                        'PlayerMovement', 'PlayerController', 'CharacterController',
+                        'Locomotion', 'VRPlayer', 'PlayerMotor', 'MovementController'];
+    for (var bc = 0; bc < boostClasses.length; bc++) {
+      try {
+        var bClass = findClass(asmImage, '', boostClasses[bc]);
+        if (bClass && !bClass.isNull()) {
+          var bMethods = listMethods(bClass);
+          console.log(TAG + ' ' + boostClasses[bc] + ' methods:');
+          for (var bm = 0; bm < bMethods.length; bm++) {
+            var bmn = bMethods[bm].name;
+            console.log(TAG + '   ' + bmn);
+
+            // Inf boost: block boost consumption
+            if (MODS_ENABLED.infboost && (bmn === 'ConsumeBoost' || bmn === 'UseBoost' ||
+                bmn === 'DrainBoost' || bmn === 'ReduceBoost' || bmn === 'SpendBoost' ||
+                bmn === 'DecreaseBoost' || bmn === 'BoostEmpty' || bmn === 'OnBoostEmpty' ||
+                bmn === 'DrainFuel' || bmn === 'ConsumeFuel' || bmn === 'UseFuel' ||
+                bmn === 'DrainEnergy' || bmn === 'ConsumeEnergy')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.replace(mPtr, new NativeCallback(function () {}, 'void', ['pointer']));
+                    console.log(TAG + ' INF BOOST: ' + name + ' blocked');
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(bMethods[bm], bmn);
+            }
+
+            // Inf boost: boost amount getters always return max
+            if (MODS_ENABLED.infboost && (bmn === 'GetBoost' || bmn === 'get_Boost' ||
+                bmn === 'get_BoostAmount' || bmn === 'get_BoostFuel' || bmn === 'get_BoostEnergy' ||
+                bmn === 'get_Fuel' || bmn === 'get_Energy' || bmn === 'GetFuel' ||
+                bmn === 'get_BoostRemaining' || bmn === 'get_ThrustFuel')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.attach(mPtr, {
+                      onLeave: function (retval) {
+                        retval.replace(ptr(0x42C80000)); // 100.0f IEEE754
+                      }
+                    });
+                    console.log(TAG + ' INF BOOST: ' + name + ' = max');
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(bMethods[bm], bmn);
+            }
+
+            // Boost refill: force refill to always trigger
+            if (MODS_ENABLED.infboost && (bmn === 'BoostRefill' || bmn === 'RefillBoost' ||
+                bmn === 'RechargeBoost' || bmn === 'RefillFuel')) {
+              console.log(TAG + ' found refill: ' + bmn);
+            }
+
+            // Fast fly: speed multiplier hooks
+            if (MODS_ENABLED.fastfly && (bmn === 'GetSpeed' || bmn === 'get_Speed' ||
+                bmn === 'get_MoveSpeed' || bmn === 'get_MaxSpeed' || bmn === 'GetMoveSpeed' ||
+                bmn === 'get_BoostSpeed' || bmn === 'get_FlySpeed' || bmn === 'get_ThrustSpeed' ||
+                bmn === 'get_SprintSpeed')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.attach(mPtr, {
+                      onLeave: function (retval) {
+                        // Multiply speed by 3x
+                        try {
+                          var buf = Memory.alloc(4);
+                          buf.writeU32(retval.toUInt32());
+                          var origSpeed = buf.readFloat();
+                          if (origSpeed > 0 && origSpeed < 10000) {
+                            var newSpeed = origSpeed * 3.0;
+                            buf.writeFloat(newSpeed);
+                            retval.replace(ptr(buf.readU32()));
+                          }
+                        } catch (e) {
+                          // If not float, multiply int
+                          var val = retval.toUInt32();
+                          if (val > 0 && val < 10000) retval.replace(ptr(val * 3));
+                        }
+                      }
+                    });
+                    console.log(TAG + ' FAST: ' + name + ' x3');
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(bMethods[bm], bmn);
+            }
+
+            // Fast fly: can always fly
+            if (MODS_ENABLED.fastfly && (bmn === 'CanFly' || bmn === 'get_CanFly' ||
+                bmn === 'IsFlying' || bmn === 'get_IsFlying' || bmn === 'get_CanBoost' ||
+                bmn === 'CanBoost' || bmn === 'HasBoost' || bmn === 'get_HasBoost' ||
+                bmn === 'get_CanSprint' || bmn === 'CanSprint' || bmn === 'IsBoosting' ||
+                bmn === 'get_IsBoosting')) {
+              (function (method, name) {
+                try {
+                  var mPtr = getMethodPtr(method.info);
+                  if (mPtr) {
+                    Interceptor.attach(mPtr, {
+                      onLeave: function (retval) {
+                        retval.replace(ptr(1));
+                      }
+                    });
+                    console.log(TAG + ' ALWAYS: ' + name + ' = true');
+                    hooked++;
+                  }
+                } catch (e) {}
+              })(bMethods[bm], bmn);
+            }
+          }
+
+          // Patch speed/boost fields directly
+          var bFields = listFields(bClass);
+          for (var bf = 0; bf < bFields.length; bf++) {
+            var bfn = bFields[bf].name.toLowerCase();
+            if (bfn.indexOf('speed') !== -1 || bfn.indexOf('boost') !== -1 ||
+                bfn.indexOf('thrust') !== -1 || bfn.indexOf('fly') !== -1 ||
+                bfn.indexOf('fuel') !== -1 || bfn.indexOf('energy') !== -1 ||
+                bfn.indexOf('cooldown') !== -1 || bfn.indexOf('gravity') !== -1) {
+              console.log(TAG + ' [!] movement field: ' + boostClasses[bc] + '.' + bFields[bf].name + ' offset=' + bFields[bf].offset);
             }
           }
         }
