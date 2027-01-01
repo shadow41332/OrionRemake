@@ -172,7 +172,7 @@ fi
 log "IL2CPP loaded, injecting..."
 
 # Inject
-"$TMP/nm_injector" "$PID" "$TMP/libnm.so" >> "$LOG" 2>&1
+"$TMP/nm_injector" -p "$PID" -s "$TMP/libnm.so" >> "$LOG" 2>&1
 RESULT=$?
 
 if [ $RESULT -eq 0 ]; then

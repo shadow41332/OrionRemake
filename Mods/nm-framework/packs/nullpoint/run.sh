@@ -138,7 +138,7 @@ if [ -z "$PID" ]; then
 fi
 
 log "Injecting PID $PID..."
-"$TMP/nm_injector" "$PID" "$TMP/libnm.so" >> "$LOG" 2>&1
+"$TMP/nm_injector" -p "$PID" -s "$TMP/libnm.so" >> "$LOG" 2>&1
 RESULT=$?
 
 if [ $RESULT -eq 0 ]; then
@@ -148,7 +148,7 @@ else
     sleep 5
     PID=$(pidof "$PKG" 2>/dev/null)
     if [ -n "$PID" ]; then
-        "$TMP/nm_injector" "$PID" "$TMP/libnm.so" >> "$LOG" 2>&1
+        "$TMP/nm_injector" -p "$PID" -s "$TMP/libnm.so" >> "$LOG" 2>&1
         [ $? -eq 0 ] && log "=== SUCCESS ===" || log "=== FAILED ==="
     fi
 fi
