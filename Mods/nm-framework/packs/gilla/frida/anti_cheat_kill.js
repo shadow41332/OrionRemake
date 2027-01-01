@@ -9,63 +9,25 @@
 (function () {
   console.log('[nm-anti] NM Anti-Cheat Kill v3.0 starting...');
 
-  // Hook dlopen to catch libil2cpp.so the instant it loads
+  // Poll for libil2cpp.so (safe, no native hooks)
   var patched = false;
-
-  function tryPatch() {
+  var pollTimer = setInterval(function () {
     if (patched) return;
     var mod = Process.findModuleByName('libil2cpp.so');
     if (!mod) return;
-    console.log('[nm-anti] libil2cpp.so at ' + mod.base);
-    // Check if il2cpp is initialized (il2cpp_domain_get must exist)
     var domainGet = Module.findExportByName('libil2cpp.so', 'il2cpp_domain_get');
-    if (!domainGet) {
-      console.log('[nm-anti] il2cpp not initialized yet, retrying...');
-      setTimeout(tryPatch, 100);
-      return;
-    }
+    if (!domainGet) return;
     patched = true;
+    clearInterval(pollTimer);
+    console.log('[nm-anti] libil2cpp.so at ' + mod.base);
     try {
       patchAntiCheat();
     } catch (e) {
-      console.log('[nm-anti] patch failed: ' + e + ', retrying...');
+      console.log('[nm-anti] patch failed: ' + e);
       patched = false;
-      setTimeout(tryPatch, 500);
     }
-  }
-
-  // Method 1: Hook dlopen/android_dlopen_ext for instant detection
-  try {
-    var dlopenNames = ['android_dlopen_ext', 'dlopen'];
-    dlopenNames.forEach(function (fname) {
-      var addr = Module.findExportByName(null, fname);
-      if (!addr) return;
-      Interceptor.attach(addr, {
-        onEnter: function (args) {
-          var path = args[0];
-          if (!path.isNull()) {
-            this.path = path.readCString();
-          }
-        },
-        onLeave: function (retval) {
-          if (this.path && this.path.indexOf('libil2cpp.so') !== -1 && !patched) {
-            console.log('[nm-anti] dlopen caught libil2cpp.so!');
-            setTimeout(tryPatch, 50);
-          }
-        }
-      });
-    });
-    console.log('[nm-anti] dlopen hooks installed');
-  } catch (e) {
-    console.log('[nm-anti] dlopen hook failed: ' + e);
-  }
-
-  // Method 2: Fallback polling in case dlopen hook misses it
-  var pollTimer = setInterval(function () {
-    if (patched) { clearInterval(pollTimer); return; }
-    tryPatch();
-  }, 200);
-  setTimeout(function () { clearInterval(pollTimer); }, 60000);
+  }, 150);
+  setTimeout(function () { if (!patched) clearInterval(pollTimer); }, 60000);
 
   function patchAntiCheat() {
     // Resolve il2cpp exports
