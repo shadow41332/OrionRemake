@@ -87,21 +87,16 @@ static Il2CppClass klass_WeaponDef = nullptr;
 static Il2CppClass klass_PlayerRig = nullptr;
 static Il2CppClass klass_Puppet = nullptr;
 static Il2CppClass klass_Hitbox = nullptr;
-static Il2CppClass klass_HitInfo = nullptr;
 static Il2CppClass klass_GameRoot = nullptr;
 static Il2CppClass klass_NullCore = nullptr;
 static Il2CppClass klass_Match = nullptr;
-static Il2CppClass klass_LobbyView = nullptr;
 static Il2CppClass klass_Board = nullptr;
 static Il2CppClass klass_Net = nullptr;
 static Il2CppClass klass_Account = nullptr;
-static Il2CppClass klass_AccountAsk = nullptr;
-static Il2CppClass klass_AccountWrap = nullptr;
 static Il2CppClass klass_TeamSight = nullptr;
 static Il2CppClass klass_Hud = nullptr;
 static Il2CppClass klass_Bomb = nullptr;
 static Il2CppClass klass_BombSite = nullptr;
-static Il2CppClass klass_Grenade = nullptr;
 static Il2CppClass klass_Scope = nullptr;
 static Il2CppClass klass_Bot = nullptr;
 static Il2CppClass klass_Sway = nullptr;
@@ -111,7 +106,13 @@ static Il2CppClass klass_Flyby = nullptr;
 static Il2CppClass klass_Floating = nullptr;
 static Il2CppClass klass_Drones = nullptr;
 static Il2CppClass klass_GunThruster = nullptr;
+static Il2CppClass klass_HandThruster = nullptr;
 static Il2CppClass klass_SlipRing = nullptr;
+static Il2CppClass klass_Pod = nullptr;
+static Il2CppClass klass_Avatar = nullptr;
+static Il2CppClass klass_Gear = nullptr;
+static Il2CppClass klass_Voice = nullptr;
+static int s_account_bypasses = 0;
 
 // safe method pointer swap
 static void swap_method_ptr(void* method_info, void* new_ptr) {
@@ -188,18 +189,16 @@ static void resolve_classes() {
                 else if (strcmp(nm, "PlayerRig") == 0) { klass_PlayerRig = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Puppet") == 0) { klass_Puppet = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Hitbox") == 0) { klass_Hitbox = klass; s_resolved_classes++; }
-                else if (strcmp(nm, "HitInfo") == 0) { klass_HitInfo = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "GameRoot") == 0) { klass_GameRoot = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "NullCore") == 0) { klass_NullCore = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Match") == 0) { klass_Match = klass; s_resolved_classes++; }
-                else if (strcmp(nm, "LobbyView") == 0) { klass_LobbyView = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Board") == 0) { klass_Board = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Net") == 0) { klass_Net = klass; s_resolved_classes++; }
+                else if (strcmp(nm, "Account") == 0) { klass_Account = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "TeamSight") == 0) { klass_TeamSight = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Hud") == 0) { klass_Hud = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Bomb") == 0) { klass_Bomb = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "BombSite") == 0) { klass_BombSite = klass; s_resolved_classes++; }
-                else if (strcmp(nm, "Grenade") == 0) { klass_Grenade = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Scope") == 0) { klass_Scope = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Bot") == 0) { klass_Bot = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Sway") == 0) { klass_Sway = klass; s_resolved_classes++; }
@@ -207,13 +206,12 @@ static void resolve_classes() {
                 else if (strcmp(nm, "Floating") == 0) { klass_Floating = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "Drones") == 0) { klass_Drones = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "GunThruster") == 0) { klass_GunThruster = klass; s_resolved_classes++; }
+                else if (strcmp(nm, "HandThruster") == 0) { klass_HandThruster = klass; s_resolved_classes++; }
                 else if (strcmp(nm, "SlipRing") == 0) { klass_SlipRing = klass; s_resolved_classes++; }
-            }
-
-            // NullPoint.Account
-            if (ns && strcmp(ns, "NullPoint.Account") == 0) {
-                if (strcmp(nm, "Ask") == 0) { klass_AccountAsk = klass; s_resolved_classes++; }
-                else if (strcmp(nm, "Wrap") == 0) { klass_AccountWrap = klass; s_resolved_classes++; }
+                else if (strcmp(nm, "Pod") == 0) { klass_Pod = klass; s_resolved_classes++; }
+                else if (strcmp(nm, "Avatar") == 0) { klass_Avatar = klass; s_resolved_classes++; }
+                else if (strcmp(nm, "Gear") == 0) { klass_Gear = klass; s_resolved_classes++; }
+                else if (strcmp(nm, "Voice") == 0) { klass_Voice = klass; s_resolved_classes++; }
             }
 
             // Oculus entitlement
