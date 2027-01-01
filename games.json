@@ -207,19 +207,21 @@
       "id": "ug",
       "name": "UG",
       "package": "com.ContinuumXR.UG",
-      "description": "UG Unbanner - HWID spoof + ban bypass + server fix + mods",
+      "description": "UG Native Mod Menu - ImGui overlay + unbanner + gameplay mods",
       "versions": [
         {
-          "version": "nm-1.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ug-nm-1.0.0.zip",
-          "size": 13359,
-          "sha256": "d7d404754783fb855fbaf1c651e4faf9e6e80c253b6d9bdcad23ef52a593d026",
-          "entry": "run.sh",
+          "version": "native-1.0.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ug-native-1.0.0.zip",
+          "size": 479050,
+          "sha256": "88a50f91e9fef890b2301ddb8cfeb6c8018cb50b72b2430c73cc5252fcc4f0db",
+          "entry": "KestrelUGRootMenu/run.sh",
           "notes": [
-            "HWID spoof + ban bypass",
-            "Server connection fix",
-            "Root hide + AC bypass",
-            "IL2CPP ban method scanner"
+            "Native ImGui mod menu (orange theme)",
+            "Unbanner: HWID spoof + ban method nop",
+            "Movement: speed, jump, fly, long arms, no clip",
+            "Combat: god mode",
+            "Pets: spawn, unlock all",
+            "ptrace injector + eglSwapBuffers hook"
           ]
         }
       ]
