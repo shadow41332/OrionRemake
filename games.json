@@ -210,10 +210,10 @@
       "description": "UG Native Mod Menu - ImGui overlay + unbanner + gameplay mods",
       "versions": [
         {
-          "version": "native-1.0.0",
+          "version": "native-2.0.0",
           "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ug-native-1.0.0.zip",
-          "size": 479050,
-          "sha256": "88a50f91e9fef890b2301ddb8cfeb6c8018cb50b72b2430c73cc5252fcc4f0db",
+          "size": 481429,
+          "sha256": "1c5f800298d46a902cdb28511899a5871bd5af1463ebe25255d7de409bf1b2e6",
           "entry": "KestrelUGRootMenu/run.sh",
           "notes": [
             "Native ImGui mod menu (orange theme)",

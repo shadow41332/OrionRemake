@@ -1,7 +1,8 @@
 /*
- * NM UG Payload - libnm_ug.so
- * Loaded into com.ContinuumXR.UG via nm_injector
- * Resolves IL2CPP, hooks methods, renders ImGui menu via eglSwapBuffers
+ * NM UG Payload v2 - libnm_ug.so
+ * Loaded via LD_PRELOAD BEFORE game starts
+ * Early hooks spoof device IDs at system level
+ * Late hooks patch IL2CPP ban methods after Unity init
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +14,11 @@
 #include <android/log.h>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
+#include <stdbool.h>
+#include <fcntl.h>
+#include <sys/system_properties.h>
+#include <time.h>
+#include <errno.h>
 
 #include "il2cpp.h"
 #include "hook.h"
@@ -20,9 +26,36 @@
 #define TAG "NMPayload"
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
-/* ---- state ---- */
-#include <stdbool.h>
+/* ---- spoofed device IDs (generated once at load) ---- */
+static char fake_android_id[17];
+static char fake_serial[17];
+static char fake_device_id[37];
+static char fake_hwid[33];
+static int g_ids_generated = 0;
 
+static void generate_fake_ids(void) {
+    if (g_ids_generated) return;
+    srand((unsigned)(time(NULL) ^ getpid()));
+    const char hex[] = "0123456789abcdef";
+    for (int i = 0; i < 16; i++) fake_android_id[i] = hex[rand() % 16];
+    fake_android_id[16] = 0;
+    for (int i = 0; i < 16; i++) fake_serial[i] = hex[rand() % 16];
+    fake_serial[16] = 0;
+    /* UUID format */
+    const char *fmt = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx";
+    for (int i = 0; fmt[i]; i++) {
+        if (fmt[i] == 'x') fake_device_id[i] = hex[rand() % 16];
+        else if (fmt[i] == 'y') fake_device_id[i] = hex[8 + rand() % 4];
+        else fake_device_id[i] = fmt[i];
+    }
+    fake_device_id[36] = 0;
+    for (int i = 0; i < 32; i++) fake_hwid[i] = hex[rand() % 16];
+    fake_hwid[32] = 0;
+    g_ids_generated = 1;
+    LOG("[early] fake android_id=%s serial=%s uuid=%s", fake_android_id, fake_serial, fake_device_id);
+}
+
+/* ---- state ---- */
 static int g_initialized = 0;
 int g_menu_visible_int = 0;
 int g_mods_ready = 0;
@@ -58,29 +91,169 @@ float mod_fly_speed = 5.0f;
 static Il2CppClass *klass_player = NULL;
 static Il2CppClass *klass_playerdata = NULL;
 static Il2CppClass *klass_photon = NULL;
-static void *ptr_get_speed = NULL;
-static void *ptr_get_jump = NULL;
-static void *ptr_update = NULL;
 
-/* ---- hook trampolines (32 bytes each, RWX) ---- */
+/* ---- hook trampolines ---- */
 static uint8_t tramp_swap[32] __attribute__((aligned(16)));
-static uint8_t tramp_update[32] __attribute__((aligned(16)));
+static uint8_t tramp_prop[32] __attribute__((aligned(16)));
+static uint8_t tramp_open[32] __attribute__((aligned(16)));
+static uint8_t tramp_read[32] __attribute__((aligned(16)));
 
-/* ---- original eglSwapBuffers ---- */
 typedef EGLBoolean (*eglSwapBuffers_fn)(EGLDisplay, EGLSurface);
 static eglSwapBuffers_fn orig_swap = NULL;
 
-/* ---- ImGui forward declarations (implemented in imgui_bridge.cpp) ---- */
 extern void nm_imgui_init(int width, int height);
 extern void nm_imgui_frame_begin(int width, int height);
 extern void nm_imgui_frame_end(void);
 extern int nm_imgui_is_init(void);
 
-/* ---- ban/AC class nop visitor ---- */
+/* ==================================================================
+ * EARLY HOOKS - run before game init, spoof device identity at OS level
+ * ================================================================== */
+
+/* hook __system_property_get to spoof device serials and IDs */
+typedef int (*prop_get_fn)(const char *name, char *value);
+static prop_get_fn orig_prop_get = NULL;
+
+static int hooked_prop_get(const char *name, char *value) {
+    int ret = orig_prop_get(name, value);
+    if (strcmp(name, "ro.serialno") == 0 || strcmp(name, "ro.boot.serialno") == 0 ||
+        strcmp(name, "persist.sys.serialno") == 0) {
+        strcpy(value, fake_serial);
+        LOG("[prop] spoofed %s -> %s", name, fake_serial);
+        return strlen(value);
+    }
+    if (strcmp(name, "ro.boot.hardware.chipid") == 0 || strcmp(name, "ro.hardware.chipid") == 0) {
+        strcpy(value, fake_hwid);
+        return strlen(value);
+    }
+    /* hide root indicators */
+    if (strcmp(name, "ro.debuggable") == 0) { strcpy(value, "0"); return 1; }
+    if (strcmp(name, "ro.secure") == 0) { strcpy(value, "1"); return 1; }
+    if (strcmp(name, "ro.build.type") == 0) { strcpy(value, "user"); return 4; }
+    if (strcmp(name, "ro.build.tags") == 0) { strcpy(value, "release-keys"); return 12; }
+    if (strstr(name, "magisk") || strstr(name, "su.") || strstr(name, "supersu")) {
+        value[0] = 0;
+        return 0;
+    }
+    return ret;
+}
+
+/* hook open() to intercept device ID file reads and root detection */
+typedef int (*open_fn)(const char *path, int flags, ...);
+static open_fn orig_open = NULL;
+
+static int hooked_open(const char *path, int flags, ...) {
+    /* block root detection file checks */
+    if (path && (strstr(path, "/su") || strstr(path, "magisk") ||
+                 strstr(path, "Superuser") || strstr(path, "/sbin/su") ||
+                 strstr(path, "com.topjohnwu") || strstr(path, "busybox"))) {
+        errno = ENOENT;
+        return -1;
+    }
+    /* block frida detection */
+    if (path && (strstr(path, "frida") || strstr(path, "linjector"))) {
+        errno = ENOENT;
+        return -1;
+    }
+    open_fn real_open = (open_fn)tramp_open;
+    return real_open(path, flags);
+}
+
+/* hook dlopen to intercept OVR Platform SDK loading */
+typedef void* (*dlopen_fn)(const char *filename, int flag);
+static dlopen_fn orig_dlopen = NULL;
+static uint8_t tramp_dlopen[32] __attribute__((aligned(16)));
+static int g_ovr_hooked = 0;
+
+/* OVR Platform SDK function types */
+typedef int (*ovr_msg_is_error_fn)(void *msg);
+typedef void* (*ovr_entitlement_fn)(void);
+
+static int fake_ovr_msg_is_error(void *msg) { return 0; /* never error */ }
+static void* fake_ovr_entitlement(void) { return (void*)1; /* always entitled */ }
+
+static void hook_ovr_platform(void *handle) {
+    if (g_ovr_hooked || !handle) return;
+    const char *ovr_fns[] = {
+        "ovr_Message_IsError",
+        "ovr_Http_IsError",
+        "ovr_Error_GetMessage",
+    };
+    void *fn;
+    fn = dlsym(handle, "ovr_Message_IsError");
+    if (fn) { nm_patch_ret_int(fn, 0); LOG("[ovr] patched ovr_Message_IsError -> 0"); }
+    fn = dlsym(handle, "ovr_Entitlement_GetIsViewerEntitled");
+    if (fn) { LOG("[ovr] found entitlement check"); }
+    fn = dlsym(handle, "ovr_User_GetLoggedInUser");
+    if (fn) { LOG("[ovr] found user check"); }
+    /* patch all error checks to return false */
+    fn = dlsym(handle, "ovr_Http_IsError");
+    if (fn) { nm_patch_ret_int(fn, 0); LOG("[ovr] patched ovr_Http_IsError -> 0"); }
+    g_ovr_hooked = 1;
+}
+
+static void* hooked_dlopen(const char *filename, int flag) {
+    dlopen_fn real = (dlopen_fn)tramp_dlopen;
+    void *handle = real(filename, flag);
+    if (filename && handle) {
+        if (strstr(filename, "libovrplatformloader") || strstr(filename, "ovrplatform")) {
+            LOG("[dlopen] intercepted OVR Platform: %s", filename);
+            hook_ovr_platform(handle);
+        }
+    }
+    return handle;
+}
+
+static void install_early_hooks(void) {
+    LOG("[early] installing pre-init hooks...");
+
+    /* hook __system_property_get */
+    void *libc = dlopen("libc.so", RTLD_NOW);
+    if (libc) {
+        void *pg = dlsym(libc, "__system_property_get");
+        if (pg) {
+            uintptr_t tp = (uintptr_t)tramp_prop & ~0xFFFUL;
+            mprotect((void*)tp, 0x2000, PROT_READ | PROT_WRITE | PROT_EXEC);
+            if (nm_hook(pg, (void*)hooked_prop_get, tramp_prop) == 0) {
+                orig_prop_get = (prop_get_fn)tramp_prop;
+                LOG("[early] __system_property_get hooked");
+            }
+        }
+        /* hook open */
+        void *open_ptr = dlsym(libc, "open");
+        if (open_ptr) {
+            uintptr_t tp = (uintptr_t)tramp_open & ~0xFFFUL;
+            mprotect((void*)tp, 0x2000, PROT_READ | PROT_WRITE | PROT_EXEC);
+            if (nm_hook(open_ptr, (void*)hooked_open, tramp_open) == 0) {
+                orig_open = (open_fn)tramp_open;
+                LOG("[early] open() hooked for root hiding");
+            }
+        }
+    }
+
+    /* hook dlopen to catch OVR Platform SDK */
+    void *dl = dlopen("libdl.so", RTLD_NOW);
+    if (dl) {
+        void *dlo = dlsym(dl, "dlopen");
+        if (dlo) {
+            uintptr_t tp = (uintptr_t)tramp_dlopen & ~0xFFFUL;
+            mprotect((void*)tp, 0x2000, PROT_READ | PROT_WRITE | PROT_EXEC);
+            if (nm_hook(dlo, (void*)hooked_dlopen, tramp_dlopen) == 0) {
+                orig_dlopen = (dlopen_fn)tramp_dlopen;
+                LOG("[early] dlopen() hooked for OVR intercept");
+            }
+        }
+    }
+
+    LOG("[early] pre-init hooks installed");
+}
+
+/* ==================================================================
+ * LATE HOOKS - after IL2CPP loads, patch managed methods
+ * ================================================================== */
+
 static void ban_method_visitor(Il2CppClass *klass, const char *name, void *ptr, int argc, void *ctx) {
     if (!ptr) return;
-    const char *lname = name;
-    /* check for ban/kick/detect methods */
     if (strcasestr(name, "ban") || strcasestr(name, "kick") ||
         strcasestr(name, "detect") || strcasestr(name, "cheat") ||
         strcasestr(name, "punish") || strcasestr(name, "suspend") ||
@@ -91,7 +264,6 @@ static void ban_method_visitor(Il2CppClass *klass, const char *name, void *ptr, 
         (*count)++;
         LOG("[ban] blocked %s", name);
     }
-    /* bool checks -> false */
     if ((strncasecmp(name, "Is", 2) == 0 || strncasecmp(name, "Get", 3) == 0 || strncasecmp(name, "Has", 3) == 0) &&
         (strcasestr(name, "Banned") || strcasestr(name, "Detected") ||
          strcasestr(name, "Cheating") || strcasestr(name, "Rooted") ||
@@ -103,7 +275,6 @@ static void ban_method_visitor(Il2CppClass *klass, const char *name, void *ptr, 
     }
 }
 
-/* ---- device ID spoof visitor ---- */
 static void id_method_visitor(Il2CppClass *klass, const char *name, void *ptr, int argc, void *ctx) {
     if (!ptr) return;
     if ((strcasestr(name, "Get") || strcasestr(name, "get_")) &&
@@ -111,19 +282,13 @@ static void id_method_visitor(Il2CppClass *klass, const char *name, void *ptr, i
          strcasestr(name, "HardwareId") || strcasestr(name, "HWID") ||
          strcasestr(name, "Serial") || strcasestr(name, "Identifier") ||
          strcasestr(name, "MachineId"))) {
-        /* return a spoofed IL2CPP string */
-        if (il2.string_new) {
-            /* patch to return our fake ID */
-            /* for simplicity, nop the method so it returns null and the caller uses a fallback */
-            nm_patch_ret_int(ptr, 0);
-            int *count = (int*)ctx;
-            (*count)++;
-            LOG("[id] spoofed %s", name);
-        }
+        nm_patch_ret_int(ptr, 0);
+        int *count = (int*)ctx;
+        (*count)++;
+        LOG("[id] spoofed %s", name);
     }
 }
 
-/* ---- validation bypass visitor ---- */
 static void val_method_visitor(Il2CppClass *klass, const char *name, void *ptr, int argc, void *ctx) {
     if (!ptr) return;
     if (strcasestr(name, "Validate") || strcasestr(name, "Verify") ||
@@ -138,19 +303,18 @@ static void val_method_visitor(Il2CppClass *klass, const char *name, void *ptr, 
 
 static void setup_unbanner(void) {
     LOG("=== UNBANNER SETUP ===");
-    int blocked = 0;
+    int blocked = 0, spoofed = 0, validated = 0;
 
-    /* scan for ban/AC classes */
     const char *ban_kw[] = {"Ban", "Kick", "Suspend", "AntiCheat", "CheatDetect",
         "Integrity", "TrustCheck", "SafetyNet", "DeviceCheck", "RootDetect",
         "TamperDetect", "Moderation", "Penalty", "Sanction", "Blacklist",
         "Diagnostics", "Shield", "Safety", "Security"};
-    il2cpp_find_classes_matching(ban_kw, 19, (class_visitor_fn)NULL, NULL);
 
-    /* scan all assemblies for ban methods */
     Il2CppDomain *domain = il2.domain_get();
     size_t acount = 0;
     Il2CppAssembly **asms = il2.domain_get_assemblies(domain, &acount);
+    LOG("[ban] scanning %zu assemblies", acount);
+
     for (size_t a = 0; a < acount && a < 100; a++) {
         Il2CppImage *img = il2.assembly_get_image(asms[a]);
         if (!img) continue;
@@ -160,7 +324,6 @@ static void setup_unbanner(void) {
             if (!kl) continue;
             const char *cn = il2.class_get_name(kl);
             if (!cn) continue;
-            /* check class name for ban keywords */
             for (int k = 0; k < 19; k++) {
                 if (strcasestr(cn, ban_kw[k])) {
                     LOG("[ban] found class: %s", cn);
@@ -171,10 +334,9 @@ static void setup_unbanner(void) {
         }
     }
 
-    /* scan for device ID classes */
-    int spoofed = 0;
+    /* device ID classes */
     const char *id_kw[] = {"DeviceId", "UniqueId", "HardwareId", "HWID", "DeviceInfo",
-        "MachineId", "SystemInfo", "DeviceIdentifier"};
+        "MachineId", "SystemInfo", "DeviceIdentifier", "Platform", "OculusId"};
     for (size_t a = 0; a < acount && a < 100; a++) {
         Il2CppImage *img = il2.assembly_get_image(asms[a]);
         if (!img) continue;
@@ -184,7 +346,7 @@ static void setup_unbanner(void) {
             if (!kl) continue;
             const char *cn = il2.class_get_name(kl);
             if (!cn) continue;
-            for (int k = 0; k < 8; k++) {
+            for (int k = 0; k < 10; k++) {
                 if (strcasestr(cn, id_kw[k])) {
                     LOG("[id] found class: %s", cn);
                     il2cpp_visit_methods(kl, id_method_visitor, &spoofed);
@@ -194,20 +356,14 @@ static void setup_unbanner(void) {
         }
     }
 
-    /* spoof Unity SystemInfo.deviceUniqueIdentifier */
+    /* Unity SystemInfo.deviceUniqueIdentifier */
     Il2CppClass *sysinfo = il2cpp_find_class("UnityEngine", "SystemInfo");
     if (sysinfo) {
         void *duid = il2cpp_find_method_ptr(sysinfo, "get_deviceUniqueIdentifier", 0);
-        if (duid) {
-            /* patch to return null so game uses fallback or we intercept later */
-            nm_patch_ret_int(duid, 0);
-            spoofed++;
-            LOG("[id] SystemInfo.deviceUniqueIdentifier spoofed");
-        }
+        if (duid) { nm_patch_ret_int(duid, 0); spoofed++; LOG("[id] SystemInfo.deviceUniqueIdentifier patched"); }
     }
 
-    /* scan for validation classes */
-    int validated = 0;
+    /* validation classes */
     const char *val_kw[] = {"Validat", "Verif", "License", "DRM", "Ownership", "Entitlement"};
     for (size_t a = 0; a < acount && a < 100; a++) {
         Il2CppImage *img = il2.assembly_get_image(asms[a]);
@@ -228,19 +384,13 @@ static void setup_unbanner(void) {
         }
     }
 
-    /* block Application.Quit to prevent ban force-close */
+    /* block Application.Quit */
     Il2CppClass *app_class = il2cpp_find_class("UnityEngine", "Application");
     if (app_class) {
         void *quit = il2cpp_find_method_ptr(app_class, "Quit", 0);
-        if (quit) {
-            nm_patch_ret_void(quit);
-            LOG("[ban] Application.Quit blocked");
-        }
+        if (quit) { nm_patch_ret_void(quit); LOG("[ban] Application.Quit blocked"); }
         void *quit1 = il2cpp_find_method_ptr(app_class, "Quit", 1);
-        if (quit1) {
-            nm_patch_ret_void(quit1);
-            LOG("[ban] Application.Quit(int) blocked");
-        }
+        if (quit1) { nm_patch_ret_void(quit1); LOG("[ban] Application.Quit(int) blocked"); }
     }
 
     LOG("=== UNBANNER DONE: %d blocked, %d spoofed, %d validated ===", blocked, spoofed, validated);
@@ -248,14 +398,9 @@ static void setup_unbanner(void) {
 
 static void setup_gameplay_mods(void) {
     LOG("=== GAMEPLAY MODS SETUP ===");
-
-    /* find player-related classes */
-    const char *player_kw[] = {"Player", "Character", "Locomotion", "Controller"};
     Il2CppDomain *domain = il2.domain_get();
     size_t acount = 0;
     Il2CppAssembly **asms = il2.domain_get_assemblies(domain, &acount);
-
-    /* scan for player data and network classes */
     for (size_t a = 0; a < acount && a < 100; a++) {
         Il2CppImage *img = il2.assembly_get_image(asms[a]);
         if (!img) continue;
@@ -265,22 +410,15 @@ static void setup_gameplay_mods(void) {
             if (!kl) continue;
             const char *cn = il2.class_get_name(kl);
             if (!cn) continue;
-            if (strcmp(cn, "PlayerDataManager") == 0) {
-                klass_playerdata = kl;
-                LOG("[mod] found PlayerDataManager");
-            }
-            if (strcasestr(cn, "PhotonNetwork") || strcasestr(cn, "NetworkManager")) {
-                klass_photon = kl;
-                LOG("[mod] found network class: %s", cn);
-            }
+            if (strcmp(cn, "PlayerDataManager") == 0) { klass_playerdata = kl; LOG("[mod] found PlayerDataManager"); }
+            if (strcasestr(cn, "PhotonNetwork") || strcasestr(cn, "NetworkManager")) { klass_photon = kl; LOG("[mod] found network: %s", cn); }
         }
     }
-
     g_mods_ready = 1;
     LOG("=== GAMEPLAY MODS READY ===");
 }
 
-/* ---- hooked eglSwapBuffers: renders ImGui overlay each frame ---- */
+/* ---- hooked eglSwapBuffers ---- */
 static EGLBoolean hooked_swap(EGLDisplay dpy, EGLSurface surface) {
     if (!g_initialized) {
         EGLint w = 0, h = 0;
@@ -292,32 +430,42 @@ static EGLBoolean hooked_swap(EGLDisplay dpy, EGLSurface surface) {
             LOG("ImGui initialized %dx%d", w, h);
         }
     }
-
     if (g_initialized && g_menu_visible) {
         EGLint w = 0, h = 0;
         eglQuerySurface(dpy, surface, EGL_WIDTH, &w);
         eglQuerySurface(dpy, surface, EGL_HEIGHT, &h);
-
         nm_imgui_frame_begin(w, h);
-
-        /* draw our menu */
-        /* (ImGui calls go here from imgui_bridge.cpp) */
-
         nm_imgui_frame_end();
     }
-
-    /* call original */
     eglSwapBuffers_fn orig = (eglSwapBuffers_fn)tramp_swap;
     return orig(dpy, surface);
 }
 
-/* ---- main payload thread ---- */
-static void *payload_thread(void *arg) {
-    LOG("=== NM UG Payload v1.0.0 ===");
-    LOG("=== Null Meridian Interactive ===");
+/* ---- IL2CPP watcher thread (waits for il2cpp to load, then patches) ---- */
+static void *il2cpp_watcher(void *arg) {
+    LOG("[watcher] waiting for libil2cpp.so...");
 
-    /* attach IL2CPP thread */
-    sleep(2);
+    /* poll /proc/self/maps for il2cpp */
+    for (int i = 0; i < 120; i++) {
+        FILE *f = fopen("/proc/self/maps", "r");
+        if (f) {
+            char line[512];
+            while (fgets(line, sizeof(line), f)) {
+                if (strstr(line, "libil2cpp.so")) {
+                    fclose(f);
+                    goto found;
+                }
+            }
+            fclose(f);
+        }
+        usleep(500000); /* 500ms */
+    }
+    LOG("[watcher] timeout waiting for libil2cpp.so");
+    return NULL;
+
+found:
+    LOG("[watcher] libil2cpp.so detected, waiting for init...");
+    sleep(3); /* let il2cpp fully initialize */
 
     if (il2cpp_api_resolve() != 0) {
         LOG("FATAL: IL2CPP API resolve failed");
@@ -334,41 +482,54 @@ static void *payload_thread(void *arg) {
     if (egl_lib) {
         void *swap_fn = dlsym(egl_lib, "eglSwapBuffers");
         if (swap_fn) {
-            /* make trampoline executable */
             uintptr_t tp = (uintptr_t)tramp_swap & ~0xFFFUL;
             mprotect((void*)tp, 0x2000, PROT_READ | PROT_WRITE | PROT_EXEC);
-
             if (nm_hook(swap_fn, (void*)hooked_swap, tramp_swap) == 0) {
                 orig_swap = (eglSwapBuffers_fn)tramp_swap;
-                LOG("eglSwapBuffers hooked for ImGui rendering");
+                LOG("eglSwapBuffers hooked");
             }
         }
     }
 
-    /* setup unbanner (FIRST PRIORITY) */
+    /* UNBANNER (patches ban methods) */
     setup_unbanner();
 
-    /* enable unbanner mods by default */
-    mod_enabled[9] = 1;  /* Unbanner (HWID Spoof) */
-    mod_enabled[10] = 1; /* Anti-Cheat Bypass */
-    mod_enabled[11] = 1; /* Server Auth Bypass */
-    mod_enabled[12] = 1; /* Root Hide */
+    mod_enabled[9] = 1;
+    mod_enabled[10] = 1;
+    mod_enabled[11] = 1;
+    mod_enabled[12] = 1;
 
-    /* setup gameplay mods */
     setup_gameplay_mods();
 
-    LOG("=== PAYLOAD READY - press Y to toggle menu ===");
-    g_menu_visible = 1;
+    LOG("=== PAYLOAD READY - menu active ===");
+    g_menu_visible = true;
     g_menu_visible_int = 1;
+
+    /* delayed re-scan: some ban classes load late */
+    sleep(15);
+    LOG("[watcher] re-scanning for late-loaded ban classes...");
+    setup_unbanner();
 
     return NULL;
 }
 
-/* ---- library entry point ---- */
+/* ---- library entry point (runs BEFORE game init when using LD_PRELOAD) ---- */
 __attribute__((constructor))
 static void nm_entry(void) {
-    LOG("libnm_ug.so loaded - starting payload thread");
+    LOG("=== NM UG Payload v2.0 ===");
+    LOG("=== Null Meridian Interactive ===");
+    LOG("PID=%d UID=%d", getpid(), getuid());
+
+    /* generate spoofed device IDs */
+    generate_fake_ids();
+
+    /* install early native hooks IMMEDIATELY (before Unity/IL2CPP init) */
+    install_early_hooks();
+
+    /* start watcher thread for IL2CPP (patches managed code when ready) */
     pthread_t t;
-    pthread_create(&t, NULL, payload_thread, NULL);
+    pthread_create(&t, NULL, il2cpp_watcher, NULL);
     pthread_detach(t);
+
+    LOG("[early] constructor done, game will start with spoofed IDs");
 }
