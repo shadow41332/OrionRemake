@@ -210,18 +210,19 @@
       "description": "UG Native Mod Menu - ImGui overlay + unbanner + gameplay mods",
       "versions": [
         {
-          "version": "native-2.0.0",
-          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ug-native-1.0.0.zip",
-          "size": 481429,
-          "sha256": "1c5f800298d46a902cdb28511899a5871bd5af1463ebe25255d7de409bf1b2e6",
+          "version": "native-2.1.0",
+          "zip": "https://raw.githubusercontent.com/shadow41332/OrionRemake/main/Mods/kestrel/packs/ug-native-2.0.0.zip",
+          "size": 483089,
+          "sha256": "698f56d0f0ba24a780612fba88caad481ef129ffb7323c0db891bcd23785027f",
           "entry": "KestrelUGRootMenu/run.sh",
           "notes": [
             "Native ImGui mod menu (orange theme)",
-            "Unbanner: HWID spoof + ban method nop",
+            "Fixed: il2cpp_patch_thread + rescan for late ban classes",
             "Movement: speed, jump, fly, long arms, no clip",
             "Combat: god mode",
             "Pets: spawn, unlock all",
-            "ptrace injector + eglSwapBuffers hook"
+            "ptrace injector + eglSwapBuffers hook",
+            "Use UG Unbanner APK for device ban bypass (resetprop)"
           ]
         }
       ]

@@ -10,7 +10,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="UG Unbanner"
+        android:label="NM Unbanner"
         android:theme="@style/AppTheme"
         android:supportsRtl="true">
         <activity

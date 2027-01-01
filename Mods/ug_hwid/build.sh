@@ -60,12 +60,12 @@ echo "[6/6] Aligning & signing..."
     --ks-key-alias "$KS_ALIAS" \
     --ks-pass "pass:$KS_PASS" \
     --key-pass "pass:$KS_PASS" \
-    --out "dist/ug-unbanner-1.0.apk" \
+    --out "dist/nm-unbanner-1.1.apk" \
     "$OUT/aligned.apk"
 
-SIZE=$(du -h "dist/ug-unbanner-1.0.apk" | cut -f1)
+SIZE=$(du -h "dist/nm-unbanner-1.1.apk" | cut -f1)
 echo ""
 echo "=== BUILD SUCCESS ==="
-echo "APK: dist/ug-unbanner-1.0.apk ($SIZE)"
+echo "APK: dist/nm-unbanner-1.1.apk ($SIZE)"
 echo "Package: com.nm.ugbypass"
-echo "Install: adb install dist/ug-unbanner-1.0.apk"
+echo "Install: adb install dist/nm-unbanner-1.1.apk"
