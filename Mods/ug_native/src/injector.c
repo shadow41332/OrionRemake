@@ -218,19 +218,21 @@ restore:
 int main(int argc, char **argv) {
     const char *pkg = NULL, *payload = NULL;
     int wait_s = 90;
+    int early = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--package") && i + 1 < argc) pkg = argv[++i];
         else if (!strcmp(argv[i], "--payload") && i + 1 < argc) payload = argv[++i];
         else if (!strcmp(argv[i], "--wait") && i + 1 < argc) wait_s = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--early")) early = 1;
     }
 
     if (!pkg || !payload) {
-        fprintf(stderr, "Usage: %s --package <pkg> --payload <so> [--wait <sec>]\n", argv[0]);
+        fprintf(stderr, "Usage: %s --package <pkg> --payload <so> [--wait <sec>] [--early]\n", argv[0]);
         return 1;
     }
 
-    LOG("waiting for %s (max %ds)", pkg, wait_s);
+    LOG("waiting for %s (max %ds)%s", pkg, wait_s, early ? " [EARLY MODE]" : "");
     pid_t pid = -1;
     for (int i = 0; i < wait_s * 2; i++) {
         pid = find_pid(pkg);
@@ -243,14 +245,25 @@ int main(int argc, char **argv) {
     }
     LOG("game pid=%d", pid);
 
-    LOG("waiting for libil2cpp.so...");
-    if (wait_for_lib(pid, "libil2cpp.so", 60) < 0) {
-        LOG("libil2cpp.so not found (game may have exited)");
-        return 3;
+    if (early) {
+        /* early mode: wait for libc.so (needed for ptrace/dlopen) then inject immediately */
+        LOG("early mode: waiting for libc.so...");
+        if (wait_for_lib(pid, "libc.so", 30) < 0) {
+            LOG("libc.so not found");
+            return 3;
+        }
+        /* small delay for linker to finish loading core libs */
+        usleep(500000);
+        LOG("libc.so loaded, injecting EARLY (before il2cpp)");
+    } else {
+        LOG("waiting for libil2cpp.so...");
+        if (wait_for_lib(pid, "libil2cpp.so", 60) < 0) {
+            LOG("libil2cpp.so not found (game may have exited)");
+            return 3;
+        }
+        LOG("libil2cpp.so loaded");
+        usleep(500000);
     }
-    LOG("libil2cpp.so loaded");
-
-    usleep(500000);
 
     LOG("injecting %s", payload);
     int rc = inject_so(pid, payload);
