@@ -132,17 +132,29 @@
       return null;
     }
 
-    // Helper: NOP a method (replace with return-0/void)
+    // Stub functions (allocated once, reused for all swaps)
+    var retNullStub = new NativeCallback(function () { return NULL; }, 'pointer', ['pointer']);
+    var retVoidStub = new NativeCallback(function () {}, 'void', ['pointer']);
+    var retFalseStub = new NativeCallback(function () { return 0; }, 'int', ['pointer']);
+
+    // Safe method pointer swap: writes to MethodInfo->methodPointer (offset 0)
+    // This changes a DATA pointer, not executable code, so no crash
+    function swapMethodPtr(methodInfo, newFunc) {
+      var page = methodInfo.and(ptr(0xFFFFFFFFFFFFF000));
+      Memory.protect(page, 4096, 'rwx');
+      methodInfo.writePointer(newFunc);
+    }
+
     function nopMethod(className, methodName) {
       var klass = classMap[className];
-      if (!klass) { console.log('[nm-anti] skip ' + className + '.' + methodName + ': class not found'); return; }
+      if (!klass) return;
       var info = getMethodAddr(klass, methodName);
-      if (!info) { console.log('[nm-anti] skip ' + className + '.' + methodName + ': method not found'); return; }
+      if (!info) return;
       try {
-        Interceptor.replace(info.addr, new NativeCallback(function () { return NULL; }, 'pointer', ['pointer']));
+        swapMethodPtr(info.method, retNullStub);
         console.log('[nm-anti] killed ' + className + '.' + methodName);
       } catch (e) {
-        console.log('[nm-anti] replace failed ' + className + '.' + methodName + ': ' + e);
+        console.log('[nm-anti] swap failed ' + className + '.' + methodName + ': ' + e);
       }
     }
 
@@ -152,11 +164,9 @@
       var info = getMethodAddr(klass, methodName);
       if (!info) return;
       try {
-        Interceptor.replace(info.addr, new NativeCallback(function () {}, 'void', ['pointer']));
+        swapMethodPtr(info.method, retVoidStub);
         console.log('[nm-anti] voided ' + className + '.' + methodName);
-      } catch (e) {
-        console.log('[nm-anti] void failed ' + className + '.' + methodName + ': ' + e);
-      }
+      } catch (e) {}
     }
 
     function returnFalse(className, methodName) {
@@ -165,11 +175,9 @@
       var info = getMethodAddr(klass, methodName);
       if (!info) return;
       try {
-        Interceptor.replace(info.addr, new NativeCallback(function () { return 0; }, 'int', ['pointer']));
+        swapMethodPtr(info.method, retFalseStub);
         console.log('[nm-anti] falsed ' + className + '.' + methodName);
-      } catch (e) {
-        console.log('[nm-anti] false failed ' + className + '.' + methodName + ': ' + e);
-      }
+      } catch (e) {}
     }
 
     function returnEmpty(className, methodName) {
@@ -179,7 +187,8 @@
       if (!info) return;
       try {
         var emptyStr = il2cpp_string_new(Memory.allocUtf8String(""));
-        Interceptor.replace(info.addr, new NativeCallback(function () { return emptyStr; }, 'pointer', ['pointer']));
+        var retEmptyStub = new NativeCallback(function () { return emptyStr; }, 'pointer', ['pointer']);
+        swapMethodPtr(info.method, retEmptyStub);
         console.log('[nm-anti] emptied ' + className + '.' + methodName);
       } catch (e) {}
     }
