@@ -1,232 +1,251 @@
 #!/system/bin/sh
-# NM | Gilla - Native Mod Launcher v2.0
-# Runs ON DEVICE (no adb commands)
-# Full mods + Staff + Anti-cheat kill + Root/Frida hide
+# NM | Gilla - Frida Mod Launcher v3.0
+# Runs ON DEVICE as root (adb shell su)
+# Uses Frida injection (like Anomaly/Marshmallow/Zako loaders)
 # Package: com.playgilla.gilla
 
 PACK_DIR="$(cd "$(dirname "$0")" && pwd)"
 PKG="com.playgilla.gilla"
 LOG="/sdcard/Download/nm_gilla_diag.log"
-TMP="/data/local/tmp/NMGilla"
 
 log() { echo "[NM-GILLA] $1" >> "$LOG"; echo "[NM-GILLA] $1"; }
 
-mkdir -p "$TMP"
 echo "" > "$LOG"
-log "=== NM | Gilla v2.0 ==="
+log "=== NM | Gilla v3.0 (Frida) ==="
 log "Pack: $PACK_DIR"
 log "$(date)"
 
 # ============================================================
-# PHASE 1: ANTI-CHEAT KILL + ROOT HIDE
+# PHASE 1: PRE-LAUNCH ROOT HIDE
 # ============================================================
-log "--- PHASE 1: ANTI-CHEAT KILL + ROOT HIDE ---"
+log "--- PHASE 1: ROOT HIDE ---"
 
 setenforce 0 2>/dev/null
 log "SELinux permissive"
 
-# Magisk hide
+# Magisk DenyList
 if command -v magisk >/dev/null 2>&1; then
     magisk --denylist add "$PKG" 2>/dev/null
-    magisk --denylist add "$PKG/$PKG.UnityPlayerActivity" 2>/dev/null
     magisk --hide add "$PKG" 2>/dev/null
     log "Magisk DenyList + Hide"
 fi
 
-# KernelSU hide
+# KernelSU unmount
 if [ -d "/data/adb/ksu" ]; then
     ksud umount "$PKG" 2>/dev/null
     log "KernelSU unmount"
 fi
 
-# Kill telemetry/security services
-for proc in com.oculus.companion.server com.oculus.os.vrmicroplatform \
-            com.oculus.unifiedtelemetry com.oculus.security; do
+# Kill telemetry
+for proc in com.oculus.companion.server com.oculus.unifiedtelemetry com.oculus.security; do
     PK=$(pidof "$proc" 2>/dev/null)
-    if [ -n "$PK" ]; then
-        kill -9 "$PK" 2>/dev/null
-        log "Killed $proc"
-    fi
+    [ -n "$PK" ] && kill -9 "$PK" 2>/dev/null && log "Killed $proc"
 done
 
-# Hide root artifacts from /proc detection
+# Hide root artifacts from /proc
 for path in /system/bin/su /system/xbin/su /sbin/su \
-            /system/bin/magisk /data/local/tmp/frida-server \
-            /data/local/tmp/frida-agent* /data/local/tmp/re.frida*; do
-    if [ -f "$path" ]; then
-        mount -o bind /dev/null "$path" 2>/dev/null
-    fi
+            /system/bin/magisk /data/local/tmp/frida-server; do
+    [ -f "$path" ] && mount -o bind /dev/null "$path" 2>/dev/null
 done
-log "Root + Frida artifacts hidden"
 
-# Hide common frida indicators
+# Block Frida default ports
 for port in 27042 27043; do
     iptables -A OUTPUT -p tcp --dport "$port" -j DROP 2>/dev/null
 done
-log "Frida ports blocked"
 
-# resetprop to hide root properties
+# resetprop
 if command -v resetprop >/dev/null 2>&1; then
     resetprop ro.debuggable 0 2>/dev/null
     resetprop ro.secure 1 2>/dev/null
     resetprop ro.build.tags release-keys 2>/dev/null
     resetprop ro.build.type user 2>/dev/null
-    resetprop service.bootanim.exit 1 2>/dev/null
-    log "System properties spoofed"
+    log "Properties spoofed"
 fi
+log "Root hide done"
 
 # ============================================================
-# PHASE 2: CLEAR CHEAT CACHES
+# PHASE 2: CLEAR DETECTION CACHES
 # ============================================================
 log "--- PHASE 2: CLEAR CACHES ---"
 
 rm -rf "/data/data/$PKG/shared_prefs/"*anti* 2>/dev/null
 rm -rf "/data/data/$PKG/shared_prefs/"*cheat* 2>/dev/null
 rm -rf "/data/data/$PKG/shared_prefs/"*security* 2>/dev/null
-rm -rf "/data/data/$PKG/shared_prefs/"*telemetry* 2>/dev/null
-rm -rf "/data/data/$PKG/shared_prefs/"*analytics* 2>/dev/null
 rm -rf "/data/data/$PKG/shared_prefs/"*integrity* 2>/dev/null
 rm -rf "/data/data/$PKG/shared_prefs/"*root* 2>/dev/null
 rm -rf "/data/data/$PKG/shared_prefs/"*frida* 2>/dev/null
 rm -rf "/data/data/$PKG/shared_prefs/"*hook* 2>/dev/null
 rm -rf "/data/data/$PKG/shared_prefs/"*tamper* 2>/dev/null
+rm -rf "/data/data/$PKG/shared_prefs/"*ban* 2>/dev/null
 rm -rf "/data/data/$PKG/cache/" 2>/dev/null
-log "Cheat + root detection caches cleared"
+log "Detection caches cleared"
 
 # ============================================================
-# PHASE 3: STAGE + LAUNCH + INJECT
+# PHASE 3: FRIDA INJECTION
 # ============================================================
-log "--- PHASE 3: INJECT ---"
+log "--- PHASE 3: FRIDA INJECT ---"
 
-# Find binaries
-INJECTOR=""
-PAYLOAD=""
-for d in "$PACK_DIR" "$PACK_DIR/../../dist/gilla" "$PACK_DIR/../../out/gilla"; do
-    [ -f "$d/nm_injector" ] && INJECTOR="$d/nm_injector"
-    [ -f "$d/libnm.so" ] && PAYLOAD="$d/libnm.so"
-done
+# Find frida-inject binary
+FRIDA_DIR="$PACK_DIR/frida"
+INJECT="$FRIDA_DIR/frida-inject"
 
-if [ -z "$INJECTOR" ] || [ -z "$PAYLOAD" ]; then
-    log "ERROR: Missing nm_injector or libnm.so"
-    log "Searched: $PACK_DIR, dist/gilla, out/gilla"
+if [ ! -f "$INJECT" ]; then
+    # Check alternate locations
+    for d in "$PACK_DIR" "/data/adb/gilla" "/data/local/tmp/nm_frida"; do
+        [ -f "$d/frida-inject" ] && INJECT="$d/frida-inject" && break
+    done
+fi
+
+if [ ! -f "$INJECT" ]; then
+    log "ERROR: frida-inject not found"
+    log "Expected at: $FRIDA_DIR/frida-inject"
     exit 1
 fi
 
-log "Injector: $INJECTOR"
-log "Payload: $PAYLOAD"
+chmod 755 "$INJECT"
+log "frida-inject: $INJECT"
 
-# Stage payload
-cp "$PAYLOAD" "$TMP/libnm.so"
-chmod 755 "$TMP/libnm.so"
-log "Staged payload to $TMP/libnm.so"
+# Apply SELinux policy
+[ -f "$FRIDA_DIR/frida-selinux.rule" ] && {
+    for k in /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/ap/bin/ksud /data/adb/sukisu/bin/ksud; do
+        [ -x "$k" ] && "$k" sepolicy apply "$FRIDA_DIR/frida-selinux.rule" >> "$LOG" 2>&1 && break
+    done
+    command -v magiskpolicy >/dev/null 2>&1 && \
+        magiskpolicy --live --apply "$FRIDA_DIR/frida-selinux.rule" >> "$LOG" 2>&1
+    log "SELinux policy applied"
+}
 
-# Force stop any running instance
+# Build the combined Frida script bundle
+BUNDLE="$FRIDA_DIR/run.js"
+: > "$BUNDLE"
+
+# 1. Root hide (Java layer)
+[ -f "$FRIDA_DIR/root_hide.js" ] && {
+    cat "$FRIDA_DIR/root_hide.js" >> "$BUNDLE"
+    echo "" >> "$BUNDLE"
+    log "Added: root_hide.js"
+}
+
+# 2. Anti-cheat kill (IL2CPP layer)
+[ -f "$FRIDA_DIR/anti_cheat_kill.js" ] && {
+    echo ";(function(){" >> "$BUNDLE"
+    cat "$FRIDA_DIR/anti_cheat_kill.js" >> "$BUNDLE"
+    echo "})();" >> "$BUNDLE"
+    log "Added: anti_cheat_kill.js"
+}
+
+# 3. Extra scripts
+if [ -d "$FRIDA_DIR/scripts" ]; then
+    for f in "$FRIDA_DIR/scripts"/*.js; do
+        [ -f "$f" ] || continue
+        echo ";(function(){" >> "$BUNDLE"
+        cat "$f" >> "$BUNDLE"
+        echo "})();" >> "$BUNDLE"
+        log "Added: $(basename "$f")"
+    done
+fi
+
+chmod 644 "$BUNDLE"
+log "Bundle: $(wc -c < "$BUNDLE") bytes"
+
+# Stop existing game
 am force-stop "$PKG" 2>/dev/null
 sleep 1
 
-# METHOD: LD_PRELOAD injection
-# Loads our .so BEFORE the game starts, so anti-cheat never gets a chance.
-# The .so has __attribute__((constructor)) that spawns init thread.
-log "Using LD_PRELOAD method..."
+# Kill old injectors
+for p in $(pgrep -f "frida-inject" 2>/dev/null); do
+    kill "$p" 2>/dev/null
+done
 
-# Get the app's UID and data dir
-APP_UID=$(stat -c %u "/data/data/$PKG" 2>/dev/null)
-if [ -z "$APP_UID" ]; then
-    APP_UID=$(dumpsys package "$PKG" 2>/dev/null | grep "userId=" | head -1 | sed 's/.*userId=//;s/ .*//')
-fi
-log "App UID: $APP_UID"
+# ---- SPAWN MODE (preferred) ----
+log "Attempting spawn injection (v8)..."
+setsid "$INJECT" -f "$PKG" -s "$BUNDLE" -R v8 </dev/null >> "$LOG" 2>&1 &
+INJ_PID=$!
+log "frida-inject spawned pid=$INJ_PID"
 
-# Copy .so to app-accessible location
-cp "$TMP/libnm.so" "/data/local/tmp/libnm_gilla.so"
-chmod 777 "/data/local/tmp/libnm_gilla.so"
-
-# Method A: Use app_process with LD_PRELOAD to launch the app
-# This wraps the Zygote-forked process with our preloaded lib
-export LD_PRELOAD="/data/local/tmp/libnm_gilla.so"
-log "LD_PRELOAD=$LD_PRELOAD"
-
-# Launch the game with LD_PRELOAD set in the environment
-# Android apps are forked from Zygote, so we need to set the prop
-# or use a wrapper approach
-
-# Method: setprop wrap to inject into app process
-# This makes Android use our wrapper when starting the app
-WRAP_PROP="wrap.$PKG"
-setprop "$WRAP_PROP" "LD_PRELOAD=/data/local/tmp/libnm_gilla.so" 2>/dev/null
-WRAP_SET=$?
-log "setprop $WRAP_PROP (exit=$WRAP_SET)"
-
-# Alternative: also try direct env injection via /proc
-# Set debug.app.opcode to inject
-setprop "debug.app.ld_preload" "/data/local/tmp/libnm_gilla.so" 2>/dev/null
-
-# Launch game
-log "Launching $PKG with preload..."
-am start -n "$PKG/com.gilla.guard.GillaGameActivity" 2>/dev/null
-LAUNCH_RET=$?
-if [ $LAUNCH_RET -ne 0 ]; then
-    log "Guard activity failed ($LAUNCH_RET), trying monkey launch..."
-    monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 2>/dev/null
-fi
-
-# Wait for game process
-log "Waiting for game process..."
+# Wait for game
 TRIES=0
-MAX_TRIES=30
-PID=""
-while [ $TRIES -lt $MAX_TRIES ]; do
-    PID=$(pidof "$PKG" 2>/dev/null)
-    if [ -n "$PID" ]; then
+GAME_PID=""
+while [ $TRIES -lt 60 ]; do
+    if ! kill -0 "$INJ_PID" 2>/dev/null; then
+        log "Injector exited early"
         break
     fi
+    GAME_PID=$(pidof "$PKG" 2>/dev/null | tr ' ' '\n' | head -n 1)
+    [ -n "$GAME_PID" ] && break
     sleep 1
     TRIES=$((TRIES + 1))
 done
 
-if [ -z "$PID" ]; then
-    log "ERROR: Game process not found after ${MAX_TRIES}s"
-    # Clean up wrap prop
-    setprop "$WRAP_PROP" "" 2>/dev/null
-    exit 1
-fi
-log "Game PID: $PID"
-
-# Check if our .so loaded via LD_PRELOAD
-sleep 3
-if grep -q "libnm" "/proc/$PID/maps" 2>/dev/null; then
-    log "=== PRELOAD INJECTION SUCCESS ==="
-    log "libnm.so loaded in game process!"
-    log "Gilla mods active!"
-else
-    log "LD_PRELOAD did not load .so, trying ptrace fallback..."
-    # Fallback to ptrace injection
-    cp "$INJECTOR" "$TMP/nm_injector"
-    chmod 755 "$TMP/nm_injector"
-
-    # Wait for IL2CPP
-    IL2CPP_TRIES=0
-    while [ $IL2CPP_TRIES -lt 30 ]; do
-        if grep -q "libil2cpp.so" "/proc/$PID/maps" 2>/dev/null; then
-            break
-        fi
-        sleep 1
-        IL2CPP_TRIES=$((IL2CPP_TRIES + 1))
-    done
-    log "Attempting ptrace inject..."
-    "$TMP/nm_injector" -P "$PKG" -s "$TMP/libnm.so" >> "$LOG" 2>&1
-    RESULT=$?
-    if [ $RESULT -eq 0 ]; then
-        log "=== PTRACE INJECTION SUCCESS ==="
-    else
-        log "ERROR: Both injection methods failed (ptrace code $RESULT)"
-        log "Trying manual dlopen via /proc/$PID/mem..."
-        # Last resort: write .so path directly and trigger load
-        log "All methods exhausted"
+if [ -n "$GAME_PID" ]; then
+    log "Game PID: $GAME_PID"
+    # Wait for hooks
+    sleep 5
+    if grep -q '\[nm-' "$LOG" 2>/dev/null; then
+        log "=== INJECTION SUCCESS (spawn v8) ==="
+        log "NM hooks active in Gilla!"
+        exit 0
     fi
 fi
 
-# Clean up wrap prop
-setprop "$WRAP_PROP" "" 2>/dev/null
+# ---- SPAWN FAILED, TRY QJS ----
+log "v8 spawn failed, trying QJS..."
+kill "$INJ_PID" 2>/dev/null
+am force-stop "$PKG" 2>/dev/null
+sleep 1
 
-log "=== Done ==="
-log "Diag log: $LOG"
+setsid "$INJECT" -f "$PKG" -s "$BUNDLE" -R qjs </dev/null >> "$LOG" 2>&1 &
+INJ_PID=$!
+log "frida-inject spawned (qjs) pid=$INJ_PID"
+
+TRIES=0
+GAME_PID=""
+while [ $TRIES -lt 60 ]; do
+    GAME_PID=$(pidof "$PKG" 2>/dev/null | tr ' ' '\n' | head -n 1)
+    [ -n "$GAME_PID" ] && break
+    kill -0 "$INJ_PID" 2>/dev/null || break
+    sleep 1
+    TRIES=$((TRIES + 1))
+done
+
+if [ -n "$GAME_PID" ]; then
+    sleep 5
+    if grep -q '\[nm-' "$LOG" 2>/dev/null; then
+        log "=== INJECTION SUCCESS (spawn qjs) ==="
+        exit 0
+    fi
+fi
+
+# ---- ATTACH MODE (last resort) ----
+log "Spawn failed, trying attach..."
+kill "$INJ_PID" 2>/dev/null
+am force-stop "$PKG" 2>/dev/null
+sleep 1
+am start -n "$PKG/com.gilla.guard.GillaGameActivity" 2>/dev/null
+sleep 3
+
+GAME_PID=$(pidof "$PKG" 2>/dev/null | tr ' ' '\n' | head -n 1)
+if [ -n "$GAME_PID" ]; then
+    # Wait for il2cpp
+    TRIES=0
+    while [ $TRIES -lt 40 ]; do
+        grep -q 'libil2cpp.so' "/proc/$GAME_PID/maps" 2>/dev/null && break
+        sleep 0.5
+        TRIES=$((TRIES + 1))
+    done
+
+    setsid "$INJECT" -p "$GAME_PID" -s "$BUNDLE" -R v8 </dev/null >> "$LOG" 2>&1 &
+    INJ_PID=$!
+    log "Attach inject pid=$INJ_PID game=$GAME_PID"
+    sleep 8
+    if grep -q '\[nm-' "$LOG" 2>/dev/null; then
+        log "=== INJECTION SUCCESS (attach) ==="
+        exit 0
+    fi
+fi
+
+log "=== ALL METHODS FAILED ==="
+log "Check: frida-inject=$INJECT bundle=$BUNDLE"
+log "SELinux=$(getenforce 2>/dev/null)"
+log "Diag: $LOG"
+exit 1

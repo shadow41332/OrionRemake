@@ -1,3 +1,7 @@
 __pycache__/
 Mods/gilla/frida-inject
 Mods/nullpoint/frida-inject
+
+# Frida binary (51MB, downloaded separately)
+Mods/nm-framework/packs/*/frida/frida-inject
+Mods/nm-framework/dist/*.zip
