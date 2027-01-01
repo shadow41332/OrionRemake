@@ -34,6 +34,9 @@ generate_identity() {
     local build_sub=$((RANDOM % 999))
     local fp="meta/hollywood/hollywood:14/SQ3A.${build_num}.$(printf '%03d' $build_sub):user/release-keys"
     local build_id="OPR1.${build_num}.$(printf '%03d' $build_sub)"
+    local oculus_uid="1$(randhex 8 | tr -d 'a-f' | head -c 15)"
+    # Ensure 16 digits
+    while [ ${#oculus_uid} -lt 16 ]; do oculus_uid="${oculus_uid}$((RANDOM % 10))"; done
 
     cat > "$IDENTITY" << IDEOF
 {
@@ -45,15 +48,17 @@ generate_identity() {
   "mac": "$mac",
   "hostname": "$hostname",
   "build_id": "$build_id",
+  "oculus_user_id": "$oculus_uid",
   "created": "$(date '+%Y-%m-%d %H:%M:%S')"
 }
 IDEOF
     chmod 644 "$IDENTITY"
     log "New identity generated:"
-    log "  Serial:    $serial"
-    log "  HWID:      $hwid"
-    log "  Device ID: $device_id"
-    log "  Android ID: $android_id"
+    log "  Serial:      $serial"
+    log "  HWID:        $hwid"
+    log "  Device ID:   $device_id"
+    log "  Android ID:  $android_id"
+    log "  Oculus UID:  $oculus_uid"
 }
 
 # Wipe ALL UG game data
