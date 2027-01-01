@@ -17,6 +17,7 @@ extern "C" {
 
 // GL Hook API
 void nm_set_menu_callback(void (*cb)(void));
+void nm_set_tick_callback(void (*cb)(void));
 void nm_toggle_menu();
 bool nm_is_menu_visible();
 int nm_hook_unity_swap();

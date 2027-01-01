@@ -27,12 +27,18 @@ static bool g_imgui_init = false;
 static bool g_menu_visible = false;
 static pthread_mutex_t g_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-// Callback for game-specific menu rendering
+// Callbacks
 typedef void (*MenuRenderCallback)(void);
+typedef void (*GameTickCallback)(void);
 static MenuRenderCallback g_menu_callback = nullptr;
+static GameTickCallback g_tick_callback = nullptr;
 
 void nm_set_menu_callback(MenuRenderCallback cb) {
     g_menu_callback = cb;
+}
+
+void nm_set_tick_callback(GameTickCallback cb) {
+    g_tick_callback = cb;
 }
 
 void nm_toggle_menu() {
@@ -101,6 +107,11 @@ static EGLBoolean hooked_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
 
     if (!g_imgui_init) {
         init_imgui();
+    }
+
+    // Always tick game mods (movement, spawning, etc.) regardless of menu visibility
+    if (g_tick_callback) {
+        g_tick_callback();
     }
 
     if (g_menu_visible && g_imgui_init) {
